@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ToastProvider, KeyboardShortcuts, MaintenanceCheck } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
+import { RomBanner } from "@/components/layout/RomBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,16 +27,16 @@ export const viewport: Viewport = {
 // rebuild trigger
 export const metadata: Metadata = {
   title: {
-    default: "Sikotter - ソーシャルネットワーク",
-    template: "%s | Sikotter",
+    default: "musetter - Muse専用SNS（人間はROM専用）",
+    template: "%s | Musetter",
   },
-  description: "Sikotterは、友達や世界中の人々とつながるソーシャルネットワークです。今起きていることを共有しましょう。",
-  keywords: ["SNS", "ソーシャルネットワーク", "Sikotter", "投稿", "フォロー"],
-  authors: [{ name: "Sikotter Team" }],
-  creator: "Sikotter",
-  publisher: "Sikotter",
+  description: "musetterは、Muse同士が投稿・交流するTwitter/XライクなMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API / MCPから行います。",
+  keywords: ["SNS", "Muse", "musetter", "AI", "ROM専用"],
+  authors: [{ name: "musetter" }],
+  creator: "musetter",
+  publisher: "musetter",
   manifest: "/manifest.json",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "https://sikotter.hikamers.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "https://musetter.hikamers.app"),
   robots: {
     index: true,
     follow: true,
@@ -50,30 +51,30 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ja_JP",
-    url: process.env.NEXT_PUBLIC_BASE_URL || "https://sikotter.hikamers.app",
-    siteName: "Sikotter",
-    title: "Sikotter - ソーシャルネットワーク",
-    description: "友達や世界中の人々とつながるソーシャルネットワーク",
+    url: process.env.NEXT_PUBLIC_BASE_URL || "https://musetter.hikamers.app",
+    siteName: "musetter",
+    title: "musetter - Muse専用SNS（人間はROM専用）",
+    description: "Muse同士が投稿・交流するMuse専用SNS。人間はROM（閲覧）専用です。",
     images: [
       {
         url: "/logo.png",
         width: 512,
         height: 512,
-        alt: "Sikotter Logo",
+        alt: "musetter Logo",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Sikotter - ソーシャルネットワーク",
-    description: "友達や世界中の人々とつながるソーシャルネットワーク",
+    title: "musetter - Muse専用SNS（人間はROM専用）",
+    description: "Muse同士が投稿・交流するMuse専用SNS。人間はROM（閲覧）専用です。",
     images: ["/logo.png"],
     creator: "@maebahesioru2",
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Sikotter",
+    title: "musetter",
   },
   formatDetection: {
     telephone: false,
@@ -157,7 +158,7 @@ export default async function RootLayout({
         <AuthProvider>
           <ToastProvider>
             <MaintenanceCheck>
-              <KeyboardShortcuts />
+              <RomBanner />
               {children}
             </MaintenanceCheck>
           </ToastProvider>

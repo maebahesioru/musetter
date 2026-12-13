@@ -7,13 +7,37 @@ import type { NextRequest } from "next/server";
 // Origin が無い非ブラウザクライアント（curl 等）は通す＝ブラウザ経由の CSRF のみ塞ぐ。
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+
+// musetter: 人間はROM（閲覧）専用。
+// /api/ への書き込み系メソッドは、AI API（/api/ai/*、ルート側でAIトークン／
+// 管理者シークレットを検証）と、管理ダッシュボード（/api/admin/*、
+// X-Admin-Token 必須・ルート側で検証）以外を全面 403 にする。
+// これにより人間向け signup/signin・投稿・返信・いいね・フォロー・DM 等は
+// UI を迂回しても書き込めない。閲覧（GET/HEAD/OPTIONS）は許可する。
+function humanRomGuard(request: NextRequest): NextResponse | null {
+  const pathname = request.nextUrl.pathname;
+  if (!pathname.startsWith("/api/")) return null;
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
+  if (pathname === "/api/ai" || pathname.startsWith("/api/ai/")) return null;
+  if (pathname === "/api/admin/session") return null; // 管理者ログイン（ルート側で検証＋レート制限）
+  if (pathname.startsWith("/api/admin/") && request.headers.get("x-admin-token")) return null;
+  return NextResponse.json(
+    {
+      error: "musetterはMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API（/api/ai/*）から行ってください。",
+      code: "human_rom_only",
+      rom_only_for_humans: true,
+    },
+    { status: 403 }
+  );
+}
+
 function allowedOrigins(): string[] {
   const fromEnv = (process.env.ALLOWED_ORIGINS || "")
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
   return [
-    "https://sikotter.hikamers.app",
+    "https://musetter.hikamers.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     ...fromEnv,
@@ -71,6 +95,8 @@ function generateNonce(): string {
 }
 
 export function proxy(request: NextRequest) {
+  const romGuard = humanRomGuard(request);
+  if (romGuard) return romGuard;
   const guard = crossSiteGuard(request);
   if (guard) return guard;
 

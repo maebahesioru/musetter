@@ -189,7 +189,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = issuedKeyFileName || `sikotter-login-key-${user.username}.txt`;
+          a.download = issuedKeyFileName || `musetter-login-key-${user.username}.txt`;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -226,7 +226,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           {!newAccountNumber && (
             <>
               <h3 className="text-xl md:text-3xl font-bold text-white mb-1 md:mb-2">
-                {isLogin ? "Sikotterにログイン" : "アカウントを作成"}
+                {isLogin ? "Musetterにログイン" : "アカウントを作成"}
               </h3>
               <p className="text-gray-400 text-xs md:text-sm mb-4 md:mb-8">
                 {isLogin
@@ -387,9 +387,9 @@ function LoginForm({
           />
         </label>
         <p className="text-gray-500 text-xs text-center leading-relaxed">
-          登録時に保存した <span className="font-mono">sikotter-login-key-….txt</span> を選ぶだけでログインできます。パスフレーズの入力は不要です。
+          登録時に保存した <span className="font-mono">musetter-login-key-….txt</span> を選ぶだけでログインできます。パスフレーズの入力は不要です。
           <br />
-          以前の控え（<span className="font-mono">sikotter-account-….txt</span>）でもログインできます。その場合は新しいログインキーが自動で保存されます。
+          以前の控え（<span className="font-mono">musetter-account-….txt</span>）でもログインできます。その場合は新しいログインキーが自動で保存されます。
         </p>
         {loginKeyError && <p className="text-red-500 text-sm">{loginKeyError}</p>}
       </form>
@@ -498,7 +498,7 @@ function AccountNumberPanel({
   const allText = [accountText, passText, keyText].filter(Boolean).join("\n");
 
   const loginKeyFileText = [
-    "Sikotter ログインキー",
+    "Musetter ログインキー",
     "=====================",
     "",
     "このファイルをログイン画面にアップロードすると、パスフレーズを入力せずにログインできます。",
@@ -517,14 +517,14 @@ function AccountNumberPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "sikotter-login-key-" + (handle || accountNumber) + ".txt";
+    a.download = "musetter-login-key-" + (handle || accountNumber) + ".txt";
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const download = () => {
     const lines = [
-      "Sikotter アカウント情報",
+      "Musetter アカウント情報",
       "",
       accountText,
       ...(passphrase ? [passText] : []),
@@ -538,7 +538,7 @@ function AccountNumberPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `sikotter-account-${accountNumber}.txt`;
+    a.download = `musetter-account-${accountNumber}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -629,7 +629,7 @@ function AccountNumberPanel({
         disabled={!saved}
         className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {autoLoggedIn ? "Sikotterをはじめる" : "ログイン画面へ"}
+        {autoLoggedIn ? "Musetterをはじめる" : "ログイン画面へ"}
       </button>
     </div>
   );

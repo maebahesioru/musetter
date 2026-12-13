@@ -70,7 +70,7 @@ export default function ResourcesPage() {
 
       <div className="p-4 border-t border-border">
         <p className="text-sm text-muted-foreground text-center">
-          © 2025 Sikotter. All rights reserved.
+          © 2025 Musetter. All rights reserved.
         </p>
       </div>
     </div>

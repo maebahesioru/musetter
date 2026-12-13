@@ -1,9 +1,9 @@
-# Sikotter 原作 復活＋バグ修正レポート
+# Musetter 原作 復活＋バグ修正レポート
 
-作成: 2026-11-01 / 対象: https://sikotter.hikamers.app
+作成: 2026-11-01 / 対象: https://musetter.hikamers.app
 
 ## 要するに
-原作ソース（`/mnt/wd2t/desktop/projects/hikakinmaniasns` → `~/ダウンロード/sikotter_original`）を Coolify ホスト `/opt/sikotter-orig` に配備し、**原作の実DB（314ユーザー / 7,994投稿）ごと本番で稼働**させた。原作由来のバグ4件を修正し、375px の横スクロールを **445px → 375px（完全一致）** まで解消した。
+原作ソース（`/mnt/wd2t/desktop/projects/hikakinmaniasns` → `~/ダウンロード/musetter_original`）を Coolify ホスト `/opt/musetter-orig` に配備し、**原作の実DB（314ユーザー / 7,994投稿）ごと本番で稼働**させた。原作由来のバグ4件を修正し、375px の横スクロールを **445px → 375px（完全一致）** まで解消した。
 
 ## 修正したバグ（すべて実測で前後を確認）
 | # | 症状 | 原因（ファイル:行） | 修正 |
@@ -15,7 +15,7 @@
 
 ## 検証（すべて本番実測）
 - `pnpm exec tsc --noEmit` → exit 0（各修正ごと）
-- 本番イメージ: `sikotter-orig:latest` = `fde97c2c7971`、起動 `✓ Ready in 1812ms`、`Installing TypeScript` 0件
+- 本番イメージ: `musetter-orig:latest` = `fde97c2c7971`、起動 `✓ Ready in 1812ms`、`Installing TypeScript` 0件
 - 13ルート × 2幅（375 / 1440）= 26 件すべて **status 200**、**scrollWidth === innerWidth**、横溢れ要素 0
 - ルート: `/` `/home` `/explore` `/search` `/wallet` `/shop` `/settings` `/notifications` `/messages` `/lists` `/bookmarks` `/post/4118` `/i/flow/login`
 - スクリーンショット: `_shots/orig_375_home.png`（375x812）/ `orig_1440_home.png` / `orig_375_post.png`
@@ -27,20 +27,20 @@
 - Mirror Sync（X からの自動取り込み）は稼働中
 
 ## 未解決・既知の制約
-- **メール送信が失敗**（`email_send_failed`）。`RESEND_API_KEY` は設定済みだが送信できないため、新規登録者は確認メールを受け取れない。確認URLはコンテナログに出る（`docker logs sikotter | grep "Verification URL"`）。
+- **メール送信が失敗**（`email_send_failed`）。`RESEND_API_KEY` は設定済みだが送信できないため、新規登録者は確認メールを受け取れない。確認URLはコンテナログに出る（`docker logs musetter | grep "Verification URL"`）。
 - コンソールの `Failed to load resource` は ①期限切れの Yahoo アバターURL（404 が正しい挙動）②検証用の合成ログインによる 401 で、いずれもアプリのバグではない。
 - 原作の `package.json` は実物から取得済み（`next 16.0.3` / `react 19.2.0` / `sql.js` / `bcryptjs` / `jose`）。
 
 ## デプロイ手順（再現用）
 ```
-cd ~/ダウンロード/sikotter_original
+cd ~/ダウンロード/musetter_original
 pnpm exec tsc --noEmit
 rsync -az -e "ssh -i ~/.ssh/pve_key" --exclude node_modules --exclude .next --exclude data \
-  --exclude _archive_backups --exclude _history --exclude .git ./ debian@192.168.1.73:/opt/sikotter-orig/
+  --exclude _archive_backups --exclude _history --exclude .git ./ debian@192.168.1.73:/opt/musetter-orig/
 ssh -i ~/.ssh/pve_key debian@192.168.1.73 "sudo -n systemd-run --unit=sikorig-buildN --collect --property=Type=oneshot \
-  /bin/sh -c 'cd /opt/sikotter-orig && docker compose build > /tmp/sikorig_buildN.log 2>&1; echo EXIT=\$? >> /tmp/sikorig_buildN.log'"
+  /bin/sh -c 'cd /opt/musetter-orig && docker compose build > /tmp/sikorig_buildN.log 2>&1; echo EXIT=\$? >> /tmp/sikorig_buildN.log'"
 # 完了後
-ssh ... "cd /opt/sikotter-orig && sudo -n docker compose up -d --force-recreate"
+ssh ... "cd /opt/musetter-orig && sudo -n docker compose up -d --force-recreate"
 ```
 注意: `next build` は API route の page data 収集で本番 env を要求するため BuildKit secret（`.env.production`）で渡している。runner には `typescript` を同梱しないと起動時に `pnpm install` が走る（2.4s → 35.7s）。
 
@@ -133,7 +133,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 ### 依頼
 「登録とかログイン取引所型じゃなくね 連携もいらん」→ ①SNS連携ログインUIの全撤去 ②登録・ログインを「アカウント番号（XXXX-XXXX-XXXX）＋パスフレーズ」として明示。
 
-### 変更（`~/ダウンロード/sikotter_original`）
+### 変更（`~/ダウンロード/musetter_original`）
 - `src/app/page.tsx`: OAuthButton/Divider/GoogleIcon/DiscordIcon/XIcon を全削除。代わりに取引所型の説明カード（「アカウント番号とパスフレーズで登録・ログイン」＋「メールアドレスもSNS連携も不要」）を挿入。
 - `src/app/AuthModal.tsx`: ログインは「アカウント番号 / @ユーザー名」1欄＋パスフレーズ。登録は 名前 / @username / パスフレーズ / 確認 の4項目のみ（メール欄・生年月日を撤去）。
 - `src/app/api/auth/oauth/[provider]/route.ts`: 428行の実装を 404 スタブに全置換（UIを消すだけでは直リンクで到達できるため）。型エラー10件も同時に消滅。
@@ -148,7 +148,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 - ローカル（同一コード＋本番 `app.db` のコピー、`next start -p 3100`、Brave/Playwright 375px）:
   - 弱いパスフレーズ → **ネットワーク呼び出し 0 件**でクライアント側に「パスフレーズには特殊文字を含める必要があります」
   - 正しいパスフレーズ → `/api/auth/signup 200` → アカウント番号 **YW5A-WKMR-R4P1** 発行 → ログアウト → 同番号で `/api/auth/signin 200` → **/home 表示**（scrollWidth 375 === innerWidth、コンソールエラー 0）
-- 本番 https://sikotter.hikamers.app（build `6a5b463e428d` を `docker compose up -d --force-recreate` で反映）:
+- 本番 https://musetter.hikamers.app（build `6a5b463e428d` を `docker compose up -d --force-recreate` で反映）:
   - 「Google で登録」「Discordのアカウントで登録」「Xのアカウントで登録」= **0 / 0 / 0 件**、「または」0件、「アカウント番号」3件、「パスフレーズ」2件
   - 登録モーダルの input は 名前 / username / パスフレーズ / 確認 の4つだけ（メール・生年月日なし）
   - 弱いパスフレーズ → **API 呼び出し 0 件**でクライアント側エラー表示（400 を踏まない）
@@ -172,11 +172,11 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 ### 変更
 - `src/lib/passphrase.ts`（新規）: `generatePassphrase(groups=4, size=4)`。Crockford Base32（I/L/O/U を除く）4桁×4組＝**20文字（実データ16文字＝80bit）** を `randomBytes` から生成し `XXXX-XXXX-XXXX-XXXX` に整形。大文字と数字だけなので 0/O・1/I/L の写し間違いが起きない。
 - `src/app/api/auth/signup/route.ts`: `password` を任意化。未指定ならサーバー側で自動発行し、強度検証は「本人が決めた場合のみ」に限定。レスポンス3経路（確認メール送信失敗時の自動ログイン／メール無しの自動ログイン／メール確認待ち）すべてに `data.initialPassphrase` を追加。
-- `src/app/AuthModal.tsx`: 登録フォームに「**自動発行（推奨）／自分で決める**」トグルを追加（既定=自動発行・`aria-pressed` 付き）。自動発行時はパスワード欄を出さず、送信ペイロードから `password` を省く。発行パネルは アカウント番号＋パスフレーズの2ブロック表示、個別コピー／まとめてコピー／`.txt` ダウンロード（`sikotter-account-<番号>.txt`）、amberの警告、そして「**控えました**」チェックを入れないと完了ボタンが押せない。
+- `src/app/AuthModal.tsx`: 登録フォームに「**自動発行（推奨）／自分で決める**」トグルを追加（既定=自動発行・`aria-pressed` 付き）。自動発行時はパスワード欄を出さず、送信ペイロードから `password` を省く。発行パネルは アカウント番号＋パスフレーズの2ブロック表示、個別コピー／まとめてコピー／`.txt` ダウンロード（`musetter-account-<番号>.txt`）、amberの警告、そして「**控えました**」チェックを入れないと完了ボタンが押せない。
 - `src/app/page.tsx`: ランディングの説明を「アカウント番号とパスフレーズが自動発行されます」に更新。
 - 併せて修正: 発行パネルが sticky ヘッダーの下に潜って見出しが欠ける見た目バグ。モーダルのスクロールコンテナに `ref` を付け、`useEffect` でパネル表示時に `scrollTo({top:0})`。
 
-### 本番実測（https://sikotter.hikamers.app、image `d810db1c4fe0`）
+### 本番実測（https://musetter.hikamers.app、image `d810db1c4fe0`）
 - ランディング: 「パスフレーズが自動発行されます」あり（1440/375）、SNS連携文言 **0/0/0件**、`scrollWidth === innerWidth`（1440/375）。
 - 登録モーダル（自動発行モード）: トグル2つ表示、**`input[type=password]` は 0 個**。
 - 実際に登録 → 発行パネルに 番号 `C105-636K-EDQ0` / パスフレーズ `ZGPN-93B4-HNWG-0C7B`（別セッションでは `4PFA-ARXQ-DTVV` / `H0HP-QNQE-ZMS6-NM0F`）。完了ボタンは**チェック前 disabled=true → チェック後 false**。
@@ -239,7 +239,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
   - 失敗時は `loadError` state に理由を入れ、「ログインの有効期限が切れています。もう一度ログインしてください。」＋「再読み込み」「ログインし直す」ボタンを表示。
   - 未ログインで `/wallet` に来たら `/?modal=login` へ `router.replace`。
 
-### 実測（本番 https://sikotter.hikamers.app、image `f521149421ae`）
+### 実測（本番 https://musetter.hikamers.app、image `f521149421ae`）
 | ケース | 修正前 | 修正後 |
 |---|---|---|
 | 有効セッション | 残高カード表示 | 残高カード表示（stuck=false、コンソールエラー0） |
@@ -257,7 +257,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 理由は、ミラー投稿の本文が「ツイート本文そのもの」で、そこに付けた FxTwitter 埋め込みカードも本文を描画するため。
 さらに本文末尾のミラー記法 `🔗 元ツイート: https://x.com/...` のURLだけを消していたので、**ラベルだけが宙に浮いて残っていた**。
 
-### 修正（`~/ダウンロード/sikotter_original`）
+### 修正（`~/ダウンロード/musetter_original`）
 | ファイル | 変更 |
 |---|---|
 | `src/lib/xLink.ts` | `MIRROR_MARKER_RE` と `isMirroredXPost()` を追加。`stripXStatusUrl()` はURL除去後に残る「🔗 元ツイート:」ラベルも削除 |
@@ -266,7 +266,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 | `src/app/post/[id]/page.tsx` | 詳細ページも同じ条件分岐（`bare={mirrored}`・本文/メディアの条件表示） |
 | 同上 | QuoteCard の本文を `linkify()` → 素の `{tweet.text}` に変更（`<a>` の中に `<a>` が入り hydration エラーになっていた） |
 
-### 実測（本番 https://sikotter.hikamers.app、image `a45dce1c5935`）
+### 実測（本番 https://musetter.hikamers.app、image `a45dce1c5935`）
 | 項目 | 結果 |
 |---|---|
 | /home タイムライン（1440） | article 20件。ミラー投稿は **カード枠0・本文1段落・「元ツイート」0件**。人間がXリンクを貼った通常投稿だけカード枠1＋Xロゴ有り |
@@ -304,7 +304,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 - 原因: `src/lib/db/schema.ts` の列追加リストが `"invite_code TEXT UNIQUE"` だったが、**SQLite は `ALTER TABLE ADD COLUMN` に UNIQUE 制約を付けられない**ため ALTER が失敗し、同じファイルの `try/catch` が握り潰して列が永久に作られていなかった（`invited_by` / `invited_count` は作成済み）。
 - 修正: `"invite_code TEXT"` に変更し、アカウント番号と同じ**部分ユニークインデックス**（`idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL`）で重複を禁止。
 
-### 実測（本番 https://sikotter.hikamers.app、image `8258fa3f36ef`）
+### 実測（本番 https://musetter.hikamers.app、image `8258fa3f36ef`）
 | 項目 | 結果 |
 |---|---|
 | 左ナビ | 「ヒカマコイン」1項目のみ（ショップ／広告の項目は消滅） |
@@ -342,7 +342,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 | `src/app/api/xembed/[id]/route.ts` | 削除・非公開ポストを **404 → 200 `{notFound:true}`** に変更し、`missing` Map + `MISSING_TTL = 60*60*1000` で 1 時間のネガティブキャッシュ。コンソールに 404 が積もらなくなった |
 | `src/components/common/XEmbed.tsx` | `data.notFound || !data.id` を失敗扱いにして `failedCache` へ（素のリンクへフォールバック） |
 
-### 実測（本番 https://sikotter.hikamers.app、image `98bc400ee7a3`）
+### 実測（本番 https://musetter.hikamers.app、image `98bc400ee7a3`）
 | 項目 | 旧 | 新 |
 |---|---|---|
 | いいねクリック→UI変化 | 195ms | **10ms** |
@@ -371,8 +371,8 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 - 本番実測: 配信中のチャンク `c5ab1a4896257b68.js` に `"/hashtag/"` が 1 件、`x.com/hashtag` は **0 件**。ローカルの `/post/8030` では内部リンク 5 件・x.com 0 件、クリックで `/hashtag/まのさばネタバレ` に遷移。
 
 ### 3. 関係者以外アクセスできないようにした（Traefik Basic 認証）
-- `/opt/sikotter-orig/docker-compose.yml` に `traefik.http.middlewares.sikotter-auth.basicauth.users` を追加（バックアップ `docker-compose.yml.bak.20261101_144011`）。資格情報はホストの `/opt/sikotter-orig/.access-credentials`（chmod 600）。
-- **罠**: https ルータにだけミドルウェアを付けても効かない。公開トラフィックは cloudflared → Traefik の **http entrypoint(80)** に入り、cloudflared は 127.0.0.1 から接続するため Traefik の `forwardedHeaders.trustedIPs=127.0.0.1/32` により `X-Forwarded-Proto: https` が信頼され、`redirectscheme` がスキップされて **認証なしの http ルータがそのまま配信**していた。`sikotter-http` のミドルウェアを `sikotter-https,sikotter-auth` にして解消。
+- `/opt/musetter-orig/docker-compose.yml` に `traefik.http.middlewares.musetter-auth.basicauth.users` を追加（バックアップ `docker-compose.yml.bak.20261101_144011`）。資格情報はホストの `/opt/musetter-orig/.access-credentials`（chmod 600）。
+- **罠**: https ルータにだけミドルウェアを付けても効かない。公開トラフィックは cloudflared → Traefik の **http entrypoint(80)** に入り、cloudflared は 127.0.0.1 から接続するため Traefik の `forwardedHeaders.trustedIPs=127.0.0.1/32` により `X-Forwarded-Proto: https` が信頼され、`redirectscheme` がスキップされて **認証なしの http ルータがそのまま配信**していた。`musetter-http` のミドルウェアを `musetter-https,musetter-auth` にして解消。
 - 本番実測: `/` `/home` `/explore` `/wallet` いずれも **資格情報なし 401 / あり 200**。`/api/trends` も 401。
 - 副次修正: `src/app/api/auth/signup/route.ts` が自分の公開 URL（`NEXT_PUBLIC_BASE_URL`）を叩いて招待ボーナスを付与していたため、Basic 認証導入後は 401 で落ちる。`INTERNAL_BASE_URL`（既定 `http://127.0.0.1:3000`）経由に変更。
 
@@ -405,13 +405,13 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 | `src/app/settings/security/page.tsx` | 「ログインキー」行を追加（`/settings/security/login-key` へ） |
 | `src/app/settings/security/login-key/page.tsx`（新規） | 現在のキーは表示できない旨の説明、`PUT /api/auth/login-key` での再発行、新しいキーの表示と `.txt` ダウンロード、旧キー無効の警告 |
 
-### 3. 本番実測（https://sikotter.hikamers.app、image `0743546e57a9`）
+### 3. 本番実測（https://musetter.hikamers.app、image `0743546e57a9`）
 | 項目 | 結果 |
 |---|---|
 | 登録（API） | 200。`accountNumber` `0BKV-JP0K-XVSB` / `initialPassphrase` `769X-...` / `loginKey` `SK1-66738DA8...` を返す |
 | キーだけでログイン（Cookie なしの新規コンテキスト） | **200**、`data.user.username` が返り、`refreshToken`(httpOnly) / `csrfToken` / `accessToken`(httpOnly 15分) の 3 Cookie が発行される |
 | 同じキーを .txt 全文のまま POST | **200**（ファイル全文からキーを抽出できている） |
-| 再発行 `PUT` | **200**、新キー `SK1-AC5998...` と `sikotter-login-key-<username>.txt` 本文を返す |
+| 再発行 `PUT` | **200**、新キー `SK1-AC5998...` と `musetter-login-key-<username>.txt` 本文を返す |
 | 再発行後に旧キーでログイン | **400**「ログインキーが正しくありません。…設定 → セキュリティ で再発行してください。」 |
 | 再発行後の新キーでログイン | **200**、`POST /api/auth/refresh` も 200 で accessToken を再取得 |
 | ログイン画面 UI | 「ログインキーファイルでログイン」あり、`input[type=file]` 1個、`scrollWidth === innerWidth`（1440/375） |
@@ -432,12 +432,12 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 
 ### 1. 症状（ユーザー報告 m09489 / m09540）
 > 無限にログインのやつ出てくるんだけど
-> 「ログインキーを読み取れませんでした。Sikotter でダウンロードした .txt ファイルを選んでください。」／は？
+> 「ログインキーを読み取れませんでした。Musetter でダウンロードした .txt ファイルを選んでください。」／は？
 
 ### 2. 原因（DB実測で確定）
 - ログインキーは 2026-11-01 に追加した機能で、**その日以降の新規登録でしか発行されない**。
 - 本番 `users` 318人全員が `login_key_hash` = NULL（本人 id=1 / `maebahesioru` / `SY2G-9JFY-52VR` を含む）。
-- 以前の登録で保存された控え `sikotter-account-<番号>.txt` には `アカウント番号` と `パスフレーズ` しか入っておらず `SK1-` が無いため、`normalizeLoginKey()` が null を返し 400 で弾かれていた。
+- 以前の登録で保存された控え `musetter-account-<番号>.txt` には `アカウント番号` と `パスフレーズ` しか入っておらず `SK1-` が無いため、`normalizeLoginKey()` が null を返し 400 で弾かれていた。
 - 「無限」は画面遷移ループではなく、**同じエラーでモーダルに留まり続ける**という意味だった（匿名で `/` を開いてもモーダルは自動表示されず、✕で閉じれば再表示されないことを実測）。
 
 ### 3. 修正
@@ -446,12 +446,12 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
   1. 資格情報が無い → 400「このファイルにはログイン情報が入っていません。…」
   2. アカウント番号 → だめなら @ユーザー名 でユーザー解決、`bcrypt` でパスフレーズ照合（Pepper 有 → 無 の2段、signin と同一順）
   3. 成功時は**新しいログインキーを自動発行**して DB を更新し、レスポンスの `extra` に `legacyLogin / loginKey / loginKeyFileName / loginKeyFile` を載せる
-- `src/app/AuthModal.tsx`: 旧形式ログイン成功時に新キーを .txt として自動保存してから `/home` へ遷移。案内文に「以前の控え（sikotter-account-….txt）でもログインできます」を追記。
+- `src/app/AuthModal.tsx`: 旧形式ログイン成功時に新キーを .txt として自動保存してから `/home` へ遷移。案内文に「以前の控え（musetter-account-….txt）でもログインできます」を追記。
 
 ### 4. 本番実測（image `d2d08bb9f9b5`、Playwright-core 1.56.0 + Brave、Basic認証あり）
 | 項目 | 結果 |
 |---|---|
-| 旧形式ファイル（番号＋パスフレーズ 2行のみ）をアップロード | **自動ダウンロード** `sikotter-login-key-qapersist1.txt` 666 bytes（新キー `SK1-CF2B84F2…` を含む）→ **`/home` へ遷移** |
+| 旧形式ファイル（番号＋パスフレーズ 2行のみ）をアップロード | **自動ダウンロード** `musetter-login-key-qapersist1.txt` 666 bytes（新キー `SK1-CF2B84F2…` を含む）→ **`/home` へ遷移** |
 | 同キー単体ファイルで再ログイン | **`/home`**、ダウンロード 0 件（既にキーがある場合は自動保存しない） |
 | コンソールエラー | 0 件、`scrollWidth === innerWidth`（1440） |
 | 本人アカウント（id=1）のキー整合 | `sha256(SK1-107A94…) == login_key_hash` で **HASH_MATCH True**（発行 2026-11-01 07:16:43） |
@@ -468,7 +468,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 ### 1. 経緯（ユーザー判断 m09691 → m09709)
 「Xとのブリッジっていると思う？」への実測回答——投稿 8,091 件中ミラー 8,082 件（**99.89%**）、人間の投稿は全期間で 9 件、users 318 のうち `x_` 始まりのミラーbot が 314 体——を提示したうえで、**「じゃあいらんやん 消していいよ」**（m09709）で完全削除が決定。人間が本文に X リンクを貼った場合の FxTwitter 埋め込み（m08280 の要望）は残す。
 
-### 2. 削除したコード（`~/ダウンロード/sikotter_original`）
+### 2. 削除したコード（`~/ダウンロード/musetter_original`）
 | 対象 | 内容 |
 |---|---|
 | `src/app/api/mirror/{accounts,start,sync,handles,fix-avatars,fix-media,test-scrape}/route.ts` | 取り込み操作用の API 7 本を全削除 |
@@ -487,12 +487,12 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 
 1. `pnpm exec tsc --noEmit` → 最初 `.next/types/validator.ts` が削除済みページを参照して TS2307 を8件出したので `rm -rf .next` してから再実行 → **exit 0**
 2. rsync（除外 `node_modules .next data _archive_backups _history .git _shots docs .env.production`、鍵 `~/.ssh/pve_key`）→ RSYNC_OK
-3. `sudo -n systemd-run --unit=sikorig-build-nomirror --collect --property=Type=oneshot --no-block /bin/sh -c 'cd /opt/sikotter-orig && docker compose build > /tmp/sikorig-build-nomirror.log 2>&1; echo EXIT=$? >> /tmp/sikorig-build-nomirror.log'` → 約 3 分で **EXIT=0**、image **`ba09704e91d2`**
-4. `docker compose up -d --force-recreate` → コンテナ `sikotter` Up
-5. `data/app.db` を `data/backups/app.db.pre_nomirror_20261101_170229`（5,537,792 bytes）にバックアップ → `docker compose stop sikotter` → ホストの python3 で削除 → `start`
+3. `sudo -n systemd-run --unit=sikorig-build-nomirror --collect --property=Type=oneshot --no-block /bin/sh -c 'cd /opt/musetter-orig && docker compose build > /tmp/sikorig-build-nomirror.log 2>&1; echo EXIT=$? >> /tmp/sikorig-build-nomirror.log'` → 約 3 分で **EXIT=0**、image **`ba09704e91d2`**
+4. `docker compose up -d --force-recreate` → コンテナ `musetter` Up
+5. `data/app.db` を `data/backups/app.db.pre_nomirror_20261101_170229`（5,537,792 bytes）にバックアップ → `docker compose stop musetter` → ホストの python3 で削除 → `start`
 
 ### 4. データ削除の内訳（実測）
-判定キーは `users.email LIKE '%@x.mirror.sikotter.local'`（bio やハンドルより確実。人間 4 名の email は `encrypted_…` 形式）。
+判定キーは `users.email LIKE '%@x.mirror.musetter.local'`（bio やハンドルより確実。人間 4 名の email は `encrypted_…` 形式）。
 
 | 項目 | 件数 |
 |---|---|

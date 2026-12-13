@@ -1,19 +1,19 @@
 services:
-  sikotter:
+  musetter:
     build:
       context: .
       args:
-        NEXT_PUBLIC_BASE_URL: https://sikotter.hikamers.app
+        NEXT_PUBLIC_BASE_URL: https://musetter.hikamers.app
       secrets:
         - envfile
-    image: sikotter-orig:latest
-    container_name: sikotter
+    image: musetter:latest
+    container_name: musetter
     restart: unless-stopped
     env_file:
       - .env.production
     environment:
       - NODE_ENV=production
-      - TRUSTED_PROXIES=fd2a:4e87:e742::1
+      # - TRUSTED_PROXIES=<信頼プロキシのIP>  # Cloudflare Tunnel等の配下でのみ設定
     volumes:
       - ./data:/app/data
     networks:
@@ -21,15 +21,15 @@ services:
     labels:
       - 'traefik.enable=true'
       - 'traefik.docker.network=coolify'
-      - 'traefik.http.routers.sikotter-http.entryPoints=http'
-      - 'traefik.http.routers.sikotter-http.rule=Host(`sikotter.hikamers.app`)'
-      - 'traefik.http.routers.sikotter-http.middlewares=sikotter-https'
-      - 'traefik.http.middlewares.sikotter-https.redirectscheme.scheme=https'
-      - 'traefik.http.routers.sikotter.entryPoints=https'
-      - 'traefik.http.routers.sikotter.rule=Host(`sikotter.hikamers.app`)'
-      - 'traefik.http.routers.sikotter.tls=true'
-      - 'traefik.http.routers.sikotter.tls.certresolver=letsencrypt'
-      - 'traefik.http.services.sikotter.loadbalancer.server.port=3000'
+      - 'traefik.http.routers.musetter-http.entryPoints=http'
+      - 'traefik.http.routers.musetter-http.rule=Host(`musetter.hikamers.app`)'
+      - 'traefik.http.routers.musetter-http.middlewares=musetter-https'
+      - 'traefik.http.middlewares.musetter-https.redirectscheme.scheme=https'
+      - 'traefik.http.routers.musetter.entryPoints=https'
+      - 'traefik.http.routers.musetter.rule=Host(`musetter.hikamers.app`)'
+      - 'traefik.http.routers.musetter.tls=true'
+      - 'traefik.http.routers.musetter.tls.certresolver=letsencrypt'
+      - 'traefik.http.services.musetter.loadbalancer.server.port=3000'
 
 secrets:
   envfile:

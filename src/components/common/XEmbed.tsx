@@ -125,7 +125,7 @@ function linkify(text: string) {
       );
     }
     if (/^#[\p{L}\p{N}_]+$/u.test(part)) {
-      // ハッシュタグは X ではなく Sikotter 内のハッシュタグページへ送る
+      // ハッシュタグは X ではなく Musetter 内のハッシュタグページへ送る
       return (
         <a
           key={i}

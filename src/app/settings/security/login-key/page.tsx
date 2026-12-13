@@ -80,7 +80,7 @@ export default function LoginKeyPage() {
     const text =
       issued.file ||
       [
-        "Sikotter ログインキー",
+        "Musetter ログインキー",
         "=====================",
         "",
         "このファイルをログイン画面にアップロードすると、パスフレーズを入力せずにログインできます。",
@@ -99,7 +99,7 @@ export default function LoginKeyPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = issued.fileName || `sikotter-login-key-${profile?.username || "account"}.txt`;
+    a.download = issued.fileName || `musetter-login-key-${profile?.username || "account"}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -130,7 +130,7 @@ export default function LoginKeyPage() {
         <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-2">
           <p className="text-sm font-medium">ログインキーとは</p>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            登録時に保存した <span className="font-mono">sikotter-login-key-….txt</span> をログイン画面の「ログインキーファイルでログイン」から選ぶと、
+            登録時に保存した <span className="font-mono">musetter-login-key-….txt</span> をログイン画面の「ログインキーファイルでログイン」から選ぶと、
             パスフレーズを入力せずにログインできます。ファイルを作り直すと、それまでのキーは使えなくなります。
             キーの有効期限は発行から 365 日です。期限が切れたら、この画面で作り直してください。
           </p>

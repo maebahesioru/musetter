@@ -181,7 +181,7 @@ export async function PATCH(request: NextRequest) {
         db.run("UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?", [hashOpaqueToken(resetToken), expiry, userId]);
         await saveDb();
         await logAdminActivity("USER_RESET_PASSWORD", "user", userId, "再設定リンクを発行");
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://sikotter.hikamers.app";
+        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://musetter.hikamers.app";
         return NextResponse.json({
           success: true,
           message: "パスワード再設定リンクを発行しました（有効期限1時間）",

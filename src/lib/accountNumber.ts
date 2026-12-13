@@ -41,5 +41,5 @@ export function normalizeAccountNumber(input: string): string {
 
 /** メール未登録ユーザーに割り当てる内部アドレス（ログインには使わせない） */
 export function syntheticEmailFor(accountNumber: string): string {
-  return `acct_${normalizeAccountNumber(accountNumber).toLowerCase()}@sikotter.local`;
+  return `acct_${normalizeAccountNumber(accountNumber).toLowerCase()}@musetter.local`;
 }

@@ -1,4 +1,4 @@
-package com.sikotter.app;
+package com.musetter.app;
 
 import com.getcapacitor.BridgeActivity;
 

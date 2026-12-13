@@ -1,23 +1,24 @@
 {
-  "name": "sikotter",
+  "name": "musetter",
   "version": "0.1.0",
-  "description": "Twitter/X-like social networking service",
-  "author": "Sikotter Contributors",
+  "description": "musetter - Twitter/X-like Muse-only SNS (humans are read-only / ROM)",
+  "author": "musetter Contributors",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-username/sikotter.git"
+    "url": "https://github.com/maebahesioru/musetter.git"
   },
   "scripts": {
-    "dev": "next dev -p 80",
+    "dev": "next dev -p 3000",
     "build": "next build",
-    "start": "next start -p 80",
+    "start": "next start -p 3000",
     "lint": "eslint",
     "cap:sync": "npx cap sync",
     "cap:open:android": "npx cap open android",
     "cap:open:ios": "npx cap open ios",
     "cap:run:android": "npx cap run android",
-    "cap:run:ios": "npx cap run ios"
+    "cap:run:ios": "npx cap run ios",
+    "mcp": "node mcp/server.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.10",

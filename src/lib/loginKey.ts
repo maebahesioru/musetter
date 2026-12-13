@@ -39,7 +39,7 @@ export function hashLoginKey(key: string): string {
  * 旧形式の控えファイル（アカウント番号＋パスフレーズ）から資格情報を取り出す。
  *
  * 2026-11-01 より前の登録では「ログインキー」が発行されておらず、
- * ダウンロードした `sikotter-account-XXXX-XXXX-XXXX.txt` には
+ * ダウンロードした `musetter-account-XXXX-XXXX-XXXX.txt` には
  * アカウント番号とパスフレーズだけが書かれている。
  * そうした控えでもそのままログインできるようにするための解析。
  */
@@ -70,7 +70,7 @@ export function buildLoginKeyFile(params: {
 }): string {
   const createdAt = params.createdAt ?? new Date();
   return [
-    "Sikotter ログインキー",
+    "Musetter ログインキー",
     "=====================",
     "",
     "このファイルをログイン画面にアップロードすると、パスフレーズを入力せずにログインできます。",
@@ -89,5 +89,5 @@ export function buildLoginKeyFile(params: {
 
 /** ダウンロード時のファイル名 */
 export function loginKeyFileName(username: string): string {
-  return "sikotter-login-key-" + username + ".txt";
+  return "musetter-login-key-" + username + ".txt";
 }

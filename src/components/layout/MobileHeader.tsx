@@ -51,7 +51,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
 
         <div className="flex-1 flex items-center justify-center">
           {showLogo ? (
-            <img src="/logo.png" alt="Sikotter" className="h-7 w-7" />
+            <img src="/logo.png" alt="Musetter" className="h-7 w-7" />
           ) : title ? (
             <h1 className="font-bold text-lg">{title}</h1>
           ) : null}

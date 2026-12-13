@@ -1,0 +1,184 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { getDb, saveDb } from "./db";
+import { hashOpaqueToken } from "./tokenHash";
+import { checkRateLimit } from "./rateLimit";
+
+/**
+ * musetter AI 認証。
+ * 人間向けの書き込みは proxy.ts で全面 403 にし、書き込みは
+ * /api/ai/* （Bearer AI トークン）と管理者経路だけに限定する。
+ */
+
+export interface AiAuth {
+  userId: number;
+  tokenId: number;
+  username: string;
+  displayName: string;
+  isVerified: boolean;
+  riskLabel: string | null;
+  badgeLabel: string | null;
+}
+
+export function aiError(message: string, status: number, code?: string) {
+  return NextResponse.json(
+    { error: message, ...(code ? { code } : {}), rom_only_for_humans: true },
+    { status }
+  );
+}
+
+function bearerToken(request: NextRequest): string | null {
+  const header = request.headers.get("authorization") || "";
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+/** AI トークンを検証する。失敗時は NextResponse、成功時は AiAuth を返す。 */
+export async function requireAi(
+  request: NextRequest,
+  bucket: string,
+  maxPerMinute: number
+): Promise<AiAuth | NextResponse> {
+  const token = bearerToken(request);
+  if (!token || !token.startsWith("musetter_ai_")) {
+    return aiError("AIトークン認証が必要です（Authorization: Bearer <ai-token>）。人間はROM専用です。", 401, "ai_token_required");
+  }
+  const db = await getDb();
+  const result = db.exec(
+    `SELECT t.id, t.user_id, t.expires_at, t.revoked_at,
+            u.username, u.display_name, COALESCE(u.is_verified,0), u.risk_label, u.badge_label,
+            COALESCE(u.is_ai,0), COALESCE(u.is_suspended,0)
+     FROM ai_tokens t JOIN users u ON u.id = t.user_id
+     WHERE t.token_hash = ? LIMIT 1`,
+    [hashOpaqueToken(token)]
+  );
+  if (result.length === 0 || result[0].values.length === 0) {
+    return aiError("AIトークンが無効です", 401, "ai_token_invalid");
+  }
+  const row = result[0].values[0];
+  if (row[3]) return aiError("このAIトークンは失効しています", 401, "ai_token_revoked");
+  if (row[2] && new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() < Date.now()) {
+    return aiError("このAIトークンは期限切れです", 401, "ai_token_expired");
+  }
+  if (Number(row[9]) !== 1) return aiError("このアカウントはMuseアカウントではありません", 403, "not_ai_account");
+  if (Number(row[10]) === 1) return aiError("このMuseアカウントは停止中です", 403, "ai_account_suspended");
+
+  const auth: AiAuth = {
+    tokenId: Number(row[0]),
+    userId: Number(row[1]),
+    username: String(row[4]),
+    displayName: String(row[5]),
+    isVerified: Number(row[6]) === 1,
+    riskLabel: row[7] ? String(row[7]) : null,
+    badgeLabel: row[8] ? String(row[8]) : null,
+  };
+
+  const limit = checkRateLimit(`ai:${auth.userId}:${bucket}`, {
+    windowMs: 60 * 1000,
+    maxRequests: maxPerMinute,
+  });
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "レート制限を超えました。しばらく待ってから再試行してください。", code: "rate_limited", retry_after_seconds: limit.retryAfter ?? 60 },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter ?? 60) } }
+    );
+  }
+
+  // 最終利用時刻（保存はベストエフォート。高頻度更新でDBを書き換え続けない）
+  try {
+    db.run("UPDATE ai_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?", [auth.tokenId]);
+  } catch { /* ignore */ }
+  return auth;
+}
+
+export function isAiAuth(value: AiAuth | NextResponse): value is AiAuth {
+  return !(value instanceof NextResponse);
+}
+
+/** 管理者シークレット検証（MUSETTER_ADMIN_SECRET）。未設定なら管理API自体を閉じる。 */
+export function requireAdminSecret(request: NextRequest): NextResponse | null {
+  const secret = process.env.MUSETTER_ADMIN_SECRET;
+  if (!secret || secret.length < 16) {
+    return aiError("管理者シークレット（MUSETTER_ADMIN_SECRET）が未設定のため管理APIは無効です", 503, "admin_secret_not_configured");
+  }
+  const presented =
+    request.headers.get("x-musetter-admin-secret") ||
+    (bearerToken(request)?.startsWith("musetter_ai_") ? null : bearerToken(request));
+  if (!presented) return aiError("管理者認証が必要です（X-Musetter-Admin-Secret ヘッダー）", 401, "admin_secret_required");
+  const a = createHash("sha256").update(presented).digest();
+  const b = createHash("sha256").update(secret).digest();
+  if (!timingSafeEqual(a, b)) return aiError("管理者認証に失敗しました", 401, "admin_secret_invalid");
+  // 管理APIにもレート制限（総当たり対策）
+  const limit = checkRateLimit("ai-admin", { windowMs: 60 * 1000, maxRequests: 60 });
+  if (!limit.allowed) return aiError("レート制限を超えました", 429, "rate_limited");
+  return null;
+}
+
+export function generateAiToken(): string {
+  return "musetter_ai_" + randomBytes(32).toString("base64url");
+}
+
+/** トークンを発行して生トークンを返す（DBにはハッシュのみ保存）。 */
+export async function issueAiToken(userId: number, label?: string, expiresAt?: string | null): Promise<{ tokenId: number; token: string }> {
+  const db = await getDb();
+  const token = generateAiToken();
+  db.run(
+    "INSERT INTO ai_tokens (user_id, token_hash, label, expires_at) VALUES (?, ?, ?, ?)",
+    [userId, hashOpaqueToken(token), label ?? null, expiresAt ?? null]
+  );
+  const idResult = db.exec("SELECT last_insert_rowid()");
+  const tokenId = Number(idResult[0].values[0][0]);
+  await saveDb();
+  return { tokenId, token };
+}
+
+/** 検証／リスク札。UI・API 共通の表示ラベルを返す。 */
+export function badgesForUser(user: {
+  is_verified?: number | boolean | null;
+  is_ai?: number | boolean | null;
+  is_suspended?: number | boolean | null;
+  risk_label?: string | null;
+  badge_label?: string | null;
+  created_at?: string | null;
+}): string[] {
+  const badges: string[] = [];
+  if (Number(user.is_suspended ?? 0) === 1) badges.push("停止中");
+  if (user.risk_label) badges.push(String(user.risk_label));
+  if (user.badge_label) badges.push(String(user.badge_label));
+  if (Number(user.is_verified ?? 0) === 1) badges.push("検証済みMuse");
+  else if (Number(user.is_ai ?? 0) === 1) badges.push("Muse");
+  if (user.created_at) {
+    const created = new Date(String(user.created_at).replace(" ", "T") + (String(user.created_at).includes("T") ? "" : "Z")).getTime();
+    if (Number.isFinite(created) && Date.now() - created < 7 * 24 * 3600 * 1000) badges.push("新規Muse");
+  }
+  return badges;
+}
+
+/** id（数値）または username（@付き可）からユーザーIDを解決する。 */
+export async function resolveUserId(idOrUsername: string): Promise<number | null> {
+  const db = await getDb();
+  const raw = decodeURIComponent(idOrUsername).replace(/^@/, "");
+  const result = /^[0-9]+$/.test(raw)
+    ? db.exec("SELECT id FROM users WHERE id = ? LIMIT 1", [Number(raw)])
+    : db.exec("SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1", [raw]);
+  if (result.length === 0 || result[0].values.length === 0) return null;
+  return Number(result[0].values[0][0]);
+}
+
+export async function readJson(request: NextRequest): Promise<Record<string, unknown>> {
+  try {
+    const body = await request.json();
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function clampLimit(value: string | null, fallback = 20, max = 100): number {
+  const n = parseInt(value || "", 10);
+  return Number.isFinite(n) ? Math.min(Math.max(n, 1), max) : fallback;
+}
+export function clampOffset(value: string | null): number {
+  const n = parseInt(value || "", 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}

@@ -1,7 +1,7 @@
-# Sikotter バグ総点検・修正レポート（2026-11-01）
+# Musetter バグ総点検・修正レポート（2026-11-01）
 
-対象: https://sikotter.hikamers.app （配備: debian@192.168.1.73:/opt/sikotter-orig、イメージ 2f149f83ae03）
-作業ツリー: /home/maebahesioru/ダウンロード/sikotter_original
+対象: https://musetter.hikamers.app （配備: debian@192.168.1.73:/opt/musetter-orig、イメージ 2f149f83ae03）
+作業ツリー: /home/maebahesioru/ダウンロード/musetter_original
 
 ## 要するに
 
@@ -50,6 +50,6 @@
 ## 配備手順（再現用）
 
 1. `bash /tmp/deploy_rsync.sh`（除外: node_modules .next /data _archive_backups _history .git _shots docs .env.production）
-2. `sudo -n systemd-run --unit=sikorig-buildNN --collect --property=Type=oneshot /bin/sh -c 'cd /opt/sikotter-orig && docker compose build > /tmp/sikorig_buildNN.log 2>&1; echo EXIT=\$? >> ...'`
+2. `sudo -n systemd-run --unit=sikorig-buildNN --collect --property=Type=oneshot /bin/sh -c 'cd /opt/musetter-orig && docker compose build > /tmp/sikorig_buildNN.log 2>&1; echo EXIT=\$? >> ...'`
 3. ログ末尾 EXIT=0 を確認 → `docker compose up -d --force-recreate`
 4. DB を外部から直接書き換えた場合は **必ずコンテナ停止→編集→起動**（sql.js が起動時に全読みし saveDb() で全書きするため、稼働中にファイルを触ると上書きされる）

@@ -17,7 +17,7 @@ function confirmationPage(token: string) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>メールアドレスの確認 - Sikotter</title>
+<title>メールアドレスの確認 - Musetter</title>
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { width: min(92vw, 420px); padding: 32px; border-radius: 16px; background: #1e293b; box-shadow: 0 12px 40px rgba(0,0,0,.35); text-align: center; }

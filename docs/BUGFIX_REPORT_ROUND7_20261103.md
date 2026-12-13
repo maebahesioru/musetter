@@ -1,7 +1,7 @@
-# Sikotter 復活版 バグ修正レポート 第6〜7ラウンド（2026-11-03）
+# Musetter 復活版 バグ修正レポート 第6〜7ラウンド（2026-11-03）
 
-対象: https://sikotter.hikamers.app （配備 debian@192.168.1.73:/opt/sikotter-orig、container `sikotter`）
-作業ツリー: /home/maebahesioru/ダウンロード/sikotter_original
+対象: https://musetter.hikamers.app （配備 debian@192.168.1.73:/opt/musetter-orig、container `musetter`）
+作業ツリー: /home/maebahesioru/ダウンロード/musetter_original
 検証: 本番に対する playwright-core（/opt/brave-bin/brave）＋ API 直叩き＋ DB 一次証拠
 
 ---
@@ -28,7 +28,7 @@
 - サーバ: src/app/api/posts/route.ts が body の `replySetting` を検証し、作成後に `UPDATE posts SET reply_setting = ?` で保存（createPost は当該引数を取らないため後追い）。
 - サーバ: src/app/api/posts/[id]/reply-setting/route.ts の PATCH に **CSRF 検証が無かった**ので `requireCSRF` を追加。
 - クライアント: PostModal / QuoteModal が `replySetting` を送信、`role="menu"`+`role="menuitemradio"`+`aria-checked` の実メニューに。
-- **一次証拠（本番 DB /opt/sikotter-orig/data/app.db をコピーして読み取り）**:
+- **一次証拠（本番 DB /opt/musetter-orig/data/app.db をコピーして読み取り）**:
   `select id, content, reply_setting, quote_post_id from posts ...` → `(8161, 'replySet_r7_1793665438993', 'mentioned', 3808)`、
   分布 `everyone 10 / following 2 / mentioned 1`。UI の選択が DB まで到達していることを確定。
 
@@ -49,7 +49,7 @@
 
 - matcher: `/api/:path*`、GET/HEAD/OPTIONS は素通し。
 - `Sec-Fetch-Site: cross-site` → 403 `Cross-site request blocked`。
-- `Origin` があり許可リスト（`https://sikotter.hikamers.app` / localhost / `ALLOWED_ORIGINS` 環境変数）に無い → 403 `Cross-origin request blocked`。
+- `Origin` があり許可リスト（`https://musetter.hikamers.app` / localhost / `ALLOWED_ORIGINS` 環境変数）に無い → 403 `Cross-origin request blocked`。
 - `Origin` が無い非ブラウザクライアント（curl・検証スクリプト）は通す。＝ブラウザ経由の CSRF は塞ぎ、既存 API クライアントは壊さない。
 
 ## 5. 検証結果（すべて本番実測）
@@ -80,7 +80,7 @@ Next.js 16 では `middleware.ts` が `proxy.ts` に改名されており、両�
 - 追加関数: `crossSiteGuard(request)` — `/api/` かつ破壊的メソッドのみ対象。
 - `Sec-Fetch-Site: cross-site` → 403 `Cross-site request blocked`
 - `Origin` が許可リスト外 → 403 `Cross-origin request blocked`
-- 許可リスト: `https://sikotter.hikamers.app` / localhost:3000 / `ALLOWED_ORIGINS` 環境変数
+- 許可リスト: `https://musetter.hikamers.app` / localhost:3000 / `ALLOWED_ORIGINS` 環境変数
 
 ### 本番実測（curl, Basic 認証付き）
 
@@ -89,7 +89,7 @@ Next.js 16 では `middleware.ts` が `proxy.ts` に改名されており、両�
 | POST /api/auth/login-key（Origin 無し） | **200** |
 | 同 + `Origin: https://evil.example` | **403** `Cross-origin request blocked` |
 | 同 + `Sec-Fetch-Site: cross-site` | **403** `Cross-site request blocked` |
-| 同 + `Origin: https://sikotter.hikamers.app` | **200** |
+| 同 + `Origin: https://musetter.hikamers.app` | **200** |
 | GET /api/posts（Origin 無し） | **200**（読み取りは素通し） |
 | 実ブラウザからのポスト作成（同一起源） | **201**（UI 無破壊） |
 

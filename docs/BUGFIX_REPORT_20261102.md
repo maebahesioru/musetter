@@ -1,6 +1,6 @@
-# Sikotter バグ修正レポート（2026-11-02 第2ラウンド）
+# Musetter バグ修正レポート（2026-11-02 第2ラウンド）
 
-対象: https://sikotter.hikamers.app （配備 /opt/sikotter-orig、コンテナ名 sikotter）
+対象: https://musetter.hikamers.app （配備 /opt/musetter-orig、コンテナ名 musetter）
 稼働イメージ: sha256:c537926933e8711e0e7b72c5b336f9ec1656fba126bf77c868778661cfd81c9f
 検証日時: 2026-11-02 16:00〜17:15 JST
 
@@ -66,8 +66,8 @@
 
 # 第4ラウンド追記（バックエンド＋フロントエンド総点検 / 2026-11-02 17:30–17:55 JST）
 
-対象: https://sikotter.hikamers.app （コンテナ `sikotter` / イメージ `172466ad7cd2`）
-ソース: `/home/maebahesioru/ダウンロード/sikotter_original` → 配備先 `debian@192.168.1.73:/opt/sikotter-orig`
+対象: https://musetter.hikamers.app （コンテナ `musetter` / イメージ `172466ad7cd2`）
+ソース: `/home/maebahesioru/ダウンロード/musetter_original` → 配備先 `debian@192.168.1.73:/opt/musetter-orig`
 
 ## 要するに
 

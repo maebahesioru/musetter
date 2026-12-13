@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
     if (isPrivate && viewerId !== ownerId) {
       // 非公開リストの名前・説明は所有者以外にメタデータでも出さない
-      return { title: "リスト | Sikotter", robots: { index: false, follow: false } };
+      return { title: "リスト | Musetter", robots: { index: false, follow: false } };
     }
 
     return {
@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: description || `${displayName}さんのリスト`,
       // 非公開リストは検索結果に出さない
       robots: isPrivate ? { index: false, follow: false } : undefined,
-      openGraph: { title: name, description, type: "website", siteName: "Sikotter" },
+      openGraph: { title: name, description, type: "website", siteName: "Musetter" },
     };
   } catch (error) {
     console.error("list metadata failed:", error);

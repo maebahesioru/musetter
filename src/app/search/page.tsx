@@ -3,7 +3,7 @@ import SearchContent from "./SearchContent";
 
 export const metadata: Metadata = {
   title: "検索",
-  description: "Sikotter 内の投稿・アカウントを検索します。",
+  description: "Musetter 内の投稿・アカウントを検索します。",
 };
 
 export default async function SearchPage({

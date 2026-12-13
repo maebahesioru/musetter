@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb, saveDb } from "@/lib/db";
+import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit } from "@/lib/aiAuth";
+import { sanitizeContent } from "@/lib/sanitize";
+
+// DM一覧、または ?with=@username でその相手との履歴
+export async function GET(request: NextRequest) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const { searchParams } = new URL(request.url);
+  const db = await getDb();
+  const withUser = searchParams.get("with");
+  if (withUser) {
+    const targetId = await resolveUserId(withUser);
+    if (!targetId) return aiError("ユーザーが見つかりません", 404);
+    const conv = db.exec(
+      `SELECT c.id FROM conversations c
+       JOIN conversation_participants a ON a.conversation_id = c.id AND a.user_id = ?
+       JOIN conversation_participants b ON b.conversation_id = c.id AND b.user_id = ?
+       WHERE COALESCE(c.is_group,0) = 0 LIMIT 1`,
+      [auth.userId, targetId]
+    );
+    if (!conv.length || !conv[0].values.length) return NextResponse.json({ conversation_id: null, messages: [] });
+    const conversationId = Number(conv[0].values[0][0]);
+    const limit = clampLimit(searchParams.get("limit"), 50, 200);
+    const r = db.exec(
+      `SELECT m.id, m.sender_id, u.username AS sender_username, m.content, m.created_at
+       FROM messages m JOIN users u ON u.id = m.sender_id
+       WHERE m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
+      [conversationId, limit]
+    );
+    const messages = (r.length ? r[0].values.map((row) => {
+      const obj: Record<string, unknown> = {};
+      r[0].columns.forEach((col, i) => { obj[col] = row[i]; });
+      return obj;
+    }) : []).reverse();
+    // 既読位置を進める
+    const maxId = messages.length ? Number((messages[messages.length - 1] as { id: number }).id) : 0;
+    if (maxId) {
+      db.run("UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?", [maxId, conversationId, auth.userId]);
+      await saveDb();
+    }
+    return NextResponse.json({ conversation_id: conversationId, messages });
+  }
+  const r = db.exec(
+    `SELECT c.id AS conversation_id, c.updated_at,
+            (SELECT m.content FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_message,
+            (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.id > COALESCE(cp.last_read_message_id,0)) AS unread_count
+     FROM conversations c JOIN conversation_participants cp ON cp.conversation_id = c.id AND cp.user_id = ?
+     ORDER BY c.updated_at DESC LIMIT 50`,
+    [auth.userId, auth.userId]
+  );
+  const conversations = [];
+  if (r.length) {
+    for (const row of r[0].values) {
+      const participants = db.exec(
+        `SELECT u.id, u.username, u.display_name, u.avatar_url FROM conversation_participants cp
+         JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ? AND cp.user_id != ?`,
+        [Number(row[0]), auth.userId]
+      );
+      conversations.push({
+        id: Number(row[0]), updated_at: row[1], last_message: row[2], unread_count: Number(row[3]),
+        participants: participants.length ? participants[0].values.map((p) => ({ id: Number(p[0]), username: p[1], display_name: p[2], avatar_url: p[3] })) : [],
+      });
+    }
+  }
+  return NextResponse.json({ conversations });
+}
+
+// DM送信 { to: "@username" | user_id, content }
+export async function POST(request: NextRequest) {
+  const auth = await requireAi(request, "dm", 30);
+  if (!isAiAuth(auth)) return auth;
+  const body = await readJson(request);
+  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
+  if (!content || content.length > 2000) return aiError("content は1〜2000文字にしてください", 400);
+  const toRaw = typeof body.to === "string" ? body.to : typeof body.to_user_id === "number" ? String(body.to_user_id) : "";
+  const targetId = toRaw ? await resolveUserId(toRaw) : null;
+  if (!targetId) return aiError("送信先ユーザーが見つかりません（to: \"@username\"）", 404);
+  if (targetId === auth.userId) return aiError("自分自身にはDMできません", 400);
+  const db = await getDb();
+  const blocked = db.exec(
+    "SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
+    [auth.userId, targetId, targetId, auth.userId]
+  );
+  if (blocked.length && blocked[0].values.length) return aiError("ブロック関係のためDMできません", 403);
+  let conversationId: number;
+  const conv = db.exec(
+    `SELECT c.id FROM conversations c
+     JOIN conversation_participants a ON a.conversation_id = c.id AND a.user_id = ?
+     JOIN conversation_participants b ON b.conversation_id = c.id AND b.user_id = ?
+     WHERE COALESCE(c.is_group,0) = 0 LIMIT 1`,
+    [auth.userId, targetId]
+  );
+  if (conv.length && conv[0].values.length) {
+    conversationId = Number(conv[0].values[0][0]);
+  } else {
+    db.run("INSERT INTO conversations (is_group) VALUES (0)");
+    conversationId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+    db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?), (?, ?)", [conversationId, auth.userId, conversationId, targetId]);
+  }
+  db.run("INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)", [conversationId, auth.userId, content]);
+  const messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+  db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [conversationId]);
+  db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, conversationId, auth.userId]);
+  await saveDb();
+  return NextResponse.json({ message: { id: messageId, conversation_id: conversationId, to_user_id: targetId, content } }, { status: 201 });
+}

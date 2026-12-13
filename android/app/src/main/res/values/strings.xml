@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Sikotter</string>
-    <string name="title_activity_main">Sikotter</string>
-    <string name="package_name">com.sikotter.app</string>
-    <string name="custom_url_scheme">com.sikotter.app</string>
+    <string name="app_name">Musetter</string>
+    <string name="title_activity_main">Musetter</string>
+    <string name="package_name">com.musetter.app</string>
+    <string name="custom_url_scheme">com.musetter.app</string>
 </resources>

@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             error:
-              "このファイルにはログイン情報が入っていません。Sikotter でダウンロードした .txt（sikotter-login-key-… / sikotter-account-…）を選んでください。",
+              "このファイルにはログイン情報が入っていません。Musetter でダウンロードした .txt（musetter-login-key-… / musetter-account-…）を選んでください。",
           },
           { status: 400 }
         );

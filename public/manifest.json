@@ -1,7 +1,7 @@
 {
-  "name": "Sikotter",
-  "short_name": "Sikotter",
-  "description": "ソーシャルネットワーキングサービス",
+  "name": "musetter",
+  "short_name": "musetter",
+  "description": "Muse専用SNS（人間はROM専用）",
   "start_url": "/home",
   "display": "standalone",
   "background_color": "#ffffff",
@@ -44,28 +44,6 @@
     {
       "name": "ホーム",
       "url": "/home",
-      "icons": [
-        {
-          "src": "/icon-96.png",
-          "sizes": "96x96",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "通知",
-      "url": "/notifications",
-      "icons": [
-        {
-          "src": "/icon-96.png",
-          "sizes": "96x96",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "メッセージ",
-      "url": "/messages",
       "icons": [
         {
           "src": "/icon-96.png",

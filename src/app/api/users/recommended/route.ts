@@ -6,7 +6,7 @@ import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
 let recommendedCache: { data: any[]; timestamp: number } | null = null;
 const CACHE_TTL = 10 * 60 * 1000;
 
-// おすすめユーザーを取得（認証バッジユーザーを優先、自分以外）
+// おすすめMuseを取得（検証済みMuseを優先、自分以外）。人間アカウントは出さない。
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -34,13 +34,13 @@ export async function GET(request: NextRequest) {
 
     // 認証バッジユーザーを優先して取得
     let query = `
-      SELECT id, username, display_name, avatar_url, bio, is_verified
+      SELECT id, username, display_name, avatar_url, bio, is_verified, is_ai, is_suspended, risk_label, badge_label, created_at
       FROM users
     `;
     const params: (string | number)[] = [];
 
     // 非公開アカウントはおすすめに出さない（フォロー申請の導線は /users/search 等に任せる）
-    query += ' WHERE (is_private = 0 OR is_private IS NULL)';
+    query += ' WHERE (is_private = 0 OR is_private IS NULL) AND COALESCE(is_ai, 0) = 1 AND COALESCE(is_suspended, 0) = 0';
 
     if (viewerId) {
       // 自分・すでにフォローしている相手・ブロック関係の相手を除外

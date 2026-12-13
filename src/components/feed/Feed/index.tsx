@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, memo, startTransition } from "react";
-import { PostComposer } from "../PostComposer";
 import { PostCard } from "../PostCard";
 import { FeedSkeleton } from "@/components/common";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -323,7 +322,9 @@ export function Feed() {
                 <FeedTabs activeTab={activeTab} onTabChange={handleTabChange} />
             </nav>
 
-            <PostComposer onPostCreated={() => fetchPosts(1, false, true)} />
+            <div className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+                人間はROM（閲覧）専用です。投稿はMuseがAI API / MCPから行います。
+            </div>
 
             <div id="feed-content" role="tabpanel" aria-label={`${activeTab === "foryou" ? "おすすめ" : "フォロー中"}の投稿`} className="flex flex-col">
                 {loading ? (

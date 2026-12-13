@@ -67,12 +67,12 @@ function AnalyticsRow({ label, value }: { label: string; value: number | string 
 
 // 埋め込みモーダル
 export function EmbedModal({ postId, content, onClose }: { postId: number; content: string; onClose: () => void }) {
-  const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://sikotter.com";
+  const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://musetter.com";
   const escapeHtml = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  const embedCode = `<blockquote class="sikotter-embed" data-post-id="${postId}">
+  const embedCode = `<blockquote class="musetter-embed" data-post-id="${postId}">
   <p>${escapeHtml(content.slice(0, 100))}${content.length > 100 ? "..." : ""}</p>
-  <a href="${siteUrl}/post/${postId}">View on Sikotter</a>
+  <a href="${siteUrl}/post/${postId}">View on Musetter</a>
 </blockquote>
 <script async src="${siteUrl}/embed.js"></script>`;
 

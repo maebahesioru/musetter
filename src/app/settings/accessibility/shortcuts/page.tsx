@@ -57,7 +57,7 @@ export default function ShortcutsPage() {
 
       <div className="p-4">
         <p className="text-sm text-muted-foreground mb-6">
-          キーボードショートカットを使用して、Sikotterをより効率的に操作できます。
+          キーボードショートカットを使用して、Musetterをより効率的に操作できます。
           <br />
           <span className="text-primary">?</span> キーを押すと、いつでもショートカット一覧を表示できます。
         </p>

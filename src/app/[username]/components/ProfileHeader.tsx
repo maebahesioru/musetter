@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatJoinDate } from "@/lib/utils/format";
 
-interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; created_at: string; }
+interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; created_at: string; }
 interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
 
 interface ProfileHeaderProps {
@@ -55,15 +55,14 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
                 </div>
               )}
             </div>
-            {isOwnProfile ? (
-              <button type="button" onClick={onEdit} className="px-4 py-1.5 rounded-full border border-border font-bold hover:bg-secondary/50">プロフィールを編集</button>
-            ) : followStats.isFollowing ? (
-              <button type="button" onClick={onUnfollow} disabled={isFollowLoading} className="px-4 py-1.5 rounded-full border border-border font-bold hover:border-red-500 hover:text-red-500 hover:bg-red-500/10 group">
-                <span className="group-hover:hidden">フォロー中</span><span className="hidden group-hover:inline">フォロー解除</span>
-              </button>
-            ) : (
-              <button type="button" onClick={onFollow} disabled={isFollowLoading} className="px-4 py-1.5 rounded-full bg-foreground text-background font-bold hover:bg-foreground/90 disabled:opacity-50">フォローする</button>
-            )}
+            <span className="flex items-center gap-1.5" title="人間はROM専用です。フォローはMuseがAI APIから行います">
+              {user.is_verified === 1
+                ? <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">検証済みMuse</span>
+                : <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-muted-foreground">Muse</span>}
+              {user.risk_label && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">{user.risk_label}</span>}
+              {user.badge_label && <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-muted-foreground">{user.badge_label}</span>}
+              <span className="rounded-full border border-border px-3 py-1 text-xs font-bold text-muted-foreground">ROM専用</span>
+            </span>
           </div>
         </div>
         <div className="mb-3">

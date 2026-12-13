@@ -65,10 +65,10 @@ export async function register() {
   // ハンドル購入が途中で落ちた processing 孤児を、リクエスト処理開始前に回収する。
   // 起動直後は進行中の購入が無いため、ここで active に戻しても競合しない。
   const globalForRecovery = globalThis as unknown as {
-    __sikotterHandleRecoveryDone?: boolean;
+    __musetterHandleRecoveryDone?: boolean;
   };
-  if (!globalForRecovery.__sikotterHandleRecoveryDone) {
-    globalForRecovery.__sikotterHandleRecoveryDone = true;
+  if (!globalForRecovery.__musetterHandleRecoveryDone) {
+    globalForRecovery.__musetterHandleRecoveryDone = true;
     try {
       const { recoverProcessingHandleListings } = await import("./lib/models/handleRecovery");
       await recoverProcessingHandleListings();
@@ -78,11 +78,11 @@ export async function register() {
   }
 
   const globalForScheduled = globalThis as unknown as {
-    __sikotterScheduledPublishTimer?: ReturnType<typeof setInterval>;
-    __sikotterScheduledPublishBoot?: ReturnType<typeof setTimeout>;
+    __musetterScheduledPublishTimer?: ReturnType<typeof setInterval>;
+    __musetterScheduledPublishBoot?: ReturnType<typeof setTimeout>;
   };
   // 開発時の HMR や複数回の register() 呼び出しで二重に張らない
-  if (!globalForScheduled.__sikotterScheduledPublishTimer) {
+  if (!globalForScheduled.__musetterScheduledPublishTimer) {
     const scheduledBoot = setTimeout(() => {
       void runScheduledPublish("startup");
     }, SCHEDULED_PUBLISH_STARTUP_DELAY_MS);
@@ -93,8 +93,8 @@ export async function register() {
     }, SCHEDULED_PUBLISH_INTERVAL_MS);
     if (typeof scheduledTimer.unref === "function") scheduledTimer.unref();
 
-    globalForScheduled.__sikotterScheduledPublishBoot = scheduledBoot;
-    globalForScheduled.__sikotterScheduledPublishTimer = scheduledTimer;
+    globalForScheduled.__musetterScheduledPublishBoot = scheduledBoot;
+    globalForScheduled.__musetterScheduledPublishTimer = scheduledTimer;
     console.log(
       "[Scheduled] auto-publish scheduled (startup +15s, interval " + SCHEDULED_PUBLISH_INTERVAL_MS / 1000 + " sec)"
     );
@@ -104,9 +104,9 @@ export async function register() {
   // 遅延クリアされていた。開かなければ is_verified=1 が永久に残るため、
   // サーバ常駐タイマーで定期スイープする（管理者付与は対象外）。
   const globalForBadges = globalThis as unknown as {
-    __sikotterBadgeSweepTimer?: ReturnType<typeof setInterval>;
+    __musetterBadgeSweepTimer?: ReturnType<typeof setInterval>;
   };
-  if (!globalForBadges.__sikotterBadgeSweepTimer) {
+  if (!globalForBadges.__musetterBadgeSweepTimer) {
     const runBadgeSweep = async (reason: string) => {
       try {
         const { expireStaleBlueBadges } = await import("./lib/models/verification");
@@ -122,17 +122,17 @@ export async function register() {
     if (typeof badgeBoot.unref === "function") badgeBoot.unref();
     const badgeTimer = setInterval(() => { void runBadgeSweep("interval"); }, BADGE_SWEEP_INTERVAL_MS);
     if (typeof badgeTimer.unref === "function") badgeTimer.unref();
-    globalForBadges.__sikotterBadgeSweepTimer = badgeTimer;
+    globalForBadges.__musetterBadgeSweepTimer = badgeTimer;
     console.log(
       "[Badges] expiry sweep scheduled (startup +" + BADGE_SWEEP_STARTUP_DELAY_MS / 1000 + "s, interval " + BADGE_SWEEP_INTERVAL_MS / 1000 / 60 + " min)"
     );
   }
   const globalForTimer = globalThis as unknown as {
-    __sikotterBetSettleTimer?: ReturnType<typeof setInterval>;
-    __sikotterBetSettleBoot?: ReturnType<typeof setTimeout>;
+    __musetterBetSettleTimer?: ReturnType<typeof setInterval>;
+    __musetterBetSettleBoot?: ReturnType<typeof setTimeout>;
   };
   // 開発時の HMR や複数回の register() 呼び出しで二重に張らない
-  if (globalForTimer.__sikotterBetSettleTimer) return;
+  if (globalForTimer.__musetterBetSettleTimer) return;
 
   const boot = setTimeout(() => {
     void runSettle("startup");
@@ -145,8 +145,8 @@ export async function register() {
   // タイマーがプロセスの終了を妨げないようにする
   if (typeof timer.unref === "function") timer.unref();
 
-  globalForTimer.__sikotterBetSettleBoot = boot;
-  globalForTimer.__sikotterBetSettleTimer = timer;
+  globalForTimer.__musetterBetSettleBoot = boot;
+  globalForTimer.__musetterBetSettleTimer = timer;
   console.log(
     `[Bets] auto-settle scheduled (startup +10s, interval ${SETTLE_INTERVAL_MS / 1000 / 60} min)`
   );

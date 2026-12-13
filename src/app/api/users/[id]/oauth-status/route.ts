@@ -63,7 +63,7 @@ export async function GET(
           oauthProvider,
           user: {
             username: row[0],
-            // 内部表現（encrypted_xxx / acct_xxx@sikotter.local）を UI に出さない
+            // 内部表現（encrypted_xxx / acct_xxx@musetter.local）を UI に出さない
             email: publicEmail({ email: row[1] as string | null }),
             created_at: row[2],
             oauth_provider: oauthProvider,

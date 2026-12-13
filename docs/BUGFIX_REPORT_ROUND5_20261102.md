@@ -1,7 +1,7 @@
-# Sikotter バグ修正レポート（第5ラウンド）
+# Musetter バグ修正レポート（第5ラウンド）
 
 - 日時: 2026-11-02 18:55 JST
-- 対象: https://sikotter.hikamers.app （/opt/sikotter-orig、コンテナ `sikotter`）
+- 対象: https://musetter.hikamers.app （/opt/musetter-orig、コンテナ `musetter`）
 - 最終イメージ: `177a5f5b5693`（build14, EXIT=0）
 - 依頼: 「なんかバグたぶん大量に残ってると思うからデバッグしてバグ修正しまくって欲しい フロントエンドもバックエンドも全部」
 
@@ -32,7 +32,7 @@
 | 自己ブロック / 自己ミュート | 400 |
 | おすすめフィード `limit=3&page=1..3` | `[[1,3802,4230],[3808,4231,4232],[3793,3807,3792]]`＝**重複0** |
 | 投稿作成→いいね/低評価/ブックマーク/コメント→削除 | 201/200/200/200/201 → DELETE 200 → GET 404。削除後にDBの子テーブル残存0件 |
-| `/sw.js` | `no-cache, no-store, must-revalidate` / `sikotter-v3` |
+| `/sw.js` | `no-cache, no-store, must-revalidate` / `musetter-v3` |
 | サイドバーのラベル高さ | 28px（1行。修正前56px） |
 | 右カラムのフッター下端 / DMドロワー上端 | 580 / 846（重なり無し。修正前は下端1034で画面外） |
 | 画面18ルート+API8本 | 全て 200、コンソールエラー0、横スクロール無し |

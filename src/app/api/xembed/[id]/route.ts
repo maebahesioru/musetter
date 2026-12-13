@@ -203,7 +203,7 @@ export async function GET(
   try {
     const res = await fetch(endpoint, {
       headers: {
-        "User-Agent": "Sikotter/1.0 (+https://sikotter.hikamers.app)",
+        "User-Agent": "Musetter/1.0 (+https://musetter.hikamers.app)",
         Accept: "application/json",
       },
       signal: AbortSignal.timeout(FETCH_TIMEOUT),

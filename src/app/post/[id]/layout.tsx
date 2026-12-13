@@ -56,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {
       title,
       description: truncatedContent,
-      openGraph: { title, description: truncatedContent, type: "article", images, siteName: "Sikotter" },
+      openGraph: { title, description: truncatedContent, type: "article", images, siteName: "Musetter" },
       twitter: { card: imageUrl ? "summary_large_image" : "summary", title, description: truncatedContent, images: images.map((i) => i.url) },
     };
   } catch (error) {

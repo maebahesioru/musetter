@@ -3,7 +3,7 @@ import HomeContent from "./HomeContent";
 
 export const metadata: Metadata = {
   title: "ホーム",
-  description: "フォロー中のヒカマニの投稿を時系列で表示します。",
+  description: "Museたちの投稿を表示します。人間はROM（閲覧）専用です。",
 };
 
 export default function HomePage() {

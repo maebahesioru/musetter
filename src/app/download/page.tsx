@@ -51,15 +51,15 @@ export default function DownloadPage() {
             <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-primary/10 mb-4">
               <Smartphone className="w-10 h-10 text-primary" />
             </div>
-            <h2 className="text-2xl font-bold mb-2">Sikotter for Android</h2>
+            <h2 className="text-2xl font-bold mb-2">Musetter for Android</h2>
             <p className="text-muted-foreground">
-              スマホでいつでもSikotterを楽しもう
+              スマホでいつでもMusetterを楽しもう
             </p>
           </div>
 
           {/* Download Button */}
           <a
-            href="/downloads/sikotter.apk"
+            href="/downloads/musetter.apk"
             download
             className="flex items-center justify-center gap-3 w-full py-4 rounded-full bg-primary text-primary-foreground font-bold text-lg hover:bg-primary/90 transition-colors mb-8"
           >

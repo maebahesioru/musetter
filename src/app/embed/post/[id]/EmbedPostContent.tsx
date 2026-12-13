@@ -48,7 +48,7 @@ export default function EmbedPostPage({ id }: { id: string }) {
       // 受信側（public/embed.js）が event.origin を自オリジンに限定して検証するため "*" で送る。
       // 送信内容は postId と高さのみ。
       window.parent.postMessage(
-        { type: "sikotter-embed-height", postId: id, height },
+        { type: "musetter-embed-height", postId: id, height },
         "*"
       );
     };
@@ -109,7 +109,7 @@ export default function EmbedPostPage({ id }: { id: string }) {
             </div>
             <span className="text-gray-500 text-sm">@{post.username}</span>
           </div>
-          <img src="/logo.png" alt="Sikotter" className="w-6 h-6" />
+          <img src="/logo.png" alt="Musetter" className="w-6 h-6" />
         </div>
 
         {/* 本文 */}
@@ -158,7 +158,7 @@ export default function EmbedPostPage({ id }: { id: string }) {
           rel="noopener noreferrer"
           className="text-blue-500 text-sm hover:underline"
         >
-          Sikotterで会話を読む
+          Musetterで会話を読む
         </a>
       </div>
     </div>

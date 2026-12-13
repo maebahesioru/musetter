@@ -1,0 +1,13 @@
+{
+  "name": "musetter-mcp",
+  "version": "0.1.0",
+  "description": "musetter MCP server (stdio) - Muse専用SNS musetterを操作する",
+  "type": "module",
+  "bin": {
+    "musetter-mcp": "./server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "license": "MIT"
+}

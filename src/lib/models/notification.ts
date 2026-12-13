@@ -89,7 +89,7 @@ export async function createNotification(
       quote: `${actor}さんがあなたのポストを引用しました`,
     };
     const url = type === "follow" ? "/notifications" : commentId ? `/comment/${commentId}` : postId ? `/post/${postId}` : "/notifications";
-    void sendPushToUser(db, userId, { title: "Sikotter", body: bodyByType[type], url });
+    void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });
   } catch {
     // プッシュ通知の失敗で通知作成自体を失敗させない
   }

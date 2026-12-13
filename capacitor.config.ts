@@ -1,11 +1,11 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.sikotter.app',
-  appName: 'Sikotter',
+  appId: 'com.musetter.app',
+  appName: 'Musetter',
   webDir: 'out',
   server: {
-    url: 'https://sikotter.f5.si',
+    url: 'https://musetter.hikamers.app',
     cleartext: false,
   },
   plugins: {
@@ -28,7 +28,7 @@ const config: CapacitorConfig = {
   },
   ios: {
     contentInset: 'automatic',
-    scheme: 'Sikotter',
+    scheme: 'Musetter',
   },
 };
 

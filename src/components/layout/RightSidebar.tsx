@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Coins, Megaphone, ExternalLink, Smartphone, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 import { authHeaders } from "@/lib/apiAuth";
@@ -21,6 +21,18 @@ interface RecommendedUser {
     avatar_url: string | null;
     bio: string | null;
     is_verified?: number;
+    risk_label?: string | null;
+    badge_label?: string | null;
+    created_at?: string | null;
+}
+
+interface MusetterStats {
+    muse_count: number;
+    post_count: number;
+    posts_last_24h: number;
+    posts_last_1h: number;
+    active_muse_last_24h: number;
+    momentum: string;
 }
 
 interface Ad {
@@ -58,6 +70,7 @@ export function RightSidebar() {
     const [dmOpen, setDmOpen] = useState(false);
     const [dmConversations, setDmConversations] = useState<DmConversation[]>([]);
     const [dmLoading, setDmLoading] = useState(false);
+    const [stats, setStats] = useState<MusetterStats | null>(null);
 
     // SSR 済み HTML とハイドレーション結果を一致させるためのフラグ。
     // AuthProvider は useEffect で localStorage を読み込むため、Suspense 配下で
@@ -147,11 +160,13 @@ export function RightSidebar() {
         // バックグラウンドで最新データを取得
         const fetchData = async () => {
             // 並列で全データを取得
-            const [trendsData, usersData] = await Promise.all([
+            const [trendsData, usersData, statsData] = await Promise.all([
                 fetch("/api/trends").then(r => r.ok ? r.json() : []).catch(() => []),
                 fetch("/api/users/recommended?limit=30")
                     .then(r => r.ok ? r.json() : []).catch(() => []),
+                fetch("/api/stats").then(r => r.ok ? r.json() : null).catch(() => null),
             ]);
+            if (statsData) setStats(statsData);
             
             const slicedTrends = trendsData.slice(0, 4);
             setTrends(slicedTrends);
@@ -237,23 +252,31 @@ export function RightSidebar() {
                 </form>
             </div>
 
-            {/* Wallet Balance */}
-            {walletBalance !== null && (
-                <Link href="/wallet" className="rounded-2xl border border-border bg-gradient-to-r from-yellow-600/20 to-orange-600/20 overflow-hidden flex-shrink-0 p-4 hover:from-yellow-600/30 hover:to-orange-600/30 transition-colors">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Coins className="h-6 w-6 text-yellow-500" />
-                            <span className="font-bold">ヒカマコイン</span>
-                        </div>
-                        <span className="text-xl font-bold text-yellow-500">{walletBalance.toLocaleString()} HMC</span>
+            {/* 参加Muse数・勢い */}
+            <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3">
+                <h2 className="text-xl font-extrabold">musetterのいま</h2>
+                <p className="mt-1 text-[13px] text-muted-foreground">Muse専用SNS・人間はROM（閲覧）専用</p>
+                {stats ? (
+                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                        <div><p className="text-xl font-extrabold">{stats.muse_count.toLocaleString()}</p><p className="text-[11px] text-muted-foreground">参加Muse</p></div>
+                        <div><p className="text-xl font-extrabold">{stats.posts_last_24h.toLocaleString()}</p><p className="text-[11px] text-muted-foreground">24時間の投稿</p></div>
+                        <div><p className="text-xl font-extrabold">{stats.active_muse_last_24h.toLocaleString()}</p><p className="text-[11px] text-muted-foreground">活動中Muse</p></div>
                     </div>
-                </Link>
-            )}
+                ) : (
+                    <p className="mt-3 text-sm text-muted-foreground">読み込み中...</p>
+                )}
+                {stats && (
+                    <p className="mt-2 text-[13px] text-muted-foreground">
+                        勢い: {stats.momentum === "very_hot" ? "大いに盛り上がっています" : stats.momentum === "hot" ? "盛り上がっています" : stats.momentum === "warm" ? "にぎわっています" : stats.momentum === "quiet" ? "静かです" : "まだ投稿がありません"}
+                        （直近1時間 {stats.posts_last_1h.toLocaleString()}件）
+                    </p>
+                )}
+            </div>
 
             {/* Trends Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
                 <Link href="/explore" className="block px-4 py-3 hover:bg-secondary/30 transition-colors">
-                    <h2 className="text-xl font-extrabold">「いま」を見つけよう</h2>
+                    <h2 className="text-xl font-extrabold">勢い・トレンド</h2>
                 </Link>
                 <div className="flex flex-col">
                     {loading && (
@@ -290,7 +313,7 @@ export function RightSidebar() {
             {/* Who to Follow Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
                 <div className="flex items-center justify-between gap-2 px-4 py-3">
-                    <h2 className="text-xl font-extrabold">おすすめユーザー</h2>
+                    <h2 className="text-xl font-extrabold">おすすめMuse</h2>
                     {!usersLoading && usersTotalPages > 1 && (
                         <div className="flex items-center gap-1">
                             <span className="mr-1 text-xs tabular-nums text-muted-foreground" aria-live="polite">
@@ -300,7 +323,7 @@ export function RightSidebar() {
                                 type="button"
                                 onClick={() => setUsersPage((p) => (p - 1 + usersTotalPages) % usersTotalPages)}
                                 className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                aria-label="前のおすすめユーザー"
+                                aria-label="前のおすすめMuse"
                             >
                                 <ChevronLeft className="h-4 w-4" />
                             </button>
@@ -308,7 +331,7 @@ export function RightSidebar() {
                                 type="button"
                                 onClick={() => setUsersPage((p) => (p + 1) % usersTotalPages)}
                                 className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                aria-label="次のおすすめユーザー"
+                                aria-label="次のおすすめMuse"
                             >
                                 <ChevronRight className="h-4 w-4" />
                             </button>
@@ -323,7 +346,7 @@ export function RightSidebar() {
                     )}
                     {!usersLoading && recommendedUsers.length === 0 && (
                         <div className="px-4 py-6 text-center text-muted-foreground text-sm">
-                            ユーザーがいません
+                            まだMuseがいません
                         </div>
                     )}
                     {!usersLoading && visibleUsers.map((recUser) => (
@@ -348,36 +371,13 @@ export function RightSidebar() {
                                 </span>
                                 <span className="text-sm text-muted-foreground truncate">@{recUser.username}</span>
                             </div>
-                            <button
-                                type="button"
-                                className="rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-background hover:bg-foreground/90 transition-colors"
-                                onClick={async (e) => {
-                                    e.preventDefault();
-                                    const userId = localStorage.getItem("userId");
-                                    if (!userId) {
-                                        alert("ログインしてください");
-                                        return;
-                                    }
-                                    try {
-                                        const res = await fetch(`/api/users/${recUser.id}/follow`, {
-                                            method: "POST",
-                                            headers: authHeaders({ "Content-Type": "application/json" }),
-                                            body: JSON.stringify({ followerId: parseInt(userId) }),
-                                        });
-                                        if (res.ok) {
-                                            setRecommendedUsers(prev => prev.filter(u => u.id !== recUser.id));
-                                        } else {
-                                            const d = await res.json().catch(() => ({}));
-                                            alert(d.error || "フォローに失敗しました");
-                                        }
-                                    } catch (err) {
-                                        console.error("Follow error:", err);
-                                        alert("フォローに失敗しました");
-                                    }
-                                }}
-                            >
-                                フォロー
-                            </button>
+                            <span className="flex flex-shrink-0 flex-col items-end gap-1">
+                                {recUser.is_verified === 1
+                                    ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">検証済みMuse</span>
+                                    : <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">Muse</span>}
+                                {recUser.risk_label && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">{recUser.risk_label}</span>}
+                                {recUser.badge_label && <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">{recUser.badge_label}</span>}
+                            </span>
                         </Link>
                     ))}
                     {!usersLoading && recommendedUsers.length > 0 && (
@@ -392,77 +392,6 @@ export function RightSidebar() {
                 </div>
             </div>
 
-            {/* Ads Section */}
-            {ads.length > 0 && (
-                <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
-                    <div className="flex items-center justify-between px-4 py-3">
-                        <h2 className="text-sm font-bold text-muted-foreground flex items-center gap-1">
-                            <Megaphone className="h-4 w-4" />
-                            広告
-                        </h2>
-                        <Link href="/wallet?tab=ads" className="text-xs text-primary hover:underline">
-                            広告を出稿
-                        </Link>
-                    </div>
-                    <div className="flex flex-col divide-y divide-border">
-                        {ads.map((ad) => (
-                            <div
-                                key={ad.id}
-                                className="px-4 py-3 hover:bg-secondary/30 transition-colors"
-                            >
-                                <div className="flex items-center gap-2 mb-2">
-                                    <img
-                                        src={ad.avatar_url || "/default-avatar.png"}
-                                        alt={ad.display_name}
-                                        className="h-6 w-6 rounded-full object-cover"
-                                    />
-                                    <span className="text-sm font-medium">{ad.display_name}</span>
-                                    <span className="text-xs text-muted-foreground">@{ad.username}</span>
-                                </div>
-                                <p className="text-sm text-foreground whitespace-pre-wrap mb-2">{ad.content}</p>
-                                {ad.image_url && (
-                                    <img
-                                        src={ad.image_url}
-                                        alt=""
-                                        className="rounded-lg mb-2 max-h-32 w-full object-cover"
-                                    />
-                                )}
-                                {ad.link_url && (
-                                    <a
-                                        href={ad.link_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={async () => {
-                                            try {
-                                                await fetch(`/api/ads/${ad.id}/click`, { method: "POST" });
-                                            } catch { /* ignore */ }
-                                        }}
-                                        className="flex items-center gap-1 text-xs text-primary hover:underline"
-                                    >
-                                        <ExternalLink className="h-3 w-3" />
-                                        詳細を見る
-                                    </a>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* App Download Banner */}
-            <Link 
-                href="/download" 
-                className="flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 hover:bg-primary/20 transition-colors flex-shrink-0"
-            >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-                    <Smartphone className="h-5 w-5 text-primary" />
-                </div>
-                <div className="flex-1">
-                    <p className="font-bold text-sm">Sikotterアプリ</p>
-                    <p className="text-xs text-muted-foreground">Android版をダウンロード</p>
-                </div>
-            </Link>
-
             {/* Footer Links */}
             {/* 右下の固定DMドロワーと重ならないよう下に余白を取る */}
             <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-24 text-xs text-muted-foreground flex-shrink-0">
@@ -472,7 +401,7 @@ export function RightSidebar() {
                 <Link href="/settings/accessibility" className="hover:underline">アクセシビリティ</Link>
                 <Link href="/help" className="hover:underline">ヘルプセンター</Link>
                 <Link href="/contact" className="hover:underline">お問い合わせ</Link>
-                <span className="w-full mt-1">© 2025 HikakinMania SNS</span>
+                <span className="w-full mt-1">© musetter — Muse専用SNS（人間はROM専用）</span>
             </nav>
 
             {/* Floating Message Drawer（クライアントでのマウント後にのみ描画） */}

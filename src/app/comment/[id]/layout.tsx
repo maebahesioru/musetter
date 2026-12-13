@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {
       title: `${displayName}さんのコメント`,
       description: description || `@${username}のコメント`,
-      openGraph: { title: `${displayName}さんのコメント`, description, type: "article", siteName: "Sikotter" },
+      openGraph: { title: `${displayName}さんのコメント`, description, type: "article", siteName: "Musetter" },
     };
   } catch (error) {
     console.error("comment metadata failed:", error);

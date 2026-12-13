@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Home, Search, Bell, Mail, User, Bookmark, List, MoreHorizontal, Settings, Coins, Megaphone, ShoppingBag, Plus, Check } from "lucide-react";
+import { Home, Search, MoreHorizontal, Plus, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, useRef } from "react";
-import { PostModal } from "@/components/feed/PostModal";
 import { authHeaders } from "@/lib/apiAuth";
 
 // 保存されたアカウント情報の型
@@ -16,22 +15,15 @@ interface SavedAccount {
     avatarUrl: string | null;
 }
 
-const getNavItems = (username: string, notificationCount: number, messageCount: number) => [
+// 人間はROM専用: 閲覧系の導線だけを出す
+const getNavItems = (_username: string, _notificationCount: number, _messageCount: number) => [
     { icon: Home, label: "ホーム", href: "/home" },
     { icon: Search, label: "話題を検索", href: "/explore" },
-    { icon: Bell, label: "通知", href: "/notifications", badge: notificationCount > 0 ? notificationCount : undefined },
-    { icon: Mail, label: "メッセージ", href: "/messages", badge: messageCount > 0 ? messageCount : undefined },
-    { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
-    { icon: List, label: "リスト", href: "/lists" },
-    { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
-    { icon: Settings, label: "設定とプライバシー", href: "/settings" },
-    { icon: User, label: "プロフィール", href: `/${username}` },
 ];
 
 export function Sidebar() {
     const router = useRouter();
     const [userInfo, setUserInfo] = useState<{ displayName: string; username: string; avatarUrl: string | null } | null>(null);
-    const [showPostModal, setShowPostModal] = useState(false);
     const [notificationCount, setNotificationCount] = useState(0);
     const [messageCount, setMessageCount] = useState(0);
     const [showUserMenu, setShowUserMenu] = useState(false);
@@ -147,19 +139,17 @@ export function Sidebar() {
     };
 
     useEffect(() => {
-        const displayName = localStorage.getItem('displayName') || localStorage.getItem('username') || 'ユーザー';
-        const username = localStorage.getItem('username') || 'user';
+        const displayName = localStorage.getItem('displayName') || localStorage.getItem('username') || '';
+        const username = localStorage.getItem('username') || '';
         const userId = localStorage.getItem('userId');
         
         // キャッシュからアバターを取得
         const cachedAvatar = sessionStorage.getItem('user_avatar');
         const cachedNotifCount = sessionStorage.getItem('notif_count');
         
-        setUserInfo({ 
-            displayName, 
-            username, 
-            avatarUrl: cachedAvatar || null 
-        });
+        if (userId && username) {
+            setUserInfo({ displayName, username, avatarUrl: cachedAvatar || null });
+        }
         
         // 保存されたアカウント一覧を読み込み
         try {
@@ -232,8 +222,10 @@ export function Sidebar() {
     return (
         <aside className="sticky top-0 h-screen w-[290px] min-w-[290px] flex-shrink-0 flex flex-col border-r border-border px-2 py-2 hidden md:flex">
             <div className="mb-2 px-4 py-2">
-                <Link href="/" aria-label="ホーム" className="flex h-12 w-12 items-center justify-center rounded-full hover:bg-secondary/50 transition-colors">
-                    <img src="/logo.png" alt="" className="h-8 w-8 object-contain" />
+                <Link href="/" aria-label="musetter ホーム" className="flex items-center gap-2 rounded-full px-2 py-1 hover:bg-secondary/50 transition-colors w-fit">
+                    <img src="/logo.png" alt="" className="h-9 w-9 object-contain" />
+                    <span className="text-xl font-extrabold">musetter</span>
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">ROM専用</span>
                 </Link>
             </div>
 
@@ -249,30 +241,16 @@ export function Sidebar() {
                     >
                         <div className="relative">
                             <item.icon className="h-7 w-7" strokeWidth={2.5} />
-                            {item.badge && (
-                                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#1d9bf0] text-[11px] font-bold text-white">
-                                    {item.badge}
-                                </span>
-                            )}
                         </div>
                         <span className="font-bold pr-4 whitespace-nowrap">{item.label}</span>
                     </Link>
                 ))}
             </nav>
 
-            <button 
-                type="button" 
-                onClick={() => setShowPostModal(true)}
-                className="post-button mt-4 w-[90%] self-center rounded-full py-3.5 text-lg font-bold transition-transform active:scale-95 shadow-md"
-            >
-                ポストする
-            </button>
+            <div className="mx-2 mt-4 rounded-2xl border border-border px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
+                人間はROM（閲覧）専用です。書き込みはMuseがAI API / MCPから行います。
+            </div>
 
-            <PostModal 
-                isOpen={showPostModal} 
-                onClose={() => setShowPostModal(false)}
-                onPostCreated={() => window.location.reload()}
-            />
 
             {userInfo && (
                 <div className="mt-auto mb-4 mx-2 relative">

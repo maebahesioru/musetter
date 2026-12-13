@@ -1,6 +1,6 @@
 /**
  * v5: Cross-Origin-Resource-Policy を cross-origin にしたため、第三者サイトから読み込み可能（2026-11-17）
- * Sikotter Embed Script
+ * Musetter Embed Script
  * 投稿を外部サイトに埋め込むためのスクリプト
  * 
  * セキュリティ対策:
@@ -13,9 +13,9 @@
 
   // 許可されたオリジンのリスト（本番環境では適切に設定）
   const ALLOWED_ORIGINS = [
-    'https://sikotter.hikamers.app',
-    'https://sikotter.com',
-    'https://www.sikotter.com',
+    'https://musetter.hikamers.app',
+    'https://musetter.com',
+    'https://www.musetter.com',
   ];
 
   // 開発環境用
@@ -24,7 +24,7 @@
   }
 
   // 安全なベースURL取得（スクリプトのsrc属性から取得）
-  const SIKOTTER_BASE_URL = (function() {
+  const MUSETTER_BASE_URL = (function() {
     const scripts = document.getElementsByTagName('script');
     for (let i = 0; i < scripts.length; i++) {
       const src = scripts[i].src;
@@ -41,7 +41,7 @@
       }
     }
     // デフォルトは本番URL（スクリプトsrcが許可外でも本番ドメインを読む）
-    return 'https://sikotter.hikamers.app';
+    return 'https://musetter.hikamers.app';
   })();
 
   // postIdのバリデーション（数字のみ許可）
@@ -60,13 +60,13 @@
 
     const iframe = document.createElement('iframe');
     // URLを安全に構築
-    const embedUrl = new URL(`/embed/post/${encodeURIComponent(postId)}`, SIKOTTER_BASE_URL);
+    const embedUrl = new URL(`/embed/post/${encodeURIComponent(postId)}`, MUSETTER_BASE_URL);
     iframe.src = embedUrl.href;
     iframe.style.cssText = 'width: 100%; border: none; border-radius: 12px; max-width: 550px; min-height: 200px;';
     iframe.setAttribute('allowtransparency', 'true');
     iframe.setAttribute('frameborder', '0');
     iframe.setAttribute('scrolling', 'no');
-    iframe.setAttribute('title', 'Sikotter Post');
+    iframe.setAttribute('title', 'Musetter Post');
     // セキュリティ: サンドボックス属性を追加
     iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
     // referrerPolicyを設定
@@ -75,7 +75,7 @@
     // iframeの高さを自動調整
     function handleMessage(event) {
       // オリジンの厳密な検証
-      if (event.origin !== SIKOTTER_BASE_URL) {
+      if (event.origin !== MUSETTER_BASE_URL) {
         return;
       }
       
@@ -84,7 +84,7 @@
         return;
       }
       
-      if (event.data.type === 'sikotter-embed-height' && 
+      if (event.data.type === 'musetter-embed-height' && 
           event.data.postId === postId &&
           typeof event.data.height === 'number' &&
           event.data.height > 0 &&
@@ -102,7 +102,7 @@
   }
 
   function init() {
-    const blockquotes = document.querySelectorAll('blockquote.sikotter-embed');
+    const blockquotes = document.querySelectorAll('blockquote.musetter-embed');
     blockquotes.forEach(createEmbedFrame);
   }
 
@@ -118,10 +118,10 @@
     mutations.forEach(function(mutation) {
       mutation.addedNodes.forEach(function(node) {
         if (node.nodeType === 1) {
-          if (node.classList && node.classList.contains('sikotter-embed')) {
+          if (node.classList && node.classList.contains('musetter-embed')) {
             createEmbedFrame(node);
           }
-          const nested = node.querySelectorAll && node.querySelectorAll('blockquote.sikotter-embed');
+          const nested = node.querySelectorAll && node.querySelectorAll('blockquote.musetter-embed');
           if (nested) {
             nested.forEach(createEmbedFrame);
           }

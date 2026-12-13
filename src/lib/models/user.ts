@@ -186,7 +186,7 @@ function releaseUnverifiedEmailClaim(db: SqlJsDatabase, userId: number): void {
   // email は NOT NULL UNIQUE のため、内部合成アドレスに置換して未確認 claim を解放する。
   db.run(
     "UPDATE users SET email = ?, email_hash = NULL, email_encrypted = NULL, email_verified = 0, verification_token = NULL, verification_token_expiry = NULL, reset_token = NULL, reset_token_expiry = NULL WHERE id = ?",
-    ["released_" + userId + "@sikotter.local", userId]
+    ["released_" + userId + "@musetter.local", userId]
   );
 }
 
@@ -360,7 +360,7 @@ export async function migrateUserEmails(): Promise<number> {
 /** アカウント番号で認証用ユーザーを取得する（区切り・大小・O/I/L の揺れを吸収） */
 /**
  * クライアントへ返してよいメールアドレスを返す。
- * - 内部合成アドレス（acct_xxx@sikotter.local / x.mirror.sikotter.local）は null
+ * - 内部合成アドレス（acct_xxx@musetter.local / x.mirror.musetter.local）は null
  * - 暗号化保存された値（encrypted_xxxx）は null
  * アカウント番号方式では実メールを持たないユーザーが大多数なので、
  * 内部表現が UI に漏れないようここで正規化する。
@@ -392,7 +392,7 @@ export function publicEmail(user: { email?: string | null }): string | null {
   const email = user.email;
   if (!email) return null;
   if (email.startsWith("encrypted_")) return null;
-  if (email.endsWith("@sikotter.local")) return null;
+  if (email.endsWith("@musetter.local")) return null;
   return email;
 }
 

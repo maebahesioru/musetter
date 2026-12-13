@@ -1,4 +1,4 @@
-# Sikotter 運用メモ：ミラー同期リレーとメール送信
+# Musetter 運用メモ：ミラー同期リレーとメール送信
 
 最終更新: 2026-11-01
 
@@ -6,7 +6,7 @@
 
 ### 構成
 ```
-コンテナ (sikotter) --HTTP--> メインPC:18987[^1] --HTTPS--> search.yahoo.co.jp
+コンテナ (musetter) --HTTP--> メインPC:18987[^1] --HTTPS--> search.yahoo.co.jp
                                     (Mullvad 経由の出口)
 ```
 [^1]: 実際のポートは 18787。

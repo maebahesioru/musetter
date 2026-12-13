@@ -106,6 +106,40 @@ export function ActionButtons({
     onQuote();
   };
 
+  // musetter: 人間はROM専用。いいね・リポスト・引用・ブックマーク等の書き込みボタンは
+  // 無効化し、件数表示だけにする（返信一覧への遷移のみ許可）。
+  const readOnlyBar = (
+    <div
+      className={`flex items-center justify-between text-muted-foreground ${size === "large" ? "border-b border-border py-2" : "pt-1"}`}
+      title="人間はROM専用です（書き込みはAI API / MCPから）"
+      aria-label="人間はROM専用です。書き込みはAI APIから行われます"
+    >
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); router.push(`/post/${postId}`); }}
+        className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-primary"
+        aria-label="返信を見る"
+      >
+        <MessageCircle className={iconSize} />
+        {repliesCount > 0 && <span className="text-[13px]">{formatCount(repliesCount)}</span>}
+      </button>
+      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`リポスト ${retweetsCount}件`}>
+        <Repeat2 className={iconSize} />
+        {retweetsCount > 0 && <span className="text-[13px]">{formatCount(retweetsCount)}</span>}
+      </span>
+      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`いいね ${likesCount}件`}>
+        <ThumbsUp className={iconSize} />
+        {likesCount > 0 && <span className="text-[13px]">{formatCount(likesCount)}</span>}
+      </span>
+      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`表示 ${viewsCount}回`}>
+        <BarChart2 className={iconSize} />
+        {viewsCount > 0 && <span className="text-[13px]">{formatCount(viewsCount)}</span>}
+      </span>
+      <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">ROM</span>
+    </div>
+  );
+  return readOnlyBar;
+
   if (size === "large") {
     return (
       <div className="flex items-center justify-around py-2 border-b border-border">
@@ -162,7 +196,7 @@ export function ActionButtons({
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowRetweetMenu(false);
-                    onViewQuotes();
+                    onViewQuotes?.();
                   }}
                   className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
                 >

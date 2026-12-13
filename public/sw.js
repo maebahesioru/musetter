@@ -1,9 +1,9 @@
 /**
- * Sikotter Service Worker
+ * Musetter Service Worker
  * オフライン対応とプッシュ通知
  */
 
-const CACHE_NAME = 'sikotter-v5';
+const CACHE_NAME = 'musetter-v5';
 
 // HTML（ページ）はここに入れない。入れると cache-first になり、
 // デプロイ後も古いアプリシェル（古いJSチャンク参照）を配ってしまい
@@ -140,7 +140,7 @@ self.addEventListener('push', (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Sikotter', options)
+    self.registration.showNotification(data.title || 'Musetter', options)
   );
 });
 

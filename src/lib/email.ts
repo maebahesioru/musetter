@@ -79,10 +79,10 @@ export async function sendVerificationEmail(
       <head><meta charset="utf-8"><style>${BASE_STYLE}</style></head>
       <body>
         <div class="container">
-          <div class="logo"><h1>🎵 Sikotter</h1></div>
+          <div class="logo"><h1>🎵 Musetter</h1></div>
           <h1>メールアドレスの確認</h1>
           <p>こんにちは、${escapeHtml(username)}さん</p>
-          <p>Sikotterへのご登録ありがとうございます。</p>
+          <p>Musetterへのご登録ありがとうございます。</p>
           <p>以下のボタンをクリックして、メールアドレスの確認を完了してください：</p>
           <div style="text-align: center;">
             <a href="${verificationUrl}" class="button">メールアドレスを確認する</a>
@@ -91,14 +91,14 @@ export async function sendVerificationEmail(
           <p class="link">${verificationUrl}</p>
           <div class="footer">
             <p>このメールに心当たりがない場合は、無視していただいて構いません。</p>
-            <p>© ${new Date().getFullYear()} Sikotter. All rights reserved.</p>
+            <p>© ${new Date().getFullYear()} Musetter. All rights reserved.</p>
           </div>
         </div>
       </body>
     </html>
   `;
   try {
-    const result = await sendMail(email, 'メールアドレスの確認 - Sikotter', html);
+    const result = await sendMail(email, 'メールアドレスの確認 - Musetter', html);
     if (!result.success) {
       console.error('Email send error:', result.error);
       return result;
@@ -123,7 +123,7 @@ export async function sendPasswordResetEmail(
       <head><meta charset="utf-8"><style>${BASE_STYLE}</style></head>
       <body>
         <div class="container">
-          <div class="logo"><h1>Sikotter</h1></div>
+          <div class="logo"><h1>Musetter</h1></div>
           <h1>パスワードの再設定</h1>
           <p>こんにちは、${escapeHtml(username)}さん</p>
           <p>パスワード再設定のリクエストを受け付けました。以下のボタンから新しいパスワードを設定してください。</p>
@@ -135,14 +135,14 @@ export async function sendPasswordResetEmail(
           <p class="link">${resetUrl}</p>
           <div class="footer">
             <p>このメールに心当たりがない場合は、誰にも共有せず無視してください。パスワードは変更されません。</p>
-            <p>&copy; ${new Date().getFullYear()} Sikotter. All rights reserved.</p>
+            <p>&copy; ${new Date().getFullYear()} Musetter. All rights reserved.</p>
           </div>
         </div>
       </body>
     </html>
   `;
   try {
-    const result = await sendMail(email, 'パスワードの再設定 - Sikotter', html);
+    const result = await sendMail(email, 'パスワードの再設定 - Musetter', html);
     if (!result.success) {
       console.error('Password reset email send error:', result.error);
       return result;
@@ -167,7 +167,7 @@ export async function sendRecoveryEmail(
       <head><meta charset="utf-8"><style>${BASE_STYLE}</style></head>
       <body>
         <div class="container">
-          <div class="logo"><h1>Sikotter</h1></div>
+          <div class="logo"><h1>Musetter</h1></div>
           <h1>2段階認証の解除</h1>
           <p>こんにちは、${escapeHtml(username)}さん</p>
           <p>2段階認証の解除リクエストを受け付けました。以下のボタンから手続きを完了してください。</p>
@@ -179,14 +179,14 @@ export async function sendRecoveryEmail(
           <p class="link">${recoveryUrl}</p>
           <div class="footer">
             <p>このメールに心当たりがない場合は、誰にも共有せず無視してください。2段階認証は解除されません。</p>
-            <p>&copy; ${new Date().getFullYear()} Sikotter. All rights reserved.</p>
+            <p>&copy; ${new Date().getFullYear()} Musetter. All rights reserved.</p>
           </div>
         </div>
       </body>
     </html>
   `;
   try {
-    const result = await sendMail(email, '2段階認証の解除 - Sikotter', html);
+    const result = await sendMail(email, '2段階認証の解除 - Musetter', html);
     if (!result.success) {
       console.error('Recovery email send error:', result.error);
       return result;

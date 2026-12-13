@@ -48,7 +48,7 @@ export async function sendPushToUser(
     const webpush = (await import("web-push")).default;
     if (!vapidConfigured) {
       webpush.setVapidDetails(
-        process.env.VAPID_SUBJECT || "mailto:admin@sikotter.com",
+        process.env.VAPID_SUBJECT || "mailto:admin@musetter.com",
         publicKey,
         privateKey
       );

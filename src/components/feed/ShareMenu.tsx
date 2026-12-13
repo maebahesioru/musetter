@@ -39,7 +39,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://sikotter.com";
+  const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://musetter.com";
   const postUrl = `${siteUrl}${sharePath ?? `/post/${postId}`}`;
 
   // 共有用のテキスト（最初の50文字 + ...）
@@ -130,7 +130,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     if (navigator.share) {
       try {
         await navigator.share({
-          title: "Sikotterのポスト",
+          title: "Musetterのポスト",
           text: shareText,
           url: postUrl,
         });
