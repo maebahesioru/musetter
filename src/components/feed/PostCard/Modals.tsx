@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useMaxPostLength } from "@/lib/hooks/useMaxPostLength";
+import { copyToClipboard } from "@/lib/clipboard";
 
 // アナリティクスモーダル
 export function AnalyticsModal({ postId, onClose }: { postId: number; onClose: () => void }) {
@@ -42,7 +44,6 @@ export function AnalyticsModal({ postId, onClose }: { postId: number; onClose: (
             <AnalyticsRow label="返信" value={analytics.replies as number} />
             <AnalyticsRow label="リポスト" value={analytics.reposts as number} />
             <AnalyticsRow label="ブックマーク" value={analytics.bookmarks as number} />
-            <AnalyticsRow label="プロフィールへのアクセス" value={analytics.profileVisits as number} />
           </div>
         ) : (
           <p className="text-muted-foreground">データを取得できませんでした</p>
@@ -67,19 +68,17 @@ function AnalyticsRow({ label, value }: { label: string; value: number | string 
 // 埋め込みモーダル
 export function EmbedModal({ postId, content, onClose }: { postId: number; content: string; onClose: () => void }) {
   const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://sikotter.com";
+  const escapeHtml = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const embedCode = `<blockquote class="sikotter-embed" data-post-id="${postId}">
-  <p>${content.slice(0, 100)}${content.length > 100 ? "..." : ""}</p>
+  <p>${escapeHtml(content.slice(0, 100))}${content.length > 100 ? "..." : ""}</p>
   <a href="${siteUrl}/post/${postId}">View on Sikotter</a>
 </blockquote>
 <script async src="${siteUrl}/embed.js"></script>`;
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(embedCode);
-      alert("埋め込みコードをコピーしました");
-    } catch {
-      alert("コピーに失敗しました");
-    }
+    const ok = await copyToClipboard(embedCode);
+    alert(ok ? "埋め込みコードをコピーしました" : "コピーに失敗しました");
   };
 
   return (
@@ -120,6 +119,7 @@ export function EditModal({
   onSave: (newContent: string) => void;
 }) {
   const [editedContent, setEditedContent] = useState(content);
+  const maxPostLength = useMaxPostLength();
 
   return (
     <div
@@ -132,13 +132,13 @@ export function EditModal({
           value={editedContent}
           onChange={(e) => setEditedContent(e.target.value)}
           className="w-full h-32 p-3 rounded-lg border border-border bg-background text-sm resize-none outline-none focus:border-primary"
-          maxLength={280}
+          maxLength={maxPostLength}
           aria-label="ポストの内容を編集"
           placeholder="ポストの内容"
         />
         <div className="flex justify-between items-center mt-2">
-          <span className={`text-sm ${editedContent.length > 280 ? "text-red-500" : "text-muted-foreground"}`}>
-            {editedContent.length}/280
+          <span className={`text-sm ${editedContent.length > maxPostLength ? "text-red-500" : "text-muted-foreground"}`}>
+            {editedContent.length}/{maxPostLength}
           </span>
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="px-4 py-2 rounded-full border border-border hover:bg-secondary/50 font-bold">
@@ -147,7 +147,7 @@ export function EditModal({
             <button
               type="button"
               onClick={() => onSave(editedContent)}
-              disabled={!editedContent.trim() || editedContent.length > 280}
+              disabled={!editedContent.trim() || editedContent.length > maxPostLength}
               className="px-4 py-2 rounded-full bg-primary text-primary-foreground font-bold hover:bg-primary/90 disabled:opacity-50"
             >
               保存

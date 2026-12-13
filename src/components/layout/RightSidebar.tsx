@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Search, MoreHorizontal, Coins, Megaphone, ExternalLink, Smartphone } from "lucide-react";
+import { Search, Coins, Megaphone, ExternalLink, Smartphone, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
+import { authHeaders } from "@/lib/apiAuth";
 
 interface Trend {
     id: number;
@@ -33,16 +34,75 @@ interface Ad {
     link_url: string | null;
 }
 
+interface DmConversation {
+    id: number;
+    updated_at: string;
+    last_message: string | null;
+    last_message_at: string | null;
+    unread_count: number;
+    participants: { id: number; username: string; display_name: string; avatar_url: string | null }[];
+}
+
 export function RightSidebar() {
     const router = useRouter();
     const { user, getAuthHeaders } = useAuth();
     const [searchQuery, setSearchQuery] = useState("");
     const [trends, setTrends] = useState<Trend[]>([]);
     const [recommendedUsers, setRecommendedUsers] = useState<RecommendedUser[]>([]);
+    // おすすめユーザーのページ送り（North 風に ‹ › で連打して巡回できる）
+    const [usersPage, setUsersPage] = useState(0);
     const [loading, setLoading] = useState(true);
     const [usersLoading, setUsersLoading] = useState(true);
     const [walletBalance, setWalletBalance] = useState<number | null>(null);
     const [ads, setAds] = useState<Ad[]>([]);
+    const [dmOpen, setDmOpen] = useState(false);
+    const [dmConversations, setDmConversations] = useState<DmConversation[]>([]);
+    const [dmLoading, setDmLoading] = useState(false);
+
+    // SSR 済み HTML とハイドレーション結果を一致させるためのフラグ。
+    // AuthProvider は useEffect で localStorage を読み込むため、Suspense 配下で
+    // 遅れてハイドレーションされるこのコンポーネントでは user が既に非 null になり、
+    // サーバー HTML に無い要素をクライアントが作って hydration mismatch になる。
+    const [mounted, setMounted] = useState(false);
+    useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    // 右下のメッセージ欄: 会話一覧を30秒ごとに取り直して未読バッジを更新する
+    useEffect(() => {
+        if (!user) return;
+        let cancelled = false;
+        const loadConversations = async () => {
+            try {
+                const res = await fetch(`/api/messages?userId=${user.id}`, { headers: getAuthHeaders() });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!cancelled && Array.isArray(data)) setDmConversations(data as DmConversation[]);
+            } catch {
+                /* 通信失敗時は直前の一覧を保持する */
+            } finally {
+                if (!cancelled) setDmLoading(false);
+            }
+        };
+        if (dmOpen) setDmLoading(true);
+        loadConversations();
+        const timer = setInterval(loadConversations, 30000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [user, getAuthHeaders]);
+
+    const dmUnread = dmConversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
+
+    // おすすめユーザーのページ送り用の派生値
+    const USERS_PER_PAGE = 3;
+    const usersTotalPages = Math.max(1, Math.ceil(recommendedUsers.length / USERS_PER_PAGE));
+    const usersSafePage = usersTotalPages > 0 ? usersPage % usersTotalPages : 0;
+    const visibleUsers = recommendedUsers.slice(
+        usersSafePage * USERS_PER_PAGE,
+        usersSafePage * USERS_PER_PAGE + USERS_PER_PAGE
+    );
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
@@ -86,12 +146,10 @@ export function RightSidebar() {
         
         // バックグラウンドで最新データを取得
         const fetchData = async () => {
-            const userId = localStorage.getItem("userId");
-            
             // 並列で全データを取得
             const [trendsData, usersData] = await Promise.all([
                 fetch("/api/trends").then(r => r.ok ? r.json() : []).catch(() => []),
-                fetch(userId ? `/api/users/recommended?userId=${userId}&limit=3` : "/api/users/recommended?limit=3")
+                fetch("/api/users/recommended?limit=30")
                     .then(r => r.ok ? r.json() : []).catch(() => []),
             ]);
             
@@ -149,6 +207,18 @@ export function RightSidebar() {
         return () => clearTimeout(timer);
     }, [user, getAuthHeaders]);
 
+    useEffect(() => {
+        const handleWalletUpdated = (event: Event) => {
+            const balance = (event as CustomEvent<{ balance?: number }>).detail?.balance;
+            if (typeof balance === 'number') {
+                setWalletBalance(balance);
+                sessionStorage.setItem('wallet_cache', JSON.stringify({ data: balance, timestamp: Date.now() }));
+            }
+        };
+        window.addEventListener('wallet:updated', handleWalletUpdated);
+        return () => window.removeEventListener('wallet:updated', handleWalletUpdated);
+    }, []);
+
     return (
         <aside className="sticky top-0 h-screen w-[400px] min-w-[400px] flex-shrink-0 flex-col gap-4 border-l border-border px-4 py-2 hidden lg:flex overflow-y-auto no-scrollbar pb-20">
             {/* Search Bar */}
@@ -204,14 +274,6 @@ export function RightSidebar() {
                         >
                             <div className="flex items-center justify-between text-xs text-muted-foreground">
                                 <span>{trend.category}</span>
-                                <button 
-                                    type="button" 
-                                    className="rounded-full p-1 hover:bg-primary/10 hover:text-primary transition-colors" 
-                                    aria-label="その他のオプション"
-                                    onClick={(e) => e.preventDefault()}
-                                >
-                                    <MoreHorizontal className="h-4 w-4" />
-                                </button>
                             </div>
                             <p className="mt-0.5 font-bold text-sm truncate">{trend.title.length > 20 ? `${trend.title.slice(0, 20)}...` : trend.title}</p>
                             {trend.posts && (
@@ -227,7 +289,32 @@ export function RightSidebar() {
 
             {/* Who to Follow Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
-                <h2 className="px-4 py-3 text-xl font-extrabold">おすすめユーザー</h2>
+                <div className="flex items-center justify-between gap-2 px-4 py-3">
+                    <h2 className="text-xl font-extrabold">おすすめユーザー</h2>
+                    {!usersLoading && usersTotalPages > 1 && (
+                        <div className="flex items-center gap-1">
+                            <span className="mr-1 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                                {usersSafePage + 1}/{usersTotalPages}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setUsersPage((p) => (p - 1 + usersTotalPages) % usersTotalPages)}
+                                className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                aria-label="前のおすすめユーザー"
+                            >
+                                <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setUsersPage((p) => (p + 1) % usersTotalPages)}
+                                className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                aria-label="次のおすすめユーザー"
+                            >
+                                <ChevronRight className="h-4 w-4" />
+                            </button>
+                        </div>
+                    )}
+                </div>
                 <div className="flex flex-col">
                     {usersLoading && (
                         <div className="px-4 py-6 text-center text-muted-foreground text-sm">
@@ -239,7 +326,7 @@ export function RightSidebar() {
                             ユーザーがいません
                         </div>
                     )}
-                    {!usersLoading && recommendedUsers.map((recUser) => (
+                    {!usersLoading && visibleUsers.map((recUser) => (
                         <Link
                             key={recUser.id}
                             href={`/${recUser.username}`}
@@ -274,14 +361,18 @@ export function RightSidebar() {
                                     try {
                                         const res = await fetch(`/api/users/${recUser.id}/follow`, {
                                             method: "POST",
-                                            headers: { "Content-Type": "application/json" },
+                                            headers: authHeaders({ "Content-Type": "application/json" }),
                                             body: JSON.stringify({ followerId: parseInt(userId) }),
                                         });
                                         if (res.ok) {
                                             setRecommendedUsers(prev => prev.filter(u => u.id !== recUser.id));
+                                        } else {
+                                            const d = await res.json().catch(() => ({}));
+                                            alert(d.error || "フォローに失敗しました");
                                         }
                                     } catch (err) {
                                         console.error("Follow error:", err);
+                                        alert("フォローに失敗しました");
                                     }
                                 }}
                             >
@@ -289,9 +380,15 @@ export function RightSidebar() {
                             </button>
                         </Link>
                     ))}
-                    <div className="p-4 hover:bg-secondary/30 cursor-pointer transition-colors">
-                        <span className="text-primary text-sm">さらに表示</span>
-                    </div>
+                    {!usersLoading && recommendedUsers.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => setUsersPage((p) => (p + 1) % usersTotalPages)}
+                            className="p-4 text-left hover:bg-secondary/30 transition-colors"
+                        >
+                            <span className="text-primary text-sm">さらに表示</span>
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -303,7 +400,7 @@ export function RightSidebar() {
                             <Megaphone className="h-4 w-4" />
                             広告
                         </h2>
-                        <Link href="/ads" className="text-xs text-primary hover:underline">
+                        <Link href="/wallet?tab=ads" className="text-xs text-primary hover:underline">
                             広告を出稿
                         </Link>
                     </div>
@@ -367,7 +464,8 @@ export function RightSidebar() {
             </Link>
 
             {/* Footer Links */}
-            <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 text-xs text-muted-foreground flex-shrink-0">
+            {/* 右下の固定DMドロワーと重ならないよう下に余白を取る */}
+            <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-24 text-xs text-muted-foreground flex-shrink-0">
                 <Link href="/terms" className="hover:underline">利用規約</Link>
                 <Link href="/privacy" className="hover:underline">プライバシーポリシー</Link>
                 <Link href="/cookies" className="hover:underline">Cookieのポリシー</Link>
@@ -377,19 +475,89 @@ export function RightSidebar() {
                 <span className="w-full mt-1">© 2025 HikakinMania SNS</span>
             </nav>
 
-            {/* Floating Message Tab */}
-            <div className="fixed bottom-0 right-4 w-[390px] hidden lg:block z-50">
-                <div className="flex items-center justify-between rounded-t-2xl bg-[hsl(var(--background))] px-4 py-3 shadow-[0_0_15px_rgba(0,0,0,0.1)] border border-border cursor-pointer hover:bg-secondary/10 transition-colors">
-                    <span className="text-xl font-bold">メッセージ</span>
-                    <div className="flex items-center gap-4">
-                        <div className="relative">
-                            <MailIcon className="h-5 w-5" />
-                            <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-primary animate-pulse" />
+            {/* Floating Message Drawer（クライアントでのマウント後にのみ描画） */}
+            {mounted && user && (
+                <div className="fixed bottom-0 right-4 hidden w-[390px] lg:block z-50">
+                    {dmOpen && (
+                        <div className="flex max-h-[520px] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-popover ring-1 ring-border/60 shadow-[0_0_25px_rgba(0,0,0,0.45)]">
+                            <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+                                <span className="text-sm font-bold">メッセージ</span>
+                                <Link
+                                    href="/messages"
+                                    className="rounded-full px-2 py-1 text-xs font-bold text-primary hover:bg-secondary"
+                                >
+                                    すべて見る
+                                </Link>
+                            </div>
+                            <div className="min-h-0 flex-1 overflow-y-auto">
+                                {dmLoading && dmConversations.length === 0 ? (
+                                    <div className="px-4 py-8 text-center text-sm text-muted-foreground">読み込み中…</div>
+                                ) : dmConversations.length === 0 ? (
+                                    <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                        まだメッセージはありません
+                                    </div>
+                                ) : (
+                                    dmConversations.map((conversation) => {
+                                        const other = conversation.participants?.[0];
+                                        const name = other?.display_name || other?.username || "グループ";
+                                        return (
+                                            <Link
+                                                key={conversation.id}
+                                                href={`/messages?c=${conversation.id}`}
+                                                className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-secondary"
+                                            >
+                                                <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-muted">
+                                                    {other?.avatar_url ? (
+                                                        // eslint-disable-next-line @next/next/no-img-element
+                                                        <img src={other.avatar_url} alt="" className="h-full w-full object-cover" />
+                                                    ) : (
+                                                        <div className="flex h-full w-full items-center justify-center text-sm font-bold text-muted-foreground">
+                                                            {name.slice(0, 1)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-baseline justify-between gap-2">
+                                                        <p className="truncate text-sm font-bold">{name}</p>
+                                                        {conversation.unread_count > 0 && (
+                                                            <span className="flex-shrink-0 rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
+                                                                {conversation.unread_count}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="truncate text-sm text-muted-foreground">
+                                                        {conversation.last_message || "メッセージを送信しましょう"}
+                                                    </p>
+                                                </div>
+                                            </Link>
+                                        );
+                                    })
+                                )}
+                            </div>
                         </div>
-                        <ChevronsUp className="h-5 w-5" />
-                    </div>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setDmOpen((prev) => !prev)}
+                        aria-expanded={dmOpen}
+                        aria-label="メッセージ一覧を開く"
+                        className="flex w-full items-center justify-between rounded-t-2xl border border-border bg-popover px-4 py-3 shadow-[0_0_15px_rgba(0,0,0,0.25)] transition-colors hover:bg-secondary"
+                    >
+                        <span className="text-xl font-bold">メッセージ</span>
+                        <span className="flex items-center gap-4">
+                            <span className="relative">
+                                <MailIcon className="h-5 w-5" />
+                                {dmUnread > 0 && (
+                                    <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
+                                        {dmUnread > 99 ? "99+" : dmUnread}
+                                    </span>
+                                )}
+                            </span>
+                            <ChevronsUp className={`h-5 w-5 transition-transform ${dmOpen ? "rotate-180" : ""}`} />
+                        </span>
+                    </button>
                 </div>
-            </div>
+            )}
         </aside>
     );
 }

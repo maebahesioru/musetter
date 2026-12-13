@@ -4,6 +4,9 @@ import { getDb, saveDb } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import bcrypt from "bcryptjs";
+import { getUserByIdForAuth } from "@/lib/models/user";
 
 // 2FAセットアップを開始
 export async function POST(request: NextRequest) {
@@ -25,6 +28,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "セットアップ試行回数が多すぎます。しばらく待ってから再試行してください。" },
         { status: 429 }
+      );
+    }
+
+    const { password } = await readJsonSafe(request);
+    if (typeof password !== "string" || !password) {
+      return NextResponse.json(
+        { error: "パスワードを入力してください" },
+        { status: 400 }
+      );
+    }
+
+    const user = await getUserByIdForAuth(payload.userId);
+    if (!user) {
+      return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
+    }
+
+    const { addPepper, isPepperConfigured } = await import("@/lib/crypto");
+    let isPasswordValid = false;
+    if (isPepperConfigured()) {
+      isPasswordValid = await bcrypt.compare(addPepper(password), user.password);
+    }
+    if (!isPasswordValid) {
+      isPasswordValid = await bcrypt.compare(password, user.password);
+    }
+    if (!isPasswordValid) {
+      return NextResponse.json(
+        { error: "パスワードが正しくありません" },
+        { status: 400 }
       );
     }
 
@@ -56,15 +87,22 @@ export async function POST(request: NextRequest) {
       ? encrypt(JSON.stringify(backupCodes))
       : JSON.stringify(backupCodes);
 
+    const { protectTotpSecret } = await import("@/lib/twoFactor");
+    const protectedSecret = protectTotpSecret(secret);
+
     // 一時的にシークレットを保存（まだ有効化しない）
     db.run(
       "UPDATE users SET totp_secret_temp = ?, backup_codes_temp = ? WHERE id = ?",
-      [secret, backupCodesData, payload.userId]
+      [protectedSecret, backupCodesData, payload.userId]
     );
     await saveDb();
 
-    // QRコード用のURIを生成
-    const otpAuthUri = generateOTPAuthURI(secret, payload.username);
+    // QRコード用のURIを生成（改名後も現在のユーザー名で表示する）
+    const nameRow = db.exec("SELECT username FROM users WHERE id = ?", [payload.userId]);
+    const currentUsername = nameRow.length > 0 && nameRow[0].values.length > 0
+      ? String(nameRow[0].values[0][0])
+      : payload.username;
+    const otpAuthUri = generateOTPAuthURI(secret, currentUsername);
 
     await logAudit("2FA_SETUP_STARTED", {
       userId: payload.userId,

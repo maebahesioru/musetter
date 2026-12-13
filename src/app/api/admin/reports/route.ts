@@ -1,28 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { requireAdmin } from "@/lib/middleware/adminAuth";
 
 // 管理者トークン検証
-function verifyAdminToken(token: string): boolean {
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-
-  try {
-    const decoded = Buffer.from(token, "base64").toString("utf-8");
-    const [id, password] = decoded.split(":");
-    return id === validId && password === validPassword;
-  } catch {
-    return false;
-  }
-}
-
 export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    // 管理者トークンで認証
-    const token = request.headers.get("X-Admin-Token");
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
     const db = await getDb();
 
     const result = db.exec(`

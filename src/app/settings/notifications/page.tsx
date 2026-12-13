@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { Heart, Repeat2, MessageCircle, UserPlus, AtSign, Loader2, Bell, BellOff, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { requestNotificationPermission } from "@/lib/notifications";
+import { authHeaders } from "@/lib/apiAuth";
+import { isDevicePushSubscribed } from "@/lib/pushClient";
 
 interface NotificationSetting {
   id: string;
@@ -25,12 +27,20 @@ export default function NotificationSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
   const [browserNotifSupported, setBrowserNotifSupported] = useState(false);
+  const [browserNotifBusy, setBrowserNotifBusy] = useState(false);
+  const [browserNotifError, setBrowserNotifError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setBrowserNotifSupported(true);
-      setBrowserNotifEnabled(Notification.permission === "granted");
-    }
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    setBrowserNotifSupported(true);
+    if (Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
+    let cancelled = false;
+    (async () => {
+      // 端末に購読が残っていても、サーバー側で別ユーザーの行になっていれば有効ではない
+      const subscribed = await isDevicePushSubscribed();
+      if (!cancelled && subscribed) setBrowserNotifEnabled(true);
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -57,6 +67,78 @@ export default function NotificationSettingsPage() {
     fetchSettings();
   }, []);
 
+  const enableBrowserNotifications = async () => {
+    setBrowserNotifError(null);
+    setBrowserNotifBusy(true);
+    try {
+      const granted = await requestNotificationPermission();
+      if (!granted) {
+        setBrowserNotifError("ブラウザの通知許可が必要です");
+        return;
+      }
+      if (!("serviceWorker" in navigator)) {
+        throw new Error("このブラウザは通知に対応していません");
+      }
+
+      const keyRes = await fetch("/api/notifications/push/vapid-public-key", { cache: "no-store" });
+      const keyData = (await keyRes.json()) as { enabled?: boolean; publicKey?: string };
+      if (!keyRes.ok || !keyData.enabled || !keyData.publicKey) {
+        throw new Error("サーバーの通知設定が未構成です");
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        const padding = "=".repeat((4 - (keyData.publicKey.length % 4)) % 4);
+        const base64 = (keyData.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/");
+        const raw = window.atob(base64);
+        const applicationServerKey = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) applicationServerKey[i] = raw.charCodeAt(i);
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey,
+        });
+      }
+
+      const res = await fetch("/api/notifications/push/subscribe", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ subscription: subscription.toJSON() }),
+      });
+      if (!res.ok) throw new Error("通知の購読を保存できませんでした");
+      setBrowserNotifEnabled(true);
+    } catch (error) {
+      console.error("Failed to enable browser notifications:", error);
+      setBrowserNotifError(error instanceof Error ? error.message : "ブラウザ通知を有効にできませんでした");
+    } finally {
+      setBrowserNotifBusy(false);
+    }
+  };
+
+  const disableBrowserNotifications = async () => {
+    setBrowserNotifError(null);
+    setBrowserNotifBusy(true);
+    try {
+      if (!("serviceWorker" in navigator)) return;
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        await fetch("/api/notifications/push/subscribe", {
+          method: "DELETE",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+        });
+        await subscription.unsubscribe();
+      }
+      setBrowserNotifEnabled(false);
+    } catch (error) {
+      console.error("Failed to disable browser notifications:", error);
+      setBrowserNotifError("ブラウザ通知を無効にできませんでした");
+    } finally {
+      setBrowserNotifBusy(false);
+    }
+  };
+
   const toggleSetting = async (id: string) => {
     const userId = localStorage.getItem("userId");
     if (!userId) return;
@@ -75,7 +157,7 @@ export default function NotificationSettingsPage() {
 
       await fetch("/api/notifications/settings", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId: parseInt(userId), settings: settingsObj }),
       });
     } catch (error) {
@@ -119,24 +201,22 @@ export default function NotificationSettingsPage() {
           )}
           <div className="flex-1 min-w-0">
             <p className="font-medium">ブラウザ通知</p>
-            <p className="text-sm text-muted-foreground">
-              {browserNotifEnabled
-                ? "ブラウザ通知が有効です"
-                : "ブラウザ通知を有効にすると、新しい通知をリアルタイムで受け取れます"}
+            <p className={browserNotifError ? "text-sm text-red-500" : "text-sm text-muted-foreground"}>
+              {browserNotifError
+                ? browserNotifError
+                : browserNotifEnabled
+                  ? "ブラウザ通知が有効です"
+                  : "ブラウザ通知を有効にすると、新しい通知をリアルタイムで受け取れます"}
             </p>
           </div>
-          {!browserNotifEnabled && (
-            <button
-              type="button"
-              onClick={async () => {
-                const granted = await requestNotificationPermission();
-                setBrowserNotifEnabled(granted);
-              }}
-              className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90"
-            >
-              有効にする
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={browserNotifEnabled ? disableBrowserNotifications : enableBrowserNotifications}
+            disabled={browserNotifBusy}
+            className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 disabled:opacity-50"
+          >
+            {browserNotifBusy ? "処理中..." : browserNotifEnabled ? "無効にする" : "有効にする"}
+          </button>
         </div>
       )}
 
@@ -154,6 +234,7 @@ export default function NotificationSettingsPage() {
             <button
               type="button"
               onClick={() => toggleSetting(setting.id)}
+              aria-pressed={setting.enabled}
               disabled={saving}
               aria-label={`${setting.title}の通知を${setting.enabled ? "オフ" : "オン"}にする`}
               className={`relative w-12 h-6 rounded-full transition-colors ${

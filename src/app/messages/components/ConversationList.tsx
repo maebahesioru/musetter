@@ -4,9 +4,10 @@ import { Search, Settings, Mail } from "lucide-react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Participant { id: number; username: string; display_name: string; avatar_url: string | null; }
-interface Conversation { id: number; updated_at: string; last_message: string | null; last_message_at: string | null; unread_count: number; participants: Participant[]; }
+interface Conversation { id: number; updated_at: string; last_message: string | null; last_message_at: string | null; unread_count: number; is_group?: number | boolean; group_name?: string | null; participants: Participant[]; }
 
 interface ConversationListProps {
   conversations: Conversation[];
@@ -21,7 +22,7 @@ interface ConversationListProps {
 
 export function ConversationList({ conversations, selectedId, searchQuery, setSearchQuery, loading, onSelect, onNewDM, onNewGroup }: ConversationListProps) {
   const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
+    const date = parseDbDate(dateString);
     const now = new Date();
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays === 0) return date.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
@@ -29,9 +30,16 @@ export function ConversationList({ conversations, selectedId, searchQuery, setSe
     return date.toLocaleDateString("ja-JP", { month: "short", day: "numeric" });
   };
 
-  const filtered = conversations.filter((conv) =>
-    conv.participants.some((p) => p.display_name.toLowerCase().includes(searchQuery.toLowerCase()) || p.username.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  // 検索語が空のときは全件表示する。participants が空（相手が退会済み）の会話も
+  // ここで除外すると一覧から消えるため、絞り込みは検索時のみ行う。
+  const query = searchQuery.trim().toLowerCase();
+  const filtered = query
+    ? conversations.filter((conv) =>
+        conv.participants.some((p) =>
+          (p.display_name ?? "").toLowerCase().includes(query) || (p.username ?? "").toLowerCase().includes(query)
+        )
+      )
+    : conversations;
 
   return (
     <>
@@ -61,15 +69,19 @@ export function ConversationList({ conversations, selectedId, searchQuery, setSe
         ) : (
           filtered.map((conv) => {
             const participant = conv.participants[0];
+            const isGroup = !!conv.is_group || conv.participants.length > 1;
+            const partnerName = isGroup ? (conv.group_name || "グループ") : (participant?.display_name || "退会したユーザー");
+            const partnerHandle = participant?.username || "unknown";
+            const memberLabel = isGroup ? String(conv.participants.length + 1) + "人のグループ" : "@" + partnerHandle;
             return (
               <div key={conv.id} onClick={() => onSelect(conv)} className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-secondary/50 transition-colors ${selectedId === conv.id ? "bg-secondary" : ""}`}>
                 <img src={participant?.avatar_url || "/default-avatar.png"} alt="" className="h-12 w-12 rounded-full object-cover" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold truncate">{participant?.display_name}</span>
+                    <span className="font-bold truncate">{partnerName}</span>
                     <span className="text-xs text-muted-foreground">{conv.last_message_at && formatTime(conv.last_message_at)}</span>
                   </div>
-                  <div className="flex items-center gap-1"><span className="text-sm text-muted-foreground truncate">@{participant?.username}</span></div>
+                  <div className="flex items-center gap-1"><span className="text-sm text-muted-foreground truncate">{memberLabel}</span></div>
                   <p className="text-sm text-muted-foreground truncate">{conv.last_message || "会話を開始"}</p>
                 </div>
                 {conv.unread_count > 0 && <div className="h-2 w-2 rounded-full bg-primary" />}

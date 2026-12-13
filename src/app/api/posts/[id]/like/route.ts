@@ -1,14 +1,17 @@
+import { acquireKeyedLock } from '@/lib/locks';
 import { NextRequest, NextResponse } from "next/server";
 import { addLike, removeLike, hasUserLiked } from "@/lib/models/like";
 import { createNotification } from "@/lib/models/notification";
 import { getDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 // 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
-  const num = parseInt(id);
-  if (isNaN(num) || num <= 0) return null;
+  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
+  if (!/^[0-9]+$/.test(id)) return null;
+  const num = Number.parseInt(id, 10);
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
@@ -18,6 +21,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -30,6 +36,15 @@ export async function POST(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
+    // 対象が存在しない場合は404（孤児行の作成を防ぐ）
+    {
+      const { getDb: getDbGuard } = await import("@/lib/db");
+      const dbGuard = await getDbGuard();
+      const guardResult = dbGuard.exec("SELECT 1 FROM posts WHERE id = ? LIMIT 1", [postId]);
+      if (guardResult.length === 0 || guardResult[0].values.length === 0) {
+        return NextResponse.json({ error: "Post not found" }, { status: 404 });
+      }
+    }
     // レート制限チェック
     const rateLimit = checkRateLimit(`like:${authUser.userId}`, rateLimitPresets.engagement);
     if (!rateLimit.allowed) {
@@ -41,6 +56,24 @@ export async function POST(
 
     // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
+    // ブロック関係・非公開アカウントの投稿には反応できない
+    {
+      const { canInteractWithPost } = await import("@/lib/privacy");
+      if (!(await canInteractWithPost(userId, postId))) {
+        return NextResponse.json({ error: "この投稿には反応できません" }, { status: 403 });
+      }
+    }
+
+    // ベット中の投稿はいいね数が賭けの判定材料になるため、賭けた本人のいいね操作を禁止する
+    {
+      const { hasActiveBetOnPost } = await import('@/lib/models/wallet/betting');
+      if (await hasActiveBetOnPost(userId, postId)) {
+        return NextResponse.json(
+          { error: "ベット中の投稿にはいいねできません。ベットの確定後に操作してください。" },
+          { status: 409 }
+        );
+      }
+    }
 
     // タタナイしている場合は削除
     const db = await getDb();
@@ -58,13 +91,13 @@ export async function POST(
     const success = await addLike(userId, postId);
 
     if (!success) {
-      return NextResponse.json(
-        { error: "Already liked", liked: true },
-        { status: 400 }
-      );
+      // 連打・二重送信: 目的の状態には既になっているので冪等に成功扱い
+      return NextResponse.json({ success: true, liked: true, already: true });
     }
 
     // 投稿者に通知を送る & コイン報酬を付与
+    const releaseLikeRewardLock = await acquireKeyedLock('reward:like:' + postId);
+    try {
     const postResult = db.exec("SELECT user_id, likes_count FROM posts WHERE id = ?", [postId]);
     if (postResult.length > 0 && postResult[0].values.length > 0) {
       const postOwnerId = postResult[0].values[0][0] as number;
@@ -84,34 +117,28 @@ export async function POST(
             await addCoins(postOwnerId, COIN_REWARDS.RECEIVED_LIKE, TRANSACTION_TYPES.LIKE_REWARD, 'いいね報酬', userId, postId);
           }
           
-          // バズボーナス（マイルストーン達成時）- これは1回のみなのでチェック
-          const newLikesCount = likesCount + 1;
-          if (newLikesCount === 1) {
-            const hasFirst = await hasReceivedReward(postOwnerId, TRANSACTION_TYPES.FIRST_LIKE_BONUS, undefined, postId);
-            if (!hasFirst) {
-              await addCoins(postOwnerId, COIN_REWARDS.FIRST_LIKE, TRANSACTION_TYPES.FIRST_LIKE_BONUS, '🎉 初いいねボーナス！', undefined, postId);
-            }
-          } else if (newLikesCount === 10) {
-            const has10 = await hasReceivedReward(postOwnerId, TRANSACTION_TYPES.VIRAL_POST_BONUS, undefined, postId);
-            if (!has10) {
-              await addCoins(postOwnerId, COIN_REWARDS.VIRAL_POST_10, TRANSACTION_TYPES.VIRAL_POST_BONUS, '🔥 10いいね達成ボーナス！', undefined, postId);
-            }
-          } else if (newLikesCount === 50) {
-            // 50いいねボーナスは別のタイプで管理
-            const has50 = await hasReceivedReward(postOwnerId, 'viral_50_bonus', undefined, postId);
-            if (!has50) {
-              await addCoins(postOwnerId, COIN_REWARDS.VIRAL_POST_50, 'viral_50_bonus', '💥 50いいね達成ボーナス！', undefined, postId);
-            }
-          } else if (newLikesCount === 100) {
-            const has100 = await hasReceivedReward(postOwnerId, 'viral_100_bonus', undefined, postId);
-            if (!has100) {
-              await addCoins(postOwnerId, COIN_REWARDS.VIRAL_POST_100, 'viral_100_bonus', '🚀 100いいね達成ボーナス！', undefined, postId);
+          // バズボーナス（マイルストーン達成時）- 各しきい値ごとに1回だけ付与
+          const newLikesCount = likesCount; // addLike が既に likes_count を +1 済み（二重加算しない）
+          const milestones = [
+            { threshold: 1, type: TRANSACTION_TYPES.FIRST_LIKE_BONUS, amount: COIN_REWARDS.FIRST_LIKE, description: '🎉 初いいねボーナス！' },
+            { threshold: 10, type: TRANSACTION_TYPES.VIRAL_POST_BONUS, amount: COIN_REWARDS.VIRAL_POST_10, description: '🔥 10いいね達成ボーナス！' },
+            { threshold: 50, type: 'viral_50_bonus', amount: COIN_REWARDS.VIRAL_POST_50, description: '💥 50いいね達成ボーナス！' },
+            { threshold: 100, type: 'viral_100_bonus', amount: COIN_REWARDS.VIRAL_POST_100, description: '🚀 100いいね達成ボーナス！' },
+          ];
+          for (const milestone of milestones) {
+            if (newLikesCount < milestone.threshold) continue;
+            const already = await hasReceivedReward(postOwnerId, milestone.type, undefined, postId);
+            if (!already) {
+              await addCoins(postOwnerId, milestone.amount, milestone.type, milestone.description, undefined, postId);
             }
           }
         } catch (e) {
           console.error('Failed to add like reward:', e);
         }
       }
+    }
+    } finally {
+      releaseLikeRewardLock();
     }
 
     return NextResponse.json({ success: true, liked: true });
@@ -130,6 +157,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -145,13 +175,22 @@ export async function DELETE(
     // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
 
+    // ベット中の投稿では、賭けた本人のいいね解除で他者のベットを妨害できないよう禁止する
+    {
+      const { hasActiveBetOnPost } = await import('@/lib/models/wallet/betting');
+      if (await hasActiveBetOnPost(userId, postId)) {
+        return NextResponse.json(
+          { error: "ベット中の投稿にはいいねを解除できません。ベットの確定後に操作してください。" },
+          { status: 409 }
+        );
+      }
+    }
+
     const success = await removeLike(userId, postId);
 
     if (!success) {
-      return NextResponse.json(
-        { error: "Not liked", liked: false },
-        { status: 400 }
-      );
+      // すでに解除済み（タタナイ側が先に消した等）: 冪等に成功扱い
+      return NextResponse.json({ success: true, liked: false, already: true });
     }
 
     return NextResponse.json({ success: true, liked: false });
@@ -176,16 +215,12 @@ export async function GET(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    const { searchParams } = new URL(request.url);
-    const userIdStr = searchParams.get("userId");
-
-    if (!userIdStr) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
-    }
-
-    const userId = validateId(userIdStr);
+    // 状態はクエリ userId ではなくトークン/Cookie 由来の閲覧者で判定する
+    // （?userId=<他人> で他人のいいね状態が読めてしまうため）
+    const { getViewerId } = await import("@/lib/privacy");
+    const userId = await getViewerId(request);
     if (!userId) {
-      return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
+      return NextResponse.json({ liked: false });
     }
 
     const liked = await hasUserLiked(userId, postId);

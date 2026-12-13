@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { parseStrictId } from "@/lib/queryParams";
 
 // 投稿の編集履歴を取得
 export async function GET(
@@ -8,10 +9,17 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const postId = parseInt(id);
+    const postId = parseStrictId(id);
 
-    if (isNaN(postId) || postId <= 0) {
+    if (postId === null) {
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
+    }
+
+    // 非公開アカウント・ブロック関係の投稿は本文も履歴も見せない
+    const { getPostVisibility } = await import("@/lib/privacy");
+    const visibility = await getPostVisibility(request, postId);
+    if (!visibility.exists || !visibility.visible) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
     const db = await getDb();

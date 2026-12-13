@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { authHeaders } from "@/lib/apiAuth";
 
 interface MutedUser {
   id: number;
@@ -44,14 +45,18 @@ export default function MutedUsersPage() {
     try {
       const res = await fetch(`/api/users/${targetUserId}/mute`, {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId: parseInt(userId) }),
       });
       if (res.ok) {
         setMutedUsers((prev) => prev.filter((u) => u.id !== targetUserId));
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || "ミュートの解除に失敗しました");
       }
     } catch (error) {
       console.error("Failed to unmute user:", error);
+      alert("ミュートの解除に失敗しました");
     }
   };
 

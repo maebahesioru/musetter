@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { FileText, AlertTriangle, Search, Loader2, Trash2 } from "lucide-react";
 import { useToast } from "@/components/common/Toast";
 import { useAdmin } from "../context";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface AdminPost {
   id: number;
@@ -125,7 +126,7 @@ export default function PostsPage() {
                   </div>
                   <p className="text-sm break-words">{post.content}</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {new Date(post.created_at).toLocaleString()}
+                    {parseDbDate(post.created_at).toLocaleString()}
                   </p>
                 </div>
                 <button

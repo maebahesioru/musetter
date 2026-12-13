@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Eye, BadgeCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface ProfileViewer {
   id: number;
@@ -46,7 +47,7 @@ export default function ProfileViewersPage() {
   }, []);
 
   const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
+    const date = parseDbDate(dateStr);
     const now = new Date();
     const diff = now.getTime() - date.getTime();
     const hours = Math.floor(diff / (1000 * 60 * 60));

@@ -1,4 +1,5 @@
 import { getDb, saveDb } from "./db";
+import { hashSessionToken } from "./sessionToken";
 
 export interface Session {
   id: number;
@@ -13,29 +14,6 @@ export interface Session {
 }
 
 // セッションテーブルの初期化（db.tsで呼び出す）
-export async function initSessionTable() {
-  const db = await getDb();
-  db.run(`
-    CREATE TABLE IF NOT EXISTS sessions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      refresh_token TEXT NOT NULL UNIQUE,
-      device_info TEXT,
-      ip_address TEXT,
-      user_agent TEXT,
-      expires_at DATETIME NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      last_used_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )
-  `);
-  try {
-    db.run("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)");
-    db.run("CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(refresh_token)");
-  } catch {
-    // インデックスが既に存在する場合は無視
-  }
-}
 
 export async function createSession(
   userId: number,
@@ -51,17 +29,19 @@ export async function createSession(
   db.run(
     `INSERT INTO sessions (user_id, refresh_token, device_info, ip_address, user_agent, expires_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-    [userId, refreshToken, deviceInfo || null, ipAddress || null, userAgent || null, expiresAt.toISOString()]
+    [userId, hashSessionToken(refreshToken), deviceInfo || null, ipAddress || null, userAgent || null, expiresAt.toISOString()]
   );
+  const result = db.exec("SELECT last_insert_rowid() as id");
+  const sessionId = result[0]?.values[0]?.[0] as number;
+
   await saveDb();
 
-  const result = db.exec("SELECT last_insert_rowid() as id");
-  return result[0]?.values[0]?.[0] as number;
+  return sessionId;
 }
 
 export async function getSessionByToken(refreshToken: string): Promise<Session | null> {
   const db = await getDb();
-  const result = db.exec("SELECT * FROM sessions WHERE refresh_token = ?", [refreshToken]);
+  const result = db.exec("SELECT * FROM sessions WHERE refresh_token = ?", [hashSessionToken(refreshToken)]);
   
   if (result.length === 0 || result[0].values.length === 0) return null;
   
@@ -74,10 +54,58 @@ export async function getSessionByToken(refreshToken: string): Promise<Session |
   return session as unknown as Session;
 }
 
+/**
+ * セッションを維持したままリフレッシュトークンだけを差し替える（トークンローテーション）。
+ * セッションIDを変えないので、このセッションに束縛されたアクセストークンは失効しない。
+ */
+
+/**
+ * 現在の refresh_token が expectedRefreshToken と一致する場合だけ差し替える。
+ * 同一トークンでの同時リフレッシュを片方だけ成功させるための CAS。
+ */
+export async function rotateSessionIfCurrent(
+  sessionId: number,
+  expectedRefreshToken: string,
+  newRefreshToken: string
+): Promise<boolean> {
+  const db = await getDb();
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
+
+  db.run(
+    "UPDATE sessions SET refresh_token = ?, last_used_at = CURRENT_TIMESTAMP, expires_at = ? WHERE id = ? AND refresh_token = ?",
+    [
+      hashSessionToken(newRefreshToken),
+      expiresAt.toISOString(),
+      sessionId,
+      hashSessionToken(expectedRefreshToken),
+    ]
+  );
+
+  if (db.getRowsModified() !== 1) return false;
+  await saveDb();
+  return true;
+}
+
+export async function getSessionById(sessionId: number): Promise<Session | null> {
+  const db = await getDb();
+  const result = db.exec("SELECT * FROM sessions WHERE id = ?", [sessionId]);
+
+  if (result.length === 0 || result[0].values.length === 0) return null;
+
+  const columns = result[0].columns;
+  const row = result[0].values[0];
+  const session: Record<string, unknown> = {};
+  columns.forEach((col, idx) => {
+    session[col] = row[idx];
+  });
+  return session as unknown as Session;
+}
+
 export async function getUserSessions(userId: number): Promise<Session[]> {
   const db = await getDb();
   const result = db.exec(
-    "SELECT * FROM sessions WHERE user_id = ? AND expires_at > datetime('now') ORDER BY last_used_at DESC",
+    "SELECT * FROM sessions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY last_used_at DESC",
     [userId]
   );
   
@@ -101,7 +129,7 @@ export async function updateSessionLastUsed(sessionId: number): Promise<void> {
 
 export async function deleteSession(refreshToken: string): Promise<void> {
   const db = await getDb();
-  db.run("DELETE FROM sessions WHERE refresh_token = ?", [refreshToken]);
+  db.run("DELETE FROM sessions WHERE refresh_token = ?", [hashSessionToken(refreshToken)]);
   await saveDb();
 }
 
@@ -117,12 +145,26 @@ export async function deleteAllUserSessions(userId: number): Promise<void> {
   await saveDb();
 }
 
+/**
+ * 指定セッションだけを残して、そのユーザーの他のセッションをすべて削除する。
+ * パスワード変更時に「今使っている端末は維持し、他の端末は強制ログアウト」させるために使う。
+ * 削除した件数を返す。
+ */
+export async function deleteOtherUserSessions(userId: number, keepSessionId: number): Promise<number> {
+  const db = await getDb();
+  const before = db.exec("SELECT COUNT(*) FROM sessions WHERE user_id = ? AND id != ?", [userId, keepSessionId]);
+  const count = Number(before[0]?.values[0]?.[0] ?? 0);
+  db.run("DELETE FROM sessions WHERE user_id = ? AND id != ?", [userId, keepSessionId]);
+  await saveDb();
+  return count;
+}
+
 export async function cleanExpiredSessions(): Promise<number> {
   const db = await getDb();
-  const result = db.exec("SELECT COUNT(*) FROM sessions WHERE expires_at <= datetime('now')");
+  const result = db.exec("SELECT COUNT(*) FROM sessions WHERE datetime(expires_at) <= datetime('now')");
   const count = result[0]?.values[0]?.[0] as number || 0;
   
-  db.run("DELETE FROM sessions WHERE expires_at <= datetime('now')");
+  db.run("DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')");
   await saveDb();
   
   return count;

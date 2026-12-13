@@ -8,11 +8,14 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { FeedSkeleton } from "@/components/common";
+import { authHeaders } from "@/lib/apiAuth";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface BookmarkedItem {
   id: number;
   content: string;
   image_url: string | null;
+  image_alt?: string | null;
   likes_count: number;
   comments_count: number;
   views_count: number;
@@ -52,7 +55,7 @@ export default function BookmarksPage() {
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
-  const fetchBookmarks = useCallback(async (pageNum: number, append = false) => {
+  const fetchBookmarks = useCallback(async (pageNum: number, append = false, folderId: number | null = null) => {
     const userId = localStorage.getItem("userId");
     if (!userId) {
       router.push("/i/flow/login");
@@ -61,7 +64,8 @@ export default function BookmarksPage() {
     if (pageNum === 1) setLoading(true);
     else setLoadingMore(true);
     try {
-      const res = await fetch(`/api/bookmarks?userId=${userId}&page=${pageNum}&limit=${ITEMS_PER_PAGE}`);
+      const folderQuery = folderId !== null ? `&folderId=${folderId}` : "";
+      const res = await fetch(`/api/bookmarks?userId=${userId}&page=${pageNum}&limit=${ITEMS_PER_PAGE}${folderQuery}`, { headers: authHeaders() });
       if (res.ok) {
         const data = await res.json();
         if (append) setBookmarks((prev) => [...prev, ...data]);
@@ -80,7 +84,7 @@ export default function BookmarksPage() {
     const userId = localStorage.getItem("userId");
     if (!userId) return;
     try {
-      const res = await fetch(`/api/bookmarks/folders?userId=${userId}`);
+      const res = await fetch(`/api/bookmarks/folders?userId=${userId}`, { headers: authHeaders() });
       if (res.ok) setFolders(await res.json());
     } catch (error) {
       console.error("Failed to fetch folders:", error);
@@ -93,7 +97,7 @@ export default function BookmarksPage() {
     try {
       const res = await fetch("/api/bookmarks/folders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId: parseInt(userId), name: newFolderName.trim() }),
       });
       if (res.ok) {
@@ -101,6 +105,9 @@ export default function BookmarksPage() {
         setFolders((prev) => [folder, ...prev]);
         setNewFolderName("");
         setShowCreateFolder(false);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "フォルダの作成に失敗しました");
       }
     } catch (error) {
       console.error("Failed to create folder:", error);
@@ -113,22 +120,30 @@ export default function BookmarksPage() {
     try {
       const res = await fetch("/api/bookmarks/folders", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId: parseInt(userId), folderId }),
       });
       if (res.ok) {
         setFolders((prev) => prev.filter((f) => f.id !== folderId));
         if (selectedFolder === folderId) setSelectedFolder(null);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || "フォルダの削除に失敗しました");
       }
     } catch (error) {
       console.error("Failed to delete folder:", error);
+      alert("フォルダの削除に失敗しました");
     }
   };
 
   useEffect(() => {
-    fetchBookmarks(1, false);
     fetchFolders();
-  }, [fetchBookmarks, fetchFolders]);
+  }, [fetchFolders]);
+
+  useEffect(() => {
+    setPage(1);
+    fetchBookmarks(1, false, selectedFolder);
+  }, [fetchBookmarks, selectedFolder]);
 
   useEffect(() => {
     if (observerRef.current) observerRef.current.disconnect();
@@ -136,15 +151,35 @@ export default function BookmarksPage() {
       if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
         const nextPage = page + 1;
         setPage(nextPage);
-        fetchBookmarks(nextPage, true);
+        fetchBookmarks(nextPage, true, selectedFolder);
       }
     }, { threshold: 0.1 });
     if (loadMoreRef.current) observerRef.current.observe(loadMoreRef.current);
     return () => { if (observerRef.current) observerRef.current.disconnect(); };
-  }, [hasMore, loadingMore, loading, page, fetchBookmarks]);
+  }, [hasMore, loadingMore, loading, page, fetchBookmarks, selectedFolder]);
 
   const handleRemoveBookmark = (itemId: number, type: "post" | "comment") => {
     setBookmarks((prev) => prev.filter((b) => !(b.id === itemId && b.type === type)));
+    fetchFolders();
+  };
+
+  const handleMoveToFolder = async (postId: number, folderId: number | null) => {
+    try {
+      const res = await fetch(`/api/posts/${postId}/bookmark/folder`, {
+        method: "PATCH",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ folderId }),
+      });
+      if (res.ok) {
+        setBookmarks((prev) => prev.map((b) => (b.type === "post" && b.id === postId ? { ...b, folder_id: folderId ?? undefined } : b)));
+        fetchFolders();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "フォルダへの移動に失敗しました");
+      }
+    } catch (error) {
+      console.error("Failed to move bookmark to folder:", error);
+    }
   };
 
   return (
@@ -191,7 +226,23 @@ export default function BookmarksPage() {
             {bookmarks.filter((item) => searchQuery ? item.content.toLowerCase().includes(searchQuery.toLowerCase()) : true).map((item) => (
               <div key={`${item.type}-${item.id}`}>
                 {item.type === "comment" && <div className="px-4 pt-2 text-sm text-muted-foreground">返信をブックマークしました</div>}
-                <PostCard id={item.type === "comment" ? item.parent_post_id || item.id : item.id} username={item.display_name} handle={item.username} content={item.content} timestamp={new Date(item.created_at)} likes={item.likes_count} retweets={item.retweets_count || 0} replies={item.comments_count} views={item.views_count} avatarUrl={item.avatar_url || undefined} verified={false} isLiked={item.isLiked} isRetweeted={item.isRetweeted} isBookmarked={true} onBookmarkChange={() => handleRemoveBookmark(item.id, item.type)} />
+                <PostCard id={item.type === "comment" ? item.parent_post_id || item.id : item.id} username={item.display_name} handle={item.username} content={item.content} imageUrl={item.image_url || undefined} imageAlt={item.image_alt || undefined} timestamp={parseDbDate(item.created_at)} likes={item.likes_count} retweets={item.retweets_count || 0} replies={item.comments_count} views={item.views_count} avatarUrl={item.avatar_url || undefined} verified={false} isLiked={item.isLiked} isRetweeted={item.isRetweeted} isBookmarked={true} onBookmarkChange={() => handleRemoveBookmark(item.id, item.type)} />
+                {item.type === "post" && folders.length > 0 && (
+                  <div className="flex items-center gap-2 px-4 pb-3 text-sm text-muted-foreground">
+                    <Folder className="h-4 w-4" />
+                    <select
+                      value={item.folder_id ?? ""}
+                      onChange={(e) => handleMoveToFolder(item.id, e.target.value ? parseInt(e.target.value) : null)}
+                      className="bg-secondary rounded-full px-3 py-1 text-foreground"
+                      aria-label="フォルダを選択"
+                    >
+                      <option value="">フォルダなし</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>{f.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             ))}
             <div ref={loadMoreRef} className="h-10">{loadingMore && <div className="flex justify-center py-4"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}</div>

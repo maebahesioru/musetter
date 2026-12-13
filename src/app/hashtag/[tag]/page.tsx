@@ -8,6 +8,8 @@ import { RightSidebar } from "@/components/layout/RightSidebar";
 import { PostCard } from "@/components/feed/PostCard";
 import { useToast } from "@/components/common/Toast";
 import { parseDbDate } from "@/lib/utils/date";
+import { authHeaders } from "@/lib/apiAuth";
+import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
 interface Post {
   id: number;
@@ -16,7 +18,7 @@ interface Post {
   display_name: string;
   avatar_url: string | null;
   content: string;
-  image_url: string | null;
+  image_url: string | null; image_alt?: string | null;
   created_at: string;
   likes_count: number;
   comments_count: number;
@@ -40,7 +42,7 @@ export default function HashtagPage({
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
 
-  const decodedTag = decodeURIComponent(tag);
+  const decodedTag = safeDecodeURIComponent(tag);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -51,7 +53,7 @@ export default function HashtagPage({
         const url = userId
           ? `/api/search?q=${encodeURIComponent("#" + decodedTag)}&type=latest&userId=${userId}`
           : `/api/search?q=${encodeURIComponent("#" + decodedTag)}&type=latest`;
-        const res = await fetch(url);
+        const res = await fetch(url, { headers: authHeaders() });
         if (res.ok) {
           const data = await res.json();
           setPosts(data.posts || []);
@@ -64,7 +66,7 @@ export default function HashtagPage({
           );
           if (followRes.ok) {
             const followData = await followRes.json();
-            setIsFollowing(followData.following);
+            setIsFollowing(Boolean(followData.isFollowing));
           }
         }
       } catch (error) {
@@ -88,7 +90,7 @@ export default function HashtagPage({
     try {
       const res = await fetch(`/api/hashtags/${encodeURIComponent(decodedTag)}/follow`, {
         method: isFollowing ? "DELETE" : "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId: parseInt(userId) }),
       });
 
@@ -167,7 +169,7 @@ export default function HashtagPage({
               username={post.display_name}
               handle={post.username}
               content={post.content}
-              imageUrl={post.image_url || undefined}
+              imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined}
               timestamp={parseDbDate(post.created_at)}
               likes={post.likes_count}
               retweets={post.retweets_count || 0}

@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
+import { validatePasswordRequirements } from "@/lib/passwordStrength";
+import { copyToClipboard } from "@/lib/clipboard";
 
 interface AuthModalProps {
   isLogin: boolean;
@@ -19,13 +21,26 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [handle, setHandle] = useState("");
-  const [contact, setContact] = useState("");
-  const [birthMonth, setBirthMonth] = useState("");
-  const [birthDay, setBirthDay] = useState("");
-  const [birthYear, setBirthYear] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [newAccountNumber, setNewAccountNumber] = useState("");
+  const [newPassphrase, setNewPassphrase] = useState("");
+  // パスフレーズは既定で自動発行（取引所型）。自分で決めたい人だけ手入力に切り替える。
+  const [autoPassphrase, setAutoPassphrase] = useState(true);
+  const [autoLoggedIn, setAutoLoggedIn] = useState(false);
+  // 2段階認証が有効なアカウント用
+  const [needs2FA, setNeeds2FA] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [newLoginKey, setNewLoginKey] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyError, setKeyError] = useState("");
+  // 発行パネルに切り替わったらモーダルのスクロールを先頭へ戻す
+  // （戻さないと sticky ヘッダーの下に見出しが潜り込んで欠けて見える）
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (newAccountNumber) scrollRef.current?.scrollTo({ top: 0 });
+  }, [newAccountNumber]);
 
   const handleClose = () => {
     setUsername("");
@@ -33,12 +48,10 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
     setConfirmPassword("");
     setDisplayName("");
     setHandle("");
-    setContact("");
-    setBirthMonth("");
-    setBirthDay("");
-    setBirthYear("");
     setError("");
     setSuccess("");
+    setNewAccountNumber("");
+    setAutoLoggedIn(false);
     onClose();
     router.push("/");
   };
@@ -50,23 +63,29 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
 
     try {
       if (isLogin) {
-        const email = username.includes("@") ? username : `${username}@sikotter.local`;
+        // アカウント番号 / ユーザー名のいずれも受け付ける
+        const identifier = username.trim();
         const response = await fetch("/api/auth/signin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ identifier, email: identifier, password, totpCode: twoFactorCode || undefined }),
         });
 
         const result = await response.json().catch(() => ({ error: "サーバーからの応答が不正です" }));
 
         if (!response.ok || result.error) {
+          if (result.requires2FA) {
+            setNeeds2FA(true);
+            setError(result.error || "2段階認証コードを入力してください");
+          } else {
           const errorMsg = (result.error || "ログインに失敗しました").toLowerCase();
           if (errorMsg.includes("email not confirmed") || errorMsg.includes("email_not_confirmed")) {
             setError("メールアドレスが確認されていません。登録時に送信された確認メールをご確認ください。");
           } else if (errorMsg.includes("invalid") || errorMsg.includes("credentials")) {
-            setError("メールアドレスまたはパスワードが正しくありません");
+            setError("アカウント番号・ユーザー名のいずれか、またはパスフレーズが正しくありません");
           } else {
             setError(`ログインに失敗しました: ${result.error}`);
+          }
           }
         } else if (result.data?.user) {
           const { user, accessToken } = result.data;
@@ -74,33 +93,34 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           router.push("/home");
         }
       } else {
-        if (password.length < 8) {
-          setError("パスワードは8文字以上である必要があります");
-          setIsLoading(false);
-          return;
+        // 自動発行の場合はサーバーが生成するので、ここでは検査しない。
+        // 自分で決める場合のみ、サーバー (@/lib/passwordStrength) と同じ規則で先に検査する
+        // （以前はこの検査が「8文字以上＋英字と数字」だけで、送信後に 400 を踏んでいた）。
+        if (!autoPassphrase) {
+          const passwordCheck = validatePasswordRequirements(password);
+          if (!passwordCheck.valid) {
+            setError(passwordCheck.errors[0].replace(/パスワード/g, "パスフレーズ"));
+            setIsLoading(false);
+            return;
+          }
+          if (password !== confirmPassword) {
+            setError("パスフレーズが一致しません");
+            setIsLoading(false);
+            return;
+          }
         }
-        if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-          setError("パスワードには英字と数字を含める必要があります");
-          setIsLoading(false);
-          return;
-        }
-        if (password !== confirmPassword) {
-          setError("パスワードが一致しません");
-          setIsLoading(false);
-          return;
-        }
-
-        const birthDate = birthYear && birthMonth && birthDay
-          ? `${birthYear}-${birthMonth.padStart(2, "0")}-${birthDay.padStart(2, "0")}`
-          : null;
 
         // 招待コードを取得
         const inviteCode = sessionStorage.getItem("inviteCode");
 
+        const payload: Record<string, string> = { username: handle, displayName };
+        if (!autoPassphrase) payload.password = password;
+        if (inviteCode) payload.inviteCode = inviteCode;
+
         const response = await fetch("/api/auth/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: contact, password, username: handle, displayName, birthDate, inviteCode }),
+          body: JSON.stringify(payload),
         });
 
         // 招待コードを使用したらクリア
@@ -112,16 +132,20 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
 
         if (!response.ok || result.error) {
           if (result.error?.includes("already registered")) {
-            setError("このメールアドレスは既に登録されています");
+            setError("このユーザー名は既に使われています");
           } else {
             setError(result.error || "アカウント作成に失敗しました");
           }
         } else if (result.data?.user) {
-          setSuccess(result.message || "アカウントを作成しました。確認メールをご確認ください。");
-          setTimeout(() => {
-            onToggleMode();
-            setSuccess("");
-          }, 3000);
+          const { user, accessToken, accountNumber, initialPassphrase } = result.data;
+          if (accountNumber) setNewAccountNumber(accountNumber);
+          if (initialPassphrase) setNewPassphrase(initialPassphrase);
+          if (result.data.loginKey) setNewLoginKey(result.data.loginKey);
+          if (accessToken) {
+            login(user.id, user.username, user.display_name, accessToken);
+            setAutoLoggedIn(true);
+          }
+          setSuccess(result.message || "アカウントを作成しました。");
         }
       }
     } catch (err) {
@@ -132,9 +156,61 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
     }
   };
 
+  const handleLoginKeyFile = async (file: File) => {
+    setKeyError("");
+    setKeyBusy(true);
+    try {
+      const text = await file.text();
+      const response = await fetch("/api/auth/login-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: text }),
+      });
+      const result = await response.json().catch(() => ({ error: "サーバーからの応答が不正です" }));
+      if (!response.ok || result.error) {
+        setKeyError(result.error || "ログインキーでのログインに失敗しました");
+        return;
+      }
+      const {
+        user,
+        accessToken,
+        legacyLogin,
+        loginKey,
+        loginKeyFile,
+        loginKeyFileName: issuedKeyFileName,
+      } = result.data;
+
+      // 旧形式の控え（アカウント番号＋パスフレーズ）でもログインできた場合は、
+      // サーバ側で新しいログインキーが発行されている。次回からキーだけで入れるよう
+      // その場で .txt として自動保存する。
+      if (legacyLogin && loginKey && loginKeyFile) {
+        try {
+          const blob = new Blob([loginKeyFile], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = issuedKeyFileName || `sikotter-login-key-${user.username}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        } catch (err) {
+          console.error("login key auto-download failed", err);
+        }
+      }
+
+      login(user.id, user.username, user.display_name, accessToken);
+      router.push("/home");
+    } catch {
+      setKeyError("ファイルを読み込めませんでした");
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-2 md:p-4">
-      <div className="bg-black border border-gray-700 rounded-2xl w-full max-w-xl max-h-[95vh] overflow-y-auto relative" onClick={(e) => e.stopPropagation()}>
+      <div ref={scrollRef} className="bg-black border border-gray-700 rounded-2xl w-full max-w-xl max-h-[95vh] overflow-y-auto relative" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-3 md:p-4 border-b border-gray-700 sticky top-0 bg-black z-10">
           <button type="button" onClick={handleClose} className="text-white hover:bg-gray-800 rounded-full p-2" aria-label="閉じる">
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
@@ -146,11 +222,37 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
         </div>
 
         <div className="p-4 md:p-8">
-          <h3 className="text-xl md:text-3xl font-bold text-white mb-4 md:mb-8">
-            {isLogin ? "Sikotterにログイン" : "アカウントを作成"}
-          </h3>
+          {/* 発行パネル表示中は見出しが重複するので出さない（縦も節約できる） */}
+          {!newAccountNumber && (
+            <>
+              <h3 className="text-xl md:text-3xl font-bold text-white mb-1 md:mb-2">
+                {isLogin ? "Sikotterにログイン" : "アカウントを作成"}
+              </h3>
+              <p className="text-gray-400 text-xs md:text-sm mb-4 md:mb-8">
+                {isLogin
+                  ? "アカウント番号とパスフレーズを入力してください。"
+                  : "登録するとアカウント番号（XXXX-XXXX-XXXX）が発行されます。メールアドレスは不要です。"}
+              </p>
+            </>
+          )}
 
-          {isLogin ? (
+          {newAccountNumber ? (
+            <AccountNumberPanel
+              accountNumber={newAccountNumber}
+              passphrase={newPassphrase}
+              loginKey={newLoginKey}
+              handle={handle}
+              autoLoggedIn={autoLoggedIn}
+              onDone={() => {
+                if (autoLoggedIn) {
+                  router.push("/home");
+                } else {
+                  setNewAccountNumber("");
+                  onToggleMode();
+                }
+              }}
+            />
+          ) : isLogin ? (
             <LoginForm
               username={username}
               setUsername={setUsername}
@@ -161,6 +263,12 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
               isLoading={isLoading}
               onSubmit={handleSubmit}
               onToggleMode={onToggleMode}
+              onLoginKeyFile={handleLoginKeyFile}
+              loginKeyBusy={keyBusy}
+              loginKeyError={keyError}
+              needs2FA={needs2FA}
+              twoFactorCode={twoFactorCode}
+              setTwoFactorCode={setTwoFactorCode}
             />
           ) : (
             <SignupForm
@@ -168,18 +276,12 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
               setDisplayName={setDisplayName}
               handle={handle}
               setHandle={setHandle}
-              contact={contact}
-              setContact={setContact}
+              autoPassphrase={autoPassphrase}
+              setAutoPassphrase={setAutoPassphrase}
               password={password}
               setPassword={setPassword}
               confirmPassword={confirmPassword}
               setConfirmPassword={setConfirmPassword}
-              birthMonth={birthMonth}
-              setBirthMonth={setBirthMonth}
-              birthDay={birthDay}
-              setBirthDay={setBirthDay}
-              birthYear={birthYear}
-              setBirthYear={setBirthYear}
               error={error}
               success={success}
               isLoading={isLoading}
@@ -194,87 +296,102 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
 
 function LoginForm({
   username, setUsername, password, setPassword, error, success, isLoading, onSubmit, onToggleMode,
+  onLoginKeyFile, loginKeyBusy, loginKeyError, needs2FA, twoFactorCode, setTwoFactorCode,
 }: {
   username: string; setUsername: (v: string) => void;
   password: string; setPassword: (v: string) => void;
   error: string; success: string; isLoading: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onToggleMode: () => void;
+  onLoginKeyFile: (file: File) => void;
+  loginKeyBusy: boolean;
+  loginKeyError: string;
+  needs2FA: boolean;
+  twoFactorCode: string;
+  setTwoFactorCode: (v: string) => void;
 }) {
-  const handleOAuthLogin = (provider: string) => {
-    window.location.href = `/api/auth/oauth/${provider}`;
-  };
-
   return (
     <>
-      {/* OAuth ボタン */}
-      <div className="space-y-2 md:space-y-3 mb-4 md:mb-6">
-        <button
-          type="button"
-          onClick={() => handleOAuthLogin("google")}
-          className="w-full flex items-center justify-center gap-2 md:gap-3 rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200"
-        >
-          <svg className="h-4 w-4 md:h-5 md:w-5" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-          </svg>
-          Googleでログイン
-        </button>
-        <button
-          type="button"
-          onClick={() => handleOAuthLogin("discord")}
-          className="w-full flex items-center justify-center gap-2 md:gap-3 rounded-full bg-[#5865F2] px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white hover:bg-[#4752C4]"
-        >
-          <svg className="h-4 w-4 md:h-5 md:w-5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
-          </svg>
-          Discordでログイン
-        </button>
-        <button
-          type="button"
-          onClick={() => handleOAuthLogin("twitter")}
-          className="w-full flex items-center justify-center gap-2 md:gap-3 rounded-full bg-black border border-gray-700 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white hover:bg-gray-900"
-        >
-          <svg className="h-4 w-4 md:h-5 md:w-5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-          </svg>
-          Xでログイン
-        </button>
-      </div>
-
-      <div className="flex items-center gap-4 mb-4 md:mb-6">
-        <div className="flex-1 h-px bg-gray-700" />
-        <span className="text-gray-500 text-sm">または</span>
-        <div className="flex-1 h-px bg-gray-700" />
-      </div>
-
       <form onSubmit={onSubmit} className="space-y-3 md:space-y-5">
-        <input
-          type="text"
-          placeholder="メールアドレス/ユーザー名"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
-          required
-        />
+        <div>
+          <input
+            type="text"
+            placeholder="アカウント番号 / @ユーザー名"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
+            autoComplete="username"
+            required
+          />
+          <p className="text-gray-500 text-xs mt-1.5">
+            アカウント番号は登録時に発行された <span className="font-mono">XXXX-XXXX-XXXX</span> の12桁です。@ユーザー名でもログインできます。
+          </p>
+        </div>
         <input
           type="password"
-          placeholder="パスワード"
+          placeholder="パスフレーズ"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
+          autoComplete="current-password"
           required
         />
+        {needs2FA && (
+          <div>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="2段階認証コード（6桁）"
+              value={twoFactorCode}
+              onChange={(e) => setTwoFactorCode(e.target.value)}
+              className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none font-mono tracking-widest"
+              autoComplete="one-time-code"
+            />
+            <p className="text-gray-500 text-xs mt-1.5">
+              認証アプリの6桁コード、またはバックアップコードを入力してください。
+            </p>
+          </div>
+        )}
         {error && <p className="text-red-500 text-sm">{error}</p>}
         {success && <p className="text-green-500 text-sm">{success}</p>}
         <button type="submit" disabled={isLoading} className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50">
           {isLoading ? "処理中..." : "ログイン"}
         </button>
         <Link href="/i/flow/reset-password" className="block w-full rounded-full border border-gray-700 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white hover:bg-white/10 text-center">
-          パスワードを忘れた場合はこちら
+          パスフレーズを忘れた場合はこちら
         </Link>
+        <Link href="/i/flow/recovery" className="block text-center text-xs md:text-sm text-gray-400 hover:text-white hover:underline">
+          2段階認証が使えない場合はこちら
+        </Link>
+
+        <div className="flex items-center gap-3 pt-1">
+          <span className="h-px flex-1 bg-gray-800" />
+          <span className="text-xs text-gray-500">または</span>
+          <span className="h-px flex-1 bg-gray-800" />
+        </div>
+
+        <label
+          className={"block w-full rounded-full border border-primary/70 bg-primary/5 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white text-center " + (loginKeyBusy ? "opacity-50" : "cursor-pointer hover:bg-primary/15")}
+        >
+          {loginKeyBusy ? "確認中..." : "ログインキーファイルでログイン"}
+          <input
+            type="file"
+            accept=".txt,text/plain"
+            className="hidden"
+            disabled={loginKeyBusy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onLoginKeyFile(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <p className="text-gray-500 text-xs text-center leading-relaxed">
+          登録時に保存した <span className="font-mono">sikotter-login-key-….txt</span> を選ぶだけでログインできます。パスフレーズの入力は不要です。
+          <br />
+          以前の控え（<span className="font-mono">sikotter-account-….txt</span>）でもログインできます。その場合は新しいログインキーが自動で保存されます。
+        </p>
+        {loginKeyError && <p className="text-red-500 text-sm">{loginKeyError}</p>}
       </form>
       <p className="text-gray-500 text-sm text-center mt-4 md:mt-8">
         アカウントをお持ちでない場合は
@@ -285,19 +402,16 @@ function LoginForm({
 }
 
 function SignupForm({
-  displayName, setDisplayName, handle, setHandle, contact, setContact,
+  displayName, setDisplayName, handle, setHandle,
+  autoPassphrase, setAutoPassphrase,
   password, setPassword, confirmPassword, setConfirmPassword,
-  birthMonth, setBirthMonth, birthDay, setBirthDay, birthYear, setBirthYear,
   error, success, isLoading, onSubmit,
 }: {
   displayName: string; setDisplayName: (v: string) => void;
   handle: string; setHandle: (v: string) => void;
-  contact: string; setContact: (v: string) => void;
+  autoPassphrase: boolean; setAutoPassphrase: (v: boolean) => void;
   password: string; setPassword: (v: string) => void;
   confirmPassword: string; setConfirmPassword: (v: string) => void;
-  birthMonth: string; setBirthMonth: (v: string) => void;
-  birthDay: string; setBirthDay: (v: string) => void;
-  birthYear: string; setBirthYear: (v: string) => void;
   error: string; success: string; isLoading: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }) {
@@ -308,56 +422,215 @@ function SignupForm({
       <div className="flex items-center rounded border border-gray-700 bg-transparent focus-within:border-primary">
         <span className="pl-4 text-gray-500">@</span>
         <input type="text" placeholder="username" value={handle} onChange={(e) => setHandle(e.target.value)}
-          className="flex-1 bg-transparent px-2 py-2.5 md:py-3 text-white placeholder:text-gray-500 outline-none" required pattern="[a-zA-Z0-9_]{1,20}" minLength={1} maxLength={20} title="ユーザー名は1〜20文字の英数字とアンダースコアのみ" />
+          className="flex-1 bg-transparent px-2 py-2.5 md:py-3 text-white placeholder:text-gray-500 outline-none" required pattern="[a-zA-Z0-9_]{1,20}" minLength={1} maxLength={20} title="ユーザー名は1〜20文字の英数字とアンダースコアのみ" autoComplete="username" />
       </div>
-      <input type="email" placeholder="メールアドレス" value={contact} onChange={(e) => setContact(e.target.value)}
-        className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required />
-      <input type="password" placeholder="パスワード" value={password} onChange={(e) => setPassword(e.target.value)}
-        className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required minLength={6} />
-      <input type="password" placeholder="パスワード（確認）" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
-        className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required minLength={6} />
-      <BirthDateSelector
-        birthMonth={birthMonth} setBirthMonth={setBirthMonth}
-        birthDay={birthDay} setBirthDay={setBirthDay}
-        birthYear={birthYear} setBirthYear={setBirthYear}
-      />
+      <div>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="パスフレーズの決め方">
+          <button
+            type="button"
+            onClick={() => setAutoPassphrase(true)}
+            aria-pressed={autoPassphrase}
+            className={`rounded-lg border px-3 py-2 text-xs md:text-sm font-bold transition ${autoPassphrase ? "border-primary bg-primary/10 text-white" : "border-gray-700 text-gray-400 hover:bg-white/5"}`}
+          >
+            自動発行（推奨）
+          </button>
+          <button
+            type="button"
+            onClick={() => setAutoPassphrase(false)}
+            aria-pressed={!autoPassphrase}
+            className={`rounded-lg border px-3 py-2 text-xs md:text-sm font-bold transition ${!autoPassphrase ? "border-primary bg-primary/10 text-white" : "border-gray-700 text-gray-400 hover:bg-white/5"}`}
+          >
+            自分で決める
+          </button>
+        </div>
+        {autoPassphrase ? (
+          <p className="text-gray-500 text-xs mt-2 leading-relaxed">
+            こちらで強いパスフレーズ（20文字）を自動発行します。登録直後に一度だけ表示されるので、その場で控えてください。あとから設定画面で変更できます。
+          </p>
+        ) : (
+          <div className="mt-2 space-y-3">
+            <div>
+              <input type="password" placeholder="パスフレーズ" value={password} onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required minLength={8} autoComplete="new-password" />
+              <p className="text-gray-500 text-xs mt-1.5">8文字以上で、大文字・小文字・数字・記号（!@#$% など）をすべて含めてください。「123」「abc」のような連続や、同じ文字の3回以上の繰り返しは使えません。このパスフレーズは復旧できないため、必ず控えてください。</p>
+            </div>
+            <input type="password" placeholder="パスフレーズ（確認）" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required minLength={8} autoComplete="new-password" />
+          </div>
+        )}
+      </div>
       {error && <p className="text-red-500 text-sm">{error}</p>}
       {success && <p className="text-green-500 text-sm">{success}</p>}
       <button type="submit" disabled={isLoading} className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50">
-        {isLoading ? "処理中..." : "次へ"}
+        {isLoading ? "処理中..." : "アカウントを作成"}
       </button>
     </form>
   );
 }
 
-function BirthDateSelector({
-  birthMonth, setBirthMonth, birthDay, setBirthDay, birthYear, setBirthYear,
+function AccountNumberPanel({
+  accountNumber, passphrase, loginKey, handle, autoLoggedIn, onDone,
 }: {
-  birthMonth: string; setBirthMonth: (v: string) => void;
-  birthDay: string; setBirthDay: (v: string) => void;
-  birthYear: string; setBirthYear: (v: string) => void;
+  accountNumber: string;
+  passphrase: string;
+  loginKey?: string;
+  handle: string;
+  autoLoggedIn: boolean;
+  onDone: () => void;
 }) {
+  const [copied, setCopied] = useState<"number" | "pass" | "all" | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const copyText = async (text: string, kind: "number" | "pass" | "all") => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopied(kind);
+      setTimeout(() => setCopied((c) => (c === kind ? null : c)), 2000);
+    } else {
+      setCopied(null);
+      alert("コピーできませんでした。手動で選択してコピーしてください");
+    }
+  };
+
+  const accountText = "アカウント番号: " + accountNumber;
+  const passText = passphrase ? "パスフレーズ: " + passphrase : "";
+  const keyText = loginKey ? "ログインキー: " + loginKey : "";
+  const allText = [accountText, passText, keyText].filter(Boolean).join("\n");
+
+  const loginKeyFileText = [
+    "Sikotter ログインキー",
+    "=====================",
+    "",
+    "このファイルをログイン画面にアップロードすると、パスフレーズを入力せずにログインできます。",
+    "このファイルはパスフレーズと同じ扱いです。他人に渡したり、公開の場所に置いたりしないでください。",
+    "",
+    accountText,
+    ...(handle ? ["ユーザー名: @" + handle] : []),
+    ...(keyText ? [keyText] : []),
+    "",
+    "発行日時: " + new Date().toISOString(),
+    "",
+  ].join("\n");
+
+  const downloadLoginKey = () => {
+    const blob = new Blob([loginKeyFileText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sikotter-login-key-" + (handle || accountNumber) + ".txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const download = () => {
+    const lines = [
+      "Sikotter アカウント情報",
+      "",
+      accountText,
+      ...(passphrase ? [passText] : []),
+      ...(loginKey ? [keyText] : []),
+      ...(handle ? [`ユーザー名: @${handle}`] : []),
+      "",
+      "このファイルは他人に見られない場所に保管してください。",
+      "パスフレーズを忘れると復旧できません。",
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sikotter-account-${accountNumber}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div>
-      <label className="text-white font-bold text-sm block mb-1 md:mb-2">生年月日（任意）</label>
-      <p className="text-gray-500 text-xs mb-2 md:mb-3">この情報は公開されません。</p>
-      <div className="grid grid-cols-3 gap-2 md:gap-3">
-        <select value={birthMonth} onChange={(e) => setBirthMonth(e.target.value)}
-          className="rounded border border-gray-700 bg-transparent px-2 md:px-4 py-2.5 md:py-3 text-sm md:text-base text-white focus:border-primary focus:outline-none" aria-label="月">
-          <option value="">月</option>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m} className="bg-black">{m}月</option>)}
-        </select>
-        <select value={birthDay} onChange={(e) => setBirthDay(e.target.value)}
-          className="rounded border border-gray-700 bg-transparent px-2 md:px-4 py-2.5 md:py-3 text-sm md:text-base text-white focus:border-primary focus:outline-none" aria-label="日">
-          <option value="">日</option>
-          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d} className="bg-black">{d}日</option>)}
-        </select>
-        <select value={birthYear} onChange={(e) => setBirthYear(e.target.value)}
-          className="rounded border border-gray-700 bg-transparent px-2 md:px-4 py-2.5 md:py-3 text-sm md:text-base text-white focus:border-primary focus:outline-none" aria-label="年">
-          <option value="">年</option>
-          {Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map((y) => <option key={y} value={y} className="bg-black">{y}年</option>)}
-        </select>
+    <div className="space-y-3 md:space-y-4">
+      <div>
+        <h3 className="text-xl md:text-2xl font-bold text-white mb-2">アカウントを発行しました</h3>
+        <p className="text-gray-400 text-sm">
+          パスフレーズは<span className="font-bold text-white">この画面でしか表示されません</span>。閉じる前に必ず控えてください。
+        </p>
       </div>
+
+      <div className="rounded-xl border border-gray-700 bg-gray-900 p-4 md:p-6 text-center">
+        <p className="text-gray-500 text-xs mb-1">アカウント番号（ログインID）</p>
+        <p className="font-mono text-2xl md:text-3xl tracking-[0.2em] text-white select-all break-all">{accountNumber}</p>
+      </div>
+
+      {passphrase && (
+        <div className="rounded-xl border border-primary/60 bg-primary/5 p-4 md:p-6 text-center">
+          <p className="text-gray-400 text-xs mb-1">パスフレーズ</p>
+          <p className="font-mono text-xl md:text-2xl tracking-[0.15em] text-white select-all break-all">{passphrase}</p>
+          <button
+            type="button"
+            onClick={() => copyText(passText.replace(/^パスフレーズ: /, ""), "pass")}
+            className="mt-3 w-full rounded-full border border-gray-600 px-4 py-2 text-xs md:text-sm font-bold text-white hover:bg-white/10"
+          >
+            {copied === "pass" ? "コピーしました" : "パスフレーズをコピー"}
+          </button>
+        </div>
+      )}
+
+      {loginKey && (
+        <div className="rounded-xl border border-gray-700 bg-gray-900 p-4 md:p-6 text-center">
+          <p className="text-gray-500 text-xs mb-1">ログインキー（ファイルでログイン）</p>
+          <p className="font-mono text-sm md:text-base break-all text-white select-all">{loginKey}</p>
+          <button
+            type="button"
+            onClick={downloadLoginKey}
+            className="mt-3 w-full rounded-full bg-primary px-4 py-2 text-xs md:text-sm font-bold text-white hover:opacity-90"
+          >
+            ログインキーファイルを保存（.txt）
+          </button>
+          <p className="text-gray-500 text-xs mt-2 leading-relaxed">
+            このファイルをログイン画面にアップロードすると、パスフレーズなしでログインできます。
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => copyText(allText, "all")}
+          className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200"
+        >
+          {copied === "all" ? "コピーしました" : passphrase ? "番号とパスフレーズをまとめてコピー" : "アカウント番号をコピー"}
+        </button>
+        <button
+          type="button"
+          onClick={download}
+          className="w-full rounded-full border border-gray-700 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white hover:bg-white/10"
+        >
+          .txt ファイルで保存
+        </button>
+      </div>
+
+      <div className="rounded-lg border border-amber-700/60 bg-amber-900/20 p-3 md:p-4">
+        <p className="text-amber-300 text-xs md:text-sm leading-relaxed">
+          パスフレーズを忘れると<span className="font-bold">復旧できません</span>。@ユーザー名でもログインできますが、パスフレーズは必要です。メールアドレスはあとから設定画面で追加できます。
+        </p>
+      </div>
+
+      <label className="flex items-start gap-3 rounded-lg border border-gray-700 p-3 cursor-pointer hover:bg-white/5">
+        <input
+          type="checkbox"
+          checked={saved}
+          onChange={(e) => setSaved(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-primary"
+        />
+        <span className="text-gray-300 text-xs md:text-sm leading-relaxed">
+          アカウント番号・パスフレーズ・ログインキーを控えました（この画面を閉じると再表示できません）
+        </span>
+      </label>
+
+      <button
+        type="button"
+        onClick={onDone}
+        disabled={!saved}
+        className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {autoLoggedIn ? "Sikotterをはじめる" : "ログイン画面へ"}
+      </button>
     </div>
   );
 }

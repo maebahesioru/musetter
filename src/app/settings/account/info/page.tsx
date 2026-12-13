@@ -5,6 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/context/AuthContext";
+import { parseDbDate } from "@/lib/utils/date";
+import { copyToClipboard } from "@/lib/clipboard";
 
 export default function AccountInfoPage() {
   const router = useRouter();
@@ -19,12 +21,29 @@ export default function AccountInfoPage() {
     username: string;
     email: string;
     created_at: string;
+    accountNumber?: string | null;
     oauth_provider?: string;
   } | null>(null);
+  const [accountCopied, setAccountCopied] = useState(false);
+
+  const copyAccountNumber = async () => {
+    if (!userInfo?.accountNumber) return;
+    const ok = await copyToClipboard(userInfo.accountNumber);
+    setAccountCopied(ok);
+    if (ok) setTimeout(() => setAccountCopied(false), 2000);
+  };
   const [editingUsername, setEditingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [savingUsername, setSavingUsername] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [emailNotice, setEmailNotice] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+  // パスワード未設定（OAuth のみ）のアカウントでは現在パスワードを要求しない
+  const [hasPassword, setHasPassword] = useState(true);
 
   // OAuthユーザーかどうかをチェック
   useEffect(() => {
@@ -44,6 +63,7 @@ export default function AccountInfoPage() {
         if (res.ok) {
           const data = await res.json();
           setIsOAuthUser(data.isOAuthUser);
+          setHasPassword(Boolean(data.hasPassword));
           if (data.isOAuthUser && data.user) {
             // OAuthユーザーはパスワード確認なしで情報を表示
             setUserInfo(data.user);
@@ -146,6 +166,56 @@ export default function AccountInfoPage() {
     }
   };
 
+  const handleEmailSave = async () => {
+    const trimmed = newEmail.trim();
+    if (!trimmed) {
+      setEmailError("メールアドレスを入力してください");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setEmailError("メールアドレスの形式が正しくありません");
+      return;
+    }
+
+    setSavingEmail(true);
+    setEmailError("");
+    setEmailNotice("");
+
+    try {
+      const userId = localStorage.getItem("userId");
+      if (!userId) {
+        router.push("/i/flow/login");
+        return;
+      }
+
+      const res = await fetch(`/api/users/${userId}/email`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ email: trimmed, password: emailPassword }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        setUserInfo((prev) => (prev ? { ...prev, email: data.email ?? trimmed } : prev));
+        setEditingEmail(false);
+        setNewEmail("");
+        setEmailPassword("");
+        setEmailNotice(
+          data.verificationSent
+            ? "確認メールを送信しました。メール内のリンクから確認を完了してください。"
+            : "メールアドレスを設定しました（確認メールは送信されませんでした）。"
+        );
+      } else {
+        setEmailError(data.error || "メールアドレスの設定に失敗しました");
+      }
+    } catch {
+      setEmailError("エラーが発生しました");
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
   return (
     <div className="flex-1 border-r border-border max-w-[550px]">
       {/* Header */}
@@ -182,7 +252,7 @@ export default function AccountInfoPage() {
             {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
 
             <Link
-              href="/i/flow/password-reset"
+              href="/i/flow/reset-password"
               className="text-primary text-sm hover:underline"
             >
               パスワードをお忘れですか？
@@ -201,6 +271,31 @@ export default function AccountInfoPage() {
         </div>
       ) : (
         <div className="flex flex-col">
+          <div className="px-4 py-4 border-b border-border">
+            <p className="text-sm text-muted-foreground mb-1">アカウント番号</p>
+            {userInfo?.accountNumber ? (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-mono text-lg tracking-[0.15em] select-all break-all">
+                    {userInfo.accountNumber}
+                  </p>
+                  <button
+                    onClick={copyAccountNumber}
+                    className="shrink-0 rounded-full border border-border px-3 py-1.5 text-sm hover:bg-secondary/60 transition-colors"
+                  >
+                    {accountCopied ? "コピー済み" : "コピー"}
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  この番号はログインIDです。パスワードと一緒に保管してください。
+                </p>
+              </>
+            ) : (
+              <p className="text-base text-muted-foreground">
+                未発行（メールアドレスまたはユーザー名でログインできます）
+              </p>
+            )}
+          </div>
           <div className="px-4 py-4 border-b border-border">
             <p className="text-sm text-muted-foreground mb-1">ユーザー名</p>
             {editingUsername ? (
@@ -247,14 +342,85 @@ export default function AccountInfoPage() {
             )}
           </div>
           <div className="px-4 py-4 border-b border-border">
-            <p className="text-sm text-muted-foreground">メールアドレス</p>
-            <p className="text-base">{userInfo?.email}</p>
+            <p className="text-sm text-muted-foreground mb-1">メールアドレス</p>
+            {editingEmail ? (
+              <div className="flex flex-col gap-2">
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  maxLength={254}
+                  placeholder="you@example.com"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-base outline-none focus:border-primary"
+                />
+                {hasPassword && (
+                  <input
+                    type="password"
+                    value={emailPassword}
+                    onChange={(e) => setEmailPassword(e.target.value)}
+                    placeholder="現在のパスワード（確認用）"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-base outline-none focus:border-primary"
+                  />
+                )}
+                <p className="text-xs text-muted-foreground">
+                  設定したアドレスに確認メールを送ります。パスワード再設定に使えます。
+                </p>
+                {emailError && <p className="text-xs text-red-500">{emailError}</p>}
+                <div className="flex gap-2 justify-end">
+                  <button
+                    onClick={() => {
+                      setEditingEmail(false);
+                      setNewEmail("");
+                      setEmailPassword("");
+                      setEmailError("");
+                    }}
+                    className="px-4 py-1.5 rounded-full border border-border hover:bg-secondary/50 text-sm"
+                  >
+                    キャンセル
+                  </button>
+                  <button
+                    onClick={handleEmailSave}
+                    disabled={savingEmail || !newEmail.trim()}
+                    className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 text-sm"
+                  >
+                    {savingEmail ? "保存中..." : "保存"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  {userInfo?.email ? (
+                    <p className="text-base break-all">{userInfo.email}</p>
+                  ) : (
+                    <p className="text-base text-muted-foreground">
+                      未設定（パスワード再設定を使う場合のみ必要です）
+                    </p>
+                  )}
+                  <button
+                    onClick={() => {
+                      setEditingEmail(true);
+                      setNewEmail(userInfo?.email ?? "");
+                      setEmailPassword("");
+                      setEmailError("");
+                      setEmailNotice("");
+                    }}
+                    className="shrink-0 text-primary text-sm hover:underline"
+                  >
+                    {userInfo?.email ? "変更" : "設定"}
+                  </button>
+                </div>
+                {emailNotice && (
+                  <p className="text-xs text-primary mt-2">{emailNotice}</p>
+                )}
+              </>
+            )}
           </div>
           <div className="px-4 py-4 border-b border-border">
             <p className="text-sm text-muted-foreground">アカウント作成日</p>
             <p className="text-base">
               {userInfo?.created_at
-                ? new Date(userInfo.created_at).toLocaleDateString("ja-JP")
+                ? parseDbDate(userInfo.created_at).toLocaleDateString("ja-JP")
                 : "-"}
             </p>
           </div>

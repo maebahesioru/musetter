@@ -11,6 +11,8 @@ export {
   getBalance,
   addCoins,
   spendCoins,
+  refundSpentCoins,
+  reverseEarnedCoins,
   getTransactions,
   getWalletRanking,
   hasReceivedReward,

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
 import webpush from "web-push";
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
 // VAPID キーの設定
-const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+const VAPID_PUBLIC_KEY =
+  process.env.VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@sikotter.com";
 
@@ -19,17 +23,35 @@ interface PushPayload {
   actions?: Array<{ action: string; title: string }>;
 }
 
+/** 通知クリック先を同一オリジンのパスに限定する（外部URLへの誘導を防ぐ） */
+function safeNotificationUrl(value: unknown): string {
+  const candidate = typeof value === "string" ? value.trim() : "";
+  if (!candidate.startsWith("/") || candidate.startsWith("//")) return "/notifications";
+  try {
+    const base = "https://sikotter.invalid";
+    const parsed = new URL(candidate, base);
+    if (parsed.origin !== base) return "/notifications";
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch {
+    return "/notifications";
+  }
+}
+
 // プッシュ通知を送信（内部API）
 export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    // 内部APIキーの検証（簡易実装）
+    // 内部APIキーの検証（INTERNAL_API_KEY が設定されている場合のみ必須。
+    // 未設定時に無条件401となって内部APIが恒久停止するのを避ける。管理者トークンは別途 requireAdmin で検証済み）
+    const internalApiKey = process.env.INTERNAL_API_KEY;
     const authHeader = request.headers.get("x-internal-api-key");
-    if (authHeader !== process.env.INTERNAL_API_KEY && process.env.NODE_ENV === "production") {
+    if (internalApiKey && authHeader !== internalApiKey) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { userId, payload }: { userId: number; payload: PushPayload } = body;
+    const body = await readJsonSafe(request);
+    const { userId, payload } = body as { userId: number; payload: PushPayload };
 
     if (!userId || !payload) {
       return NextResponse.json(
@@ -57,13 +79,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, sent: 0, message: "No subscriptions found" });
     }
 
-    const subscriptions = subscriptionsResult[0].values.map((row) => ({
-      endpoint: row[0] as string,
-      keys: {
-        p256dh: row[1] as string,
-        auth: row[2] as string,
-      },
-    }));
+    const subscriptions = subscriptionsResult[0].values
+      .map((row) => ({
+        endpoint: row[0] as string,
+        keys: {
+          p256dh: row[1] as string,
+          auth: row[2] as string,
+        },
+      }))
+      .filter((subscription) => isAllowedPushEndpoint(subscription.endpoint));
+    const skipped = subscriptionsResult[0].values.length - subscriptions.length;
+    const notificationUrl = safeNotificationUrl(payload.url);
 
     let sentCount = 0;
     const failedEndpoints: string[] = [];
@@ -75,7 +101,7 @@ export async function POST(request: NextRequest) {
           JSON.stringify({
             title: payload.title,
             body: payload.body,
-            url: payload.url || "/notifications",
+            url: notificationUrl,
             icon: payload.icon || "/logo.png",
             actions: payload.actions || [],
           })
@@ -105,6 +131,7 @@ export async function POST(request: NextRequest) {
       success: true,
       sent: sentCount,
       failed: failedEndpoints.length,
+      skipped,
     });
   } catch (error) {
     console.error("Send push notification error:", error);

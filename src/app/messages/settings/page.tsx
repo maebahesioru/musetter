@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/Toast";
+import { authHeaders } from "@/lib/apiAuth";
 
 export default function MessageSettingsPage() {
   const router = useRouter();
@@ -52,7 +53,7 @@ export default function MessageSettingsPage() {
     try {
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           dm_setting: settings.allowDmFrom,
           show_read_receipts: settings.showReadReceipts ? 1 : 0,

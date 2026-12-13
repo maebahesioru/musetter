@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Check } from "lucide-react";
+import { copyToClipboard } from "@/lib/clipboard";
 
 interface Comment {
   username: string;
@@ -16,6 +18,18 @@ interface CommentHeaderProps {
 
 export function CommentHeader({ comment, showConnector = false }: CommentHeaderProps) {
   const router = useRouter();
+  const [copied, setCopied] = useState(false);
+
+  // この返信への固定リンクをコピーする（「その他」メニューの実動作）
+  const handleCopyLink = async () => {
+    const ok = await copyToClipboard(window.location.href);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      alert("リンクをコピーできませんでした");
+    }
+  };
 
   return (
     <div className="flex items-start justify-between mb-3">
@@ -29,7 +43,15 @@ export function CommentHeader({ comment, showConnector = false }: CommentHeaderP
           <p className="text-muted-foreground text-sm">@{comment.username}</p>
         </div>
       </div>
-      <button type="button" className="rounded-full p-2 hover:bg-secondary transition-colors text-muted-foreground" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
+      <button
+        type="button"
+        onClick={handleCopyLink}
+        className="rounded-full p-2 hover:bg-secondary transition-colors text-muted-foreground"
+        aria-label={copied ? "リンクをコピーしました" : "返信のリンクをコピー"}
+        title={copied ? "リンクをコピーしました" : "返信のリンクをコピー"}
+      >
+        {copied ? <Check className="h-5 w-5 text-primary" /> : <MoreHorizontal className="h-5 w-5" />}
+      </button>
     </div>
   );
 }

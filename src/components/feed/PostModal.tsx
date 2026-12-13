@@ -5,6 +5,12 @@ import { createPortal } from "react-dom";
 import { X, Image, Smile, List, ChevronDown, Globe } from "lucide-react";
 import data from "@emoji-mart/data";
 import Picker from "@emoji-mart/react";
+import { authHeaders as buildAuthHeaders } from "@/lib/apiAuth";
+import {
+  REPLY_SETTING_LABELS,
+  REPLY_SETTING_OPTIONS,
+  type ReplySetting,
+} from "@/lib/replySetting";
 
 interface PostModalProps {
   isOpen: boolean;
@@ -26,12 +32,42 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
   const [pollHours, setPollHours] = useState(0);
   const [theme, setTheme] = useState("light");
   const [mounted, setMounted] = useState(false);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [replySetting, setReplySetting] = useState<ReplySetting>("everyone");
+  const [showReplySettingMenu, setShowReplySettingMenu] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // 開いている間のキーボード操作と背面スクロールの制御
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // 絵文字ピッカーが開いているときは先にそちらを閉じる
+      if (showEmojiPicker) {
+        setShowEmojiPicker(false);
+        return;
+      }
+      if (isPosting || isSavingDraft) return;
+      event.stopPropagation();
+      onClose();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    // 背面のスクロールを止める（元の値を復元する）
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen, isPosting, isSavingDraft, showEmojiPicker, onClose]);
 
   useEffect(() => {
     const fetchAvatar = async () => {
@@ -57,16 +93,7 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
+
 
   const isEmpty = content.trim().length === 0 && !mediaFile && !showPollCreator;
 
@@ -188,6 +215,38 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
     setPollOptions(["", ""]);
     setPollDays(1);
     setPollHours(0);
+    setReplySetting("everyone");
+    setShowReplySettingMenu(false);
+  };
+
+  // 下書き保存（PostComposer と同じ /api/drafts を使う）
+  const handleSaveDraft = async () => {
+    if (isEmpty || isSavingDraft) return;
+    const userId = localStorage.getItem("userId");
+    if (!userId) {
+      alert("セッションが期限切れです。再ログインしてください。");
+      return;
+    }
+    setIsSavingDraft(true);
+    try {
+      const response = await fetch("/api/drafts", {
+        method: "POST",
+        headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ userId: Number(userId), content: content.trim() }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert("下書きの保存に失敗しました: " + (error.message || error.error || response.status));
+        return;
+      }
+      resetForm();
+      onClose();
+    } catch (error) {
+      console.error("Failed to save draft:", error);
+      alert("下書きの保存に失敗しました");
+    } finally {
+      setIsSavingDraft(false);
+    }
   };
 
   const handlePost = async () => {
@@ -274,6 +333,8 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
       const postData: Record<string, unknown> = {
         content: content.trim(),
         imageUrl,
+        // 返信できるユーザーの範囲（サーバ側で posts.reply_setting に保存される）
+        replySetting,
       };
 
       if (showPollCreator && pollOptions.filter((o) => o.trim()).length >= 2) {
@@ -312,7 +373,12 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
   const emojiTheme = theme === "light" ? "light" : "dark";
 
   const modalContent = (
-    <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-12">
+    <div
+      className="fixed inset-0 z-[9999] flex items-start justify-center pt-12"
+      role="dialog"
+      aria-modal="true"
+      aria-label="ポストを作成"
+    >
       {/* オーバーレイ */}
       <div 
         className="absolute inset-0 bg-black/40" 
@@ -333,9 +399,12 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
           </button>
           <button
             type="button"
-            className="text-primary font-bold hover:underline"
+            onClick={handleSaveDraft}
+            disabled={isEmpty || isSavingDraft}
+            className="text-primary font-bold hover:underline disabled:text-muted-foreground disabled:no-underline disabled:cursor-not-allowed"
+            aria-label="下書きとして保存"
           >
-            下書き
+            {isSavingDraft ? "保存中..." : "下書き"}
           </button>
         </div>
 
@@ -348,14 +417,46 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
               className="h-10 w-10 flex-shrink-0 rounded-full object-cover"
             />
             <div className="flex-1">
-              {/* 公開範囲セレクター */}
-              <button
-                type="button"
-                className="mb-2 flex items-center gap-1 rounded-full border border-primary px-3 py-0.5 text-sm text-primary hover:bg-primary/10"
-              >
-                全員
-                <ChevronDown className="h-4 w-4" />
-              </button>
+              {/* 返信できるユーザー（全員 / フォロー中 / メンションしたユーザー） */}
+              <div className="relative mb-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReplySettingMenu((value) => !value)}
+                  className="flex items-center gap-1 rounded-full border border-primary px-3 py-0.5 text-sm text-primary hover:bg-primary/10"
+                  aria-haspopup="menu"
+                  aria-expanded={showReplySettingMenu}
+                  aria-label="返信できるユーザーを変更"
+                >
+                  {REPLY_SETTING_LABELS[replySetting]}
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+                {showReplySettingMenu && (
+                  <div
+                    role="menu"
+                    className="absolute left-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-background py-1 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu"
+                  >
+                    {REPLY_SETTING_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={replySetting === option.value}
+                        onClick={() => {
+                          setReplySetting(option.value);
+                          setShowReplySettingMenu(false);
+                        }}
+                        className="flex w-full flex-col items-start gap-0.5 px-4 py-2 text-left hover:bg-secondary/50"
+                      >
+                        <span className="flex items-center gap-2 text-[15px] font-bold text-foreground">
+                          {option.label}
+                          {replySetting === option.value && <span className="text-primary">✓</span>}
+                        </span>
+                        <span className="text-[13px] text-muted-foreground">{option.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div
                 ref={editorRef}
@@ -446,14 +547,11 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
                 </div>
               )}
 
-              {/* 返信可能範囲 */}
-              <button
-                type="button"
-                className="mt-3 flex items-center gap-2 text-primary text-sm hover:underline"
-              >
+              {/* 返信できるユーザーは上部のセレクターで指定する（全員が初期値） */}
+              <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
                 <Globe className="h-4 w-4" />
-                全員が返信できます
-              </button>
+                {REPLY_SETTING_OPTIONS.find((option) => option.value === replySetting)?.description}
+              </p>
             </div>
           </div>
         </div>

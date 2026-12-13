@@ -3,6 +3,7 @@ export { ActionButtons } from "./ActionButtons";
 export { QuotedPostCard } from "./QuotedPostCard";
 export { HashtagText } from "./HashtagText";
 export { LinkCard } from "./LinkCard";
+export { XEmbed } from "./XEmbed";
 export { LoadingState, NotFoundState } from "./LoadingState";
 export { ReplyInput } from "./ReplyInput";
 export { PollDisplay } from "./PollDisplay";

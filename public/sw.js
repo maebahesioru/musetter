@@ -3,15 +3,17 @@
  * オフライン対応とプッシュ通知
  */
 
-const CACHE_NAME = 'sikotter-v2';
+const CACHE_NAME = 'sikotter-v5';
+
+// HTML（ページ）はここに入れない。入れると cache-first になり、
+// デプロイ後も古いアプリシェル（古いJSチャンク参照）を配ってしまい
+// 画面が壊れる。ページは常にネットワーク優先で扱う。
 const STATIC_ASSETS = [
-  '/',
-  '/home',
-  '/explore',
-  '/notifications',
-  '/messages',
   '/default-avatar.png',
   '/logo.png',
+  '/manifest.json',
+  '/icon-192.png',
+  '/icon-512.png',
 ];
 
 // インストール時にキャッシュ
@@ -53,39 +55,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // APIリクエストはネットワーク優先（GETのみ）
+  // APIリクエストはネットワークのみ（キャッシュしない）
+  //
+  // 以前は GET 200 をすべて CacheStorage に保存していたが、キャッシュは
+  // オリジン単位でユーザーと無関係に共有される。そのためログアウト後や
+  // 同一ブラウザの別アカウントがオフライン時に、前のユーザーの /api/
+  // レスポンス（通知・DM・設定など）を受け取れてしまう。
+  // API は常にネットワークへ取りに行き、失敗時はキャッシュを返さず 503 にする。
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // GETリクエストのみキャッシュ
-          if (response.status === 200) {
-            const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseClone);
-            });
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cachedResponse = await caches.match(request);
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          // キャッシュがない場合はエラーレスポンスを返す
-          return new Response(JSON.stringify({ error: 'オフラインです' }), {
-            status: 503,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        })
+      fetch(request).catch(() => {
+        return new Response(JSON.stringify({ error: 'オフラインです' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      })
     );
     return;
   }
 
-  // 静的アセットはキャッシュ優先
+  // 静的アセットとビルド成果物のみキャッシュ優先
+  // （ページHTMLはここに含めない＝常に最新を取りに行く）
   if (
-    url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2)$/) ||
-    STATIC_ASSETS.includes(url.pathname)
+    url.pathname.startsWith('/_next/static/') ||
+    STATIC_ASSETS.includes(url.pathname) ||
+    /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|apk)$/.test(url.pathname)
   ) {
     event.respondWith(
       caches.match(request).then(async (cachedResponse) => {
@@ -120,31 +114,12 @@ self.addEventListener('fetch', (event) => {
 
   // 注: POST/PUT/DELETE/PATCHは上で早期リターン済み
 
-  // その他はネットワーク優先、失敗時はキャッシュ
+  // その他（ページHTML・RSCなど）はネットワークのみ。
+  // CacheStorage はログイン中ユーザーと無関係に共有されるため、
+  // HTML をキャッシュするとログアウト後や別アカウントに前ユーザーの
+  // 画面が返る。ページはキャッシュせず、オフライン時は503にする。
   event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.status === 200) {
-          const responseClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseClone);
-          });
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cachedResponse = await caches.match(request);
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        // オフラインページを返す
-        const offlinePage = await caches.match('/');
-        if (offlinePage) {
-          return offlinePage;
-        }
-        // 何もない場合はエラーレスポンス
-        return new Response('オフラインです', { status: 503 });
-      })
+    fetch(request).catch(() => new Response('オフラインです', { status: 503 }))
   );
 });
 
@@ -155,8 +130,8 @@ self.addEventListener('push', (event) => {
   const data = event.data.json();
   const options = {
     body: data.body || '',
-    icon: '/logo.png',
-    badge: '/logo.png',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
     vibrate: [100, 50, 100],
     data: {
       url: data.url || '/',
@@ -173,71 +148,38 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  const url = event.notification.data?.url || '/';
+  const rawUrl = event.notification.data?.url;
+  let targetUrl = new URL('/notifications', self.location.origin).href;
+  if (typeof rawUrl === 'string' && rawUrl.startsWith('/') && !rawUrl.startsWith('//')) {
+    try {
+      const parsed = new URL(rawUrl, self.location.origin);
+      if (parsed.origin === self.location.origin) {
+        targetUrl = parsed.href;
+      }
+    } catch {
+      // 不正なURLは通知一覧へフォールバック
+    }
+  }
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       // 既存のウィンドウがあればフォーカス
       for (const client of clientList) {
-        if (client.url === url && 'focus' in client) {
+        if (client.url === targetUrl && 'focus' in client) {
           return client.focus();
         }
       }
       // なければ新しいウィンドウを開く
       if (clients.openWindow) {
-        return clients.openWindow(url);
+        return clients.openWindow(targetUrl);
       }
     })
   );
 });
 
-// バックグラウンド同期
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'sync-posts') {
-    event.waitUntil(syncPosts());
-  }
-});
-
-async function syncPosts() {
-  // オフライン時に保存された投稿を同期
-  const cache = await caches.open(CACHE_NAME);
-  const pendingPosts = await cache.match('/pending-posts');
-  
-  if (pendingPosts) {
-    const posts = await pendingPosts.json();
-    
-    // CSRFトークンをCookieから取得
-    const getCsrfToken = () => {
-      const cookies = self.registration?.scope ? document.cookie : '';
-      const match = cookies.match(/csrfToken=([^;]+)/);
-      return match ? match[1] : null;
-    };
-    
-    for (const post of posts) {
-      try {
-        const csrfToken = getCsrfToken();
-        const headers = { 'Content-Type': 'application/json' };
-        
-        // CSRFトークンがある場合のみ送信
-        if (csrfToken) {
-          headers['X-CSRF-Token'] = csrfToken;
-        }
-        
-        // 認証トークンも必要なため、クライアント側で再送信を促す
-        // Service Workerからは直接認証ヘッダーを取得できないため、
-        // 同期はクライアントがオンラインに戻った時に行う
-        await fetch('/api/posts', {
-          method: 'POST',
-          headers,
-          credentials: 'include', // Cookieを含める
-          body: JSON.stringify(post),
-        });
-      } catch (e) {
-        console.error('Failed to sync post:', e);
-        // 失敗した投稿は保持して後で再試行
-        return;
-      }
-    }
-    await cache.delete('/pending-posts');
-  }
-}
+// 注: バックグラウンド同期（sync-posts）は削除した。
+// 旧 syncPosts() は /pending-posts というキャッシュを読んでいたが、それを
+// 書き込むコードはアプリ側に存在せず（完全なデッドコード）、さらに
+// Service Worker には document が無いため document.cookie 参照は
+// 実行されれば ReferenceError になる。オフライン投稿の再送は
+// クライアント側（オンライン復帰時）で行う。

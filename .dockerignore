@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+data
+_archive_backups
+_history
+android
+ios
+.env.local
+.env.production
+*.log
+.DS_Store
+public/uploads

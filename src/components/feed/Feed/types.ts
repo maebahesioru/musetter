@@ -36,7 +36,7 @@ export interface Post {
     avatar_url: string | null;
     is_verified?: number;
     content: string;
-    image_url: string | null;
+    image_url: string | null; image_alt?: string | null;
     poll?: Poll | null;
     quoted_post?: QuotedPost | null;
     created_at: string;
@@ -63,7 +63,7 @@ export interface Ad {
     display_name: string;
     avatar_url: string | null;
     content: string;
-    image_url: string | null;
+    image_url: string | null; image_alt?: string | null;
     link_url: string | null;
 }
 

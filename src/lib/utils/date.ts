@@ -26,13 +26,30 @@ export function parseDbDate(dateString: string | null | undefined): Date {
 /**
  * 現在時刻をUTC ISO文字列で取得（DB保存用）
  */
-export function getNowUtc(): string {
-  return new Date().toISOString();
-}
 
 /**
  * 日時をDB保存用のフォーマットに変換
  */
 export function toDbFormat(date: Date): string {
   return date.toISOString().replace('T', ' ').replace('Z', '');
+}
+
+/**
+ * クライアント（datetime-local 等）由来の日時文字列を Date に変換する。
+ * タイムゾーン指定が無い場合は日本時間（UTC+9）として解釈する。
+ * サーバの TZ が UTC の場合 new Date("YYYY-MM-DDTHH:mm") は 9 時間ずれて解釈される。
+ * 不正な値は null を返す。
+ */
+export function parseClientDateTime(raw: string): Date | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  const naive = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if (naive) {
+    const iso = naive[1] + '-' + naive[2] + '-' + naive[3] + 'T' + naive[4] + ':' + naive[5] + ':' + (naive[6] ?? '00') + '+09:00';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
 }

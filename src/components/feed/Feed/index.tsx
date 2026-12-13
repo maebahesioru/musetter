@@ -9,6 +9,7 @@ import { Post, Ad, TabType } from "./types";
 import { FeedTabs } from "./FeedTabs";
 import { AdCard } from "./AdCard";
 import { parseDbDate } from "@/lib/utils/date";
+import { authHeaders } from "@/lib/apiAuth";
 
 const POSTS_PER_PAGE = 20;
 const seenPostsRef = { current: new Set<number>() };
@@ -128,7 +129,7 @@ export function Feed() {
             
             const response = await fetch(`/api/posts?${params.toString()}`, {
                 cache: 'no-store',
-                headers: { 'Cache-Control': 'no-cache' }
+                headers: authHeaders({ 'Cache-Control': 'no-cache', 'Content-Type': 'application/json' })
             });
             const data = await response.json();
             
@@ -322,7 +323,7 @@ export function Feed() {
                 <FeedTabs activeTab={activeTab} onTabChange={handleTabChange} />
             </nav>
 
-            <PostComposer onPostCreated={() => fetchPosts(1, false)} />
+            <PostComposer onPostCreated={() => fetchPosts(1, false, true)} />
 
             <div id="feed-content" role="tabpanel" aria-label={`${activeTab === "foryou" ? "おすすめ" : "フォロー中"}の投稿`} className="flex flex-col">
                 {loading ? (
@@ -339,7 +340,7 @@ export function Feed() {
                                     username={post.display_name}
                                     handle={post.username}
                                     content={post.content}
-                                    imageUrl={post.image_url || undefined}
+                                    imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined}
                                     poll={post.poll}
                                     quotedPost={post.quoted_post}
                                     timestamp={parseDbDate(post.created_at)}
@@ -356,9 +357,9 @@ export function Feed() {
                                     isRetweeted={post.isRetweeted}
                                     isPinned={false}
                                     repostedByDisplayName={post.reposted_by_display_name}
-                                    onPollVote={() => fetchPosts(1, false)}
-                                    onQuoteCreated={() => fetchPosts(1, false)}
-                                    onDelete={() => fetchPosts(1, false)}
+                                    onPollVote={() => fetchPosts(1, false, true)}
+                                    onQuoteCreated={() => fetchPosts(1, false, true)}
+                                    onDelete={() => fetchPosts(1, false, true)}
                                 />
                                 {ads.length > 0 && (index + 1) % 5 === 0 && index < posts.length - 1 && (
                                     <AdCard ad={ads[(Math.floor(index / 5)) % ads.length]} />

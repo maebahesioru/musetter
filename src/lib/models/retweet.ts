@@ -86,15 +86,3 @@ export async function hasUserRetweeted(
 }
 
 // ユーザーがリツイートした投稿IDのリストを取得
-export async function getUserRetweetedPostIds(
-  userId: number
-): Promise<number[]> {
-  const db = await getDb();
-  const result = db.exec("SELECT post_id FROM retweets WHERE user_id = ?", [
-    userId,
-  ]);
-
-  if (result.length === 0) return [];
-
-  return result[0].values.map((row) => row[0] as number);
-}

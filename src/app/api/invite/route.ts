@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
-import { verifyAccessToken } from '@/lib/middleware/auth';
+import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
+import { checkRateLimit } from '@/lib/rateLimit';
 import crypto from 'crypto';
+import { readJsonSafe } from '@/lib/middleware/readJsonSafe';
 
 // 招待コードを取得または生成
 export async function GET(request: NextRequest) {
@@ -48,59 +50,39 @@ export async function GET(request: NextRequest) {
 // 招待コードを使用して登録（サインアップ時に呼ばれる）
 export async function POST(request: NextRequest) {
   try {
-    const { inviteCode, newUserId } = await request.json();
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
 
-    if (!inviteCode || !newUserId) {
-      return NextResponse.json({ error: '招待コードとユーザーIDが必要です' }, { status: 400 });
+    // 招待ボーナスは「自分のアカウントに招待コードを適用する」操作なので、
+    // 他人のIDを指定できる未認証エンドポイントのままでは通貨を不正に付与できてしまう。
+    const auth = await verifyAccessToken(request);
+    if (!auth) {
+      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    const db = await getDb();
-
-    // 招待コードの所有者を検索
-    const inviterStmt = db.prepare('SELECT id, username FROM users WHERE invite_code = ? AND id != ?');
-    inviterStmt.bind([inviteCode.toUpperCase(), newUserId]);
-    
-    if (!inviterStmt.step()) {
-      inviterStmt.free();
-      return NextResponse.json({ error: '無効な招待コードです' }, { status: 400 });
-    }
-    
-    const inviterRow = inviterStmt.get();
-    const inviterId = inviterRow[0] as number;
-    inviterStmt.free();
-
-    // 既に招待済みかチェック
-    const checkStmt = db.prepare('SELECT id FROM users WHERE id = ? AND invited_by = ?');
-    checkStmt.bind([newUserId, inviterId]);
-    const alreadyInvited = checkStmt.step();
-    checkStmt.free();
-
-    if (alreadyInvited) {
-      return NextResponse.json({ error: '既に招待済みです' }, { status: 400 });
+    // 招待コードの総当たり（有効コード探索）と連打を抑える
+    const rateLimit = checkRateLimit(`invite-use:${auth.userId}`, {
+      windowMs: 60 * 60 * 1000,
+      maxRequests: 5,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: '試行回数が多すぎます。しばらく待ってから再試行してください' }, { status: 429 });
     }
 
-    // 新規ユーザーに招待者を記録
-    db.run('UPDATE users SET invited_by = ? WHERE id = ?', [inviterId, newUserId]);
+    const body = await readJsonSafe(request);
+    const { inviteCode } = body;
 
-    // 招待者の招待数を増加
-    db.run('UPDATE users SET invited_count = COALESCE(invited_count, 0) + 1 WHERE id = ?', [inviterId]);
+    const { applyInviteBonus } = await import('@/lib/models/invite');
+    const result = await applyInviteBonus(inviteCode, auth.userId);
 
-    // 両者にボーナスを付与
-    const { addCoins } = await import('@/lib/models/wallet');
-    const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
-
-    // 招待者にボーナス
-    await addCoins(inviterId, COIN_REWARDS.INVITE_BONUS, TRANSACTION_TYPES.INVITE_BONUS, '友達招待ボーナス');
-
-    // 新規ユーザーにもボーナス
-    await addCoins(newUserId, COIN_REWARDS.INVITE_BONUS, TRANSACTION_TYPES.INVITE_BONUS, '招待コード使用ボーナス');
-
-    await saveDb();
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
 
     return NextResponse.json({
       success: true,
       message: '招待ボーナスが付与されました！',
-      bonus: COIN_REWARDS.INVITE_BONUS,
+      bonus: result.bonus,
     });
   } catch (error) {
     console.error('Invite error:', error);

@@ -1,15 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-
-function verifyAdminToken(token: string): boolean {
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-  try {
-    const decoded = Buffer.from(token, 'base64').toString('utf-8');
-    const [id, password] = decoded.split(':');
-    return id === validId && password === validPassword;
-  } catch { return false; }
-}
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { getDb, saveDb } from "@/lib/db";
+import { requireAdmin } from "@/lib/middleware/adminAuth";
 
 // APIアクセスログテーブルを作成（存在しない場合）
 async function ensureApiLogsTable(db: any) {
@@ -31,17 +23,15 @@ async function ensureApiLogsTable(db: any) {
 }
 
 export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
     const db = await getDb();
     await ensureApiLogsTable(db);
 
     const { searchParams } = new URL(request.url);
-    const period = searchParams.get('period') || '24'; // hours
+    // SQL に埋め込むため整数に丸める（文字列のまま渡すと注入になる）
+    const period = String(Math.min(Math.max(parseInt(searchParams.get('period') || '24', 10) || 24, 1), 720)); // hours
 
     // エンドポイント別アクセス数
     const endpointStats = db.exec(`
@@ -123,23 +113,45 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// api_logs の永続化は DB 全体の書き出しなので間引く
+const API_LOG_SAVE_INTERVAL_MS = 5 * 60 * 1000;
+let lastApiLogSave = 0;
+
 // APIログを記録するためのPOSTエンドポイント
 export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
     const db = await getDb();
     await ensureApiLogsTable(db);
 
-    const { endpoint, method, status_code, response_time, user_id, ip_address, user_agent } = await request.json();
+    const body = await readJsonSafe(request);
+    const endpoint = typeof body.endpoint === "string" && body.endpoint.trim() !== "" ? body.endpoint.trim().slice(0, 500) : null;
+    if (!endpoint) {
+      return NextResponse.json({ error: "endpoint が必要です" }, { status: 400 });
+    }
+    const method = typeof body.method === "string" && body.method.trim() !== "" ? body.method.trim().toUpperCase().slice(0, 10) : "GET";
+    const rawStatus = Number(body.status_code);
+    const status_code = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 200;
+    const rawTime = Number(body.response_time);
+    const response_time = Number.isFinite(rawTime) && rawTime >= 0 ? Math.min(rawTime, 600000) : 0;
+    const rawUserId = Number(body.user_id);
+    const user_id = Number.isInteger(rawUserId) && rawUserId > 0 ? rawUserId : null;
+    const ip_address = typeof body.ip_address === "string" ? body.ip_address.slice(0, 64) : null;
+    const user_agent = typeof body.user_agent === "string" ? body.user_agent.slice(0, 500) : null;
 
     db.run(`
       INSERT INTO api_logs (endpoint, method, status_code, response_time, user_id, ip_address, user_agent)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `, [endpoint, method, status_code, response_time, user_id, ip_address, user_agent]);
+
+    // api_logs は毎リクエスト追記されるため、都度 saveDb すると DB 全体を毎回書き出すことになる。
+    // 再起動でログが消えない程度に5分間隔でまとめて永続化する。
+    const nowMs = Date.now();
+    if (nowMs - lastApiLogSave >= API_LOG_SAVE_INTERVAL_MS) {
+      lastApiLogSave = nowMs;
+      await saveDb();
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

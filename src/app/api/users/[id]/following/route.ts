@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { getViewerId, isBlockedBetween, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 export async function GET(
   request: NextRequest,
@@ -7,10 +9,30 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const userId = parseInt(id);
-    const currentUserId = request.nextUrl.searchParams.get("currentUserId");
+    const userId = parseStrictId(id);
+    if (userId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+
+    // 非公開アカウントの一覧はフォロワー以外に見せない（閲覧者はトークンからのみ判定）
+    const viewerId = await getViewerId(request);
+    if (viewerId !== null && (await isBlockedBetween(viewerId, userId))) {
+      return NextResponse.json({ error: "このアカウントは表示できません" }, { status: 403 });
+    }
+    if (!(await canViewUserContent(viewerId, userId))) {
+      return NextResponse.json({ error: "このアカウントは非公開です" }, { status: 403 });
+    }
+    const currentUserId = viewerId === null ? null : String(viewerId);
 
     const db = await getDb();
+
+    const { searchParams } = new URL(request.url);
+    const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
+
+    // 閲覧者がブロックしている相手（または相手からブロックされている相手）は一覧に出さない
+    // LIMIT 後に除外するとブロック相手が枠を消費するため、除外数だけ多めに取得してから切り詰める
+    const blockedIds = viewerId === null ? new Set<number>() : new Set(await getBlockRelatedUserIds(viewerId));
+    const fetchLimit = limit + blockedIds.size;
 
     const result = db.exec(`
       SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio
@@ -18,9 +40,18 @@ export async function GET(
       JOIN users u ON f.following_id = u.id
       WHERE f.follower_id = ?
       ORDER BY f.created_at DESC
-    `, [userId]);
+      LIMIT ?
+    `, [userId, fetchLimit]);
 
     if (result.length === 0) {
+      return NextResponse.json([]);
+    }
+
+    const visibleRows = result[0].values
+      .filter((row) => !blockedIds.has(Number(row[0])))
+      .slice(0, limit);
+
+    if (visibleRows.length === 0) {
       return NextResponse.json([]);
     }
 
@@ -50,7 +81,7 @@ export async function GET(
       );
     }
 
-    const following = result[0].values.map((row) => ({
+    const following = visibleRows.map((row) => ({
       id: row[0],
       username: row[1],
       display_name: row[2],

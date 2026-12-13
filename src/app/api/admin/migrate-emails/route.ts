@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { migrateUserEmails } from "@/lib/models/user";
 import { isEncryptionConfigured } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { getClientIp } from "@/lib/middleware/auth";
 
 // 既存ユーザーのメールを暗号化するマイグレーションAPI
 // 本番環境では適切な認証を追加してください
 export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
     // 管理者キーの検証（簡易的な保護）
     const authHeader = request.headers.get("authorization");
@@ -14,7 +18,7 @@ export async function POST(request: NextRequest) {
     if (!adminKey || authHeader !== `Bearer ${adminKey}`) {
       await logAudit("ADMIN_ACTION", {
         ipAddress:
-          request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown",
+          getClientIp(request),
         details: "Unauthorized migration attempt",
       });
 

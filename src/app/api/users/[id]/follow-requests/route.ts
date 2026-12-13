@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import {
   sendFollowRequest,
   approveFollowRequest,
@@ -12,6 +13,8 @@ import { getUserById } from "@/lib/models/user";
 import { createNotification } from "@/lib/models/notification";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+import { parseStrictId } from "@/lib/queryParams";
 
 // フォローリクエスト一覧を取得
 export async function GET(
@@ -26,9 +29,9 @@ export async function GET(
     }
 
     const { id } = await params;
-    const userId = parseInt(id);
+    const userId = parseStrictId(id);
 
-    if (isNaN(userId)) {
+    if (userId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
@@ -83,10 +86,19 @@ export async function POST(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
+    const targetUserId = parseStrictId(id);
 
-    if (isNaN(targetUserId)) {
+    if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
+    }
+
+    // レート制限チェック（/api/users/[id]/follow と同一のプリセット）
+    const rateLimit = checkRateLimit(`follow:${authUser.userId}`, rateLimitPresets.engagement);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
+        { status: 429 }
+      );
     }
 
     // 認証済みユーザーのIDを使用（クライアントからのrequesterIdは無視）
@@ -101,6 +113,12 @@ export async function POST(
     const targetUser = await getUserById(targetUserId);
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // ブロック関係にある場合はリクエストを送れない（/api/users/[id]/follow と同じ扱い）
+    const { isBlockedBetween } = await import("@/lib/privacy");
+    if (await isBlockedBetween(requesterId, targetUserId)) {
+      return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
     }
 
     // ターゲットが非公開アカウントかチェック
@@ -120,8 +138,7 @@ export async function POST(
     }
   } catch (error) {
     console.error("Failed to send follow request:", error);
-    const message = error instanceof Error ? error.message : "Failed to send follow request";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "フォローリクエストの処理に失敗しました" }, { status: 500 });
   }
 }
 
@@ -142,9 +159,9 @@ export async function PATCH(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
+    const targetUserId = parseStrictId(id);
 
-    if (isNaN(targetUserId)) {
+    if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
@@ -153,7 +170,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { requesterId, action } = body;
 
     if (!requesterId || !action) {
@@ -166,7 +183,13 @@ export async function PATCH(
     }
 
     if (action === "approve") {
-      await approveFollowRequest(requesterId, targetUserId);
+      const approved = await approveFollowRequest(requesterId, targetUserId);
+      if (!approved) {
+        return NextResponse.json(
+          { error: "保留中のフォローリクエストが見つかりません" },
+          { status: 404 }
+        );
+      }
       // フォロー承認通知を送る
       await createNotification(requesterId, targetUserId, "follow");
       return NextResponse.json({ success: true, action: "approved" });

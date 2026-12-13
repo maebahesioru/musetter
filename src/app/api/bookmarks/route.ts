@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { parseDbDate } from "@/lib/utils/date";
+import { getPostVisibilityForViewer, getBlockRelatedUserIds } from '@/lib/privacy';
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,6 +21,14 @@ export async function GET(request: NextRequest) {
     }
 
     const userIdNum = parseInt(userId);
+
+    // ページング・フォルダ絞り込み
+    const pageNum = Math.min(Math.max(1, parseInt(searchParams.get('page') || '1') || 1), 100000);
+    const limitNum = Math.min(Math.max(parseInt(searchParams.get('limit') || '20') || 20, 1), 100);
+    const folderIdRaw = searchParams.get('folderId');
+    const parsedFolderId = folderIdRaw ? parseInt(folderIdRaw) : NaN;
+    const folderFilter = Number.isInteger(parsedFolderId) && parsedFolderId > 0 ? parsedFolderId : null;
+
     const db = await getDb();
     
     // 投稿のブックマークを取得
@@ -27,6 +37,7 @@ export async function GET(request: NextRequest) {
         p.id,
         p.content,
         p.image_url,
+        p.image_alt,
         p.likes_count,
         p.comments_count,
         p.views_count,
@@ -37,12 +48,13 @@ export async function GET(request: NextRequest) {
         u.display_name,
         u.avatar_url,
         b.created_at as bookmarked_at,
+        b.folder_id as folder_id,
         'post' as type
       FROM bookmarks b
       JOIN posts p ON b.post_id = p.id
       JOIN users u ON p.user_id = u.id
-      WHERE b.user_id = ?
-    `, [userIdNum]);
+      WHERE b.user_id = ?${folderFilter !== null ? ' AND b.folder_id = ?' : ''}
+    `, folderFilter !== null ? [userIdNum, folderFilter] : [userIdNum]);
 
     // コメントのブックマークを取得
     const commentsResult = db.exec(`
@@ -50,6 +62,7 @@ export async function GET(request: NextRequest) {
         c.id,
         c.content,
         NULL as image_url,
+        NULL as image_alt,
         c.likes_count,
         0 as comments_count,
         c.views_count,
@@ -60,6 +73,7 @@ export async function GET(request: NextRequest) {
         u.display_name,
         u.avatar_url,
         cb.created_at as bookmarked_at,
+        NULL as folder_id,
         'comment' as type,
         c.post_id as parent_post_id
       FROM comment_bookmarks cb
@@ -82,8 +96,8 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // コメントを追加
-    if (commentsResult.length > 0) {
+    // コメントを追加（フォルダ絞り込み時はコメントを含めない）
+    if (folderFilter === null && commentsResult.length > 0) {
       const columns = commentsResult[0].columns;
       commentsResult[0].values.forEach(row => {
         const comment: any = {};
@@ -99,10 +113,33 @@ export async function GET(request: NextRequest) {
     }
 
     // ブックマーク日時でソート
-    items.sort((a, b) => new Date(b.bookmarked_at).getTime() - new Date(a.bookmarked_at).getTime());
+    items.sort((a, b) => parseDbDate(b.bookmarked_at).getTime() - parseDbDate(a.bookmarked_at).getTime());
+
+    // 閲覧権限のない投稿・コメントを除外する（非表示項目がページ枠を消費しないよう、ページング前に適用）
+    const blockedUserIds = new Set(await getBlockRelatedUserIds(userIdNum));
+    const visibleItems: any[] = [];
+    for (const item of items) {
+      const ownerId = Number(item.user_id);
+      if (!Number.isSafeInteger(ownerId) || blockedUserIds.has(ownerId)) continue;
+
+      if (item.type === 'post') {
+        const visibility = await getPostVisibilityForViewer(userIdNum, Number(item.id));
+        if (!visibility.visible) continue;
+      } else {
+        const parentPostId = Number(item.parent_post_id);
+        if (!Number.isSafeInteger(parentPostId) || parentPostId <= 0) continue;
+        const parentVisibility = await getPostVisibilityForViewer(userIdNum, parentPostId);
+        if (!parentVisibility.visible) continue;
+      }
+      visibleItems.push(item);
+    }
+
+    // ページング（投稿とコメントを結合ソートした後に切り出す）
+    const startIndex = (pageNum - 1) * limitNum;
+    const pagedItems = visibleItems.slice(startIndex, startIndex + limitNum);
 
     // いいね状態を取得（投稿）
-    const postIds = items.filter(i => i.type === 'post').map(i => i.id);
+    const postIds = pagedItems.filter(i => i.type === 'post').map(i => i.id);
     const likedPostIds = new Set<number>();
     const retweetedPostIds = new Set<number>();
     
@@ -126,7 +163,7 @@ export async function GET(request: NextRequest) {
     }
 
     // いいね状態を取得（コメント）
-    const commentIds = items.filter(i => i.type === 'comment').map(i => i.id);
+    const commentIds = pagedItems.filter(i => i.type === 'comment').map(i => i.id);
     const likedCommentIds = new Set<number>();
     const retweetedCommentIds = new Set<number>();
     
@@ -149,7 +186,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const itemsWithStatus = items.map(item => ({
+    const itemsWithStatus = pagedItems.map(item => ({
       ...item,
       isLiked: item.type === 'post' ? likedPostIds.has(item.id) : likedCommentIds.has(item.id),
       isBookmarked: true,

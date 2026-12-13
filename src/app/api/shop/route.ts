@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from '@/lib/db';
-import { verifyAccessToken } from '@/lib/middleware/auth';
-import { getOrCreateWallet, spendCoins } from '@/lib/models/wallet';
+import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
+import { getOrCreateWallet, refundSpentCoins, spendCoins } from '@/lib/models/wallet';
 import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES } from '@/lib/db/schema-economy';
+import { checkRateLimit } from '@/lib/rateLimit';
+import { acquireKeyedLock } from '@/lib/locks';
+import { expireStaleBlueBadges } from '@/lib/models/verification';
 
 // サブスクリプション状態を取得
 export async function GET(request: NextRequest) {
@@ -17,7 +21,7 @@ export async function GET(request: NextRequest) {
     // アクティブなサブスクリプションを取得
     const result = db.exec(`
       SELECT * FROM subscriptions 
-      WHERE user_id = ? AND expires_at > datetime('now')
+      WHERE user_id = ? AND datetime(expires_at) > datetime('now')
       ORDER BY expires_at DESC
     `, [auth.userId]);
 
@@ -34,6 +38,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // 期限切れの認証バッジは自動的に外す（管理者付与は対象外）。
+    // 判定条件は expireStaleBlueBadges に集約し、常駐タイマーと同一にした。
+    if (!subscriptions["blue_badge"]) {
+      await expireStaleBlueBadges();
+    }
     // ウォレット残高も取得
     const wallet = await getOrCreateWallet(auth.userId);
 
@@ -51,12 +60,21 @@ export async function GET(request: NextRequest) {
 // サブスクリプション購入
 export async function POST(request: NextRequest) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     const auth = await verifyAccessToken(request);
     if (!auth) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    const body = await request.json();
+    // レート制限（1分あたり10回まで）
+    const rateLimit = checkRateLimit(`shop:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: '購入処理の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
+    }
+
+    const body = await readJsonSafe(request);
     const { itemId } = body;
 
     // アイテムの検証
@@ -67,10 +85,14 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
+    // 同一ユーザーの購入処理を直列化する（同時購入による二重課金・二重付与を防ぐ）
+    const releasePurchaseLock = await acquireKeyedLock(`purchase:${auth.userId}`);
+    try {
+
     // 既存のサブスクリプションを確認
     const existingResult = db.exec(`
       SELECT * FROM subscriptions 
-      WHERE user_id = ? AND type = ? AND expires_at > datetime('now')
+      WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now')
     `, [auth.userId, itemId]);
 
     if (existingResult.length > 0 && existingResult[0].values.length > 0) {
@@ -85,35 +107,58 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // コインを消費
-    await spendCoins(
+    // コインを消費（残高チェックは上の wallet.balance だけに頼らず、
+    // 条件付き UPDATE の結果も必ず確認する＝同時購入で二重付与されるのを防ぐ）
+    const spendResult = await spendCoins(
       auth.userId, 
       item.price, 
       SHOP_TRANSACTION_TYPES.SUBSCRIPTION_PURCHASE,
       `${item.name}購入（${item.duration_days}日間）`
     );
+    if (!spendResult.success) {
+      return NextResponse.json({ error: spendResult.error || '残高が不足しています' }, { status: 400 });
+    }
 
-    // サブスクリプションを作成
+    // サブスクリプションを作成（失敗したらコインを返す）
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + item.duration_days);
 
-    db.run(`
-      INSERT INTO subscriptions (user_id, type, expires_at)
-      VALUES (?, ?, ?)
-    `, [auth.userId, itemId, expiresAt.toISOString()]);
+    try {
+      db.run(`
+        INSERT INTO subscriptions (user_id, type, expires_at)
+        VALUES (?, ?, ?)
+      `, [auth.userId, itemId, expiresAt.toISOString()]);
 
-    // 青バッジの場合、ユーザーテーブルも更新
-    if (itemId === 'blue_badge') {
-      db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
+      // 青バッジの場合、ユーザーテーブルも更新
+      if (itemId === 'blue_badge') {
+        db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
+      }
+
+      await saveDb();
+    } catch (insertError) {
+      console.error('Shop POST insert error:', insertError);
+      let refundSucceeded = false;
+      try {
+        await refundSpentCoins(auth.userId, item.price, 'refund', `${item.name}購入失敗の返金`);
+        refundSucceeded = true;
+      } catch (refundError) {
+        console.error('Shop POST refund error:', refundError);
+      }
+      return NextResponse.json({
+        error: refundSucceeded
+          ? '購入処理に失敗しました。コインは返金されました'
+          : '購入処理に失敗しました。返金処理にも失敗したため、管理者にお問い合わせください',
+      }, { status: 500 });
     }
-
-    await saveDb();
 
     return NextResponse.json({
       success: true,
       message: `${item.name}を購入しました！`,
       expiresAt: expiresAt.toISOString(),
     });
+    } finally {
+      releasePurchaseLock();
+    }
   } catch (error) {
     console.error('Shop POST error:', error);
     return NextResponse.json({ error: 'サーバーエラー' }, { status: 500 });

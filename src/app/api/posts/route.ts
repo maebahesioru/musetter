@@ -1,13 +1,29 @@
+import { acquireKeyedLock } from '@/lib/locks';
 import { NextRequest, NextResponse } from 'next/server';
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getAllPosts, createPost, PostWithUser } from '@/lib/models/post';
 import { getDb } from '@/lib/db';
 import { sanitizeContent, isValidPostContent } from '@/lib/sanitize';
+import { getMaxPostLength } from '@/lib/settings';
 import { getPollsByPostIds } from '@/lib/models/poll';
+import { stripInvisibleQuotedPosts, getViewerId } from '@/lib/privacy';
 import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
+import { parseDbDate, parseClientDateTime } from "@/lib/utils/date";
 
 // ユーザー状態キャッシュ（いいね/ブックマーク等）- 2秒間有効
 const userStatusCache = new Map<string, { data: any; timestamp: number }>();
 const USER_STATUS_CACHE_TTL = 2 * 1000;
+
+// 決定的PRNG（シードが同じなら同じ並び）。ページングを跨いでも順序が変わらないようにする
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 // 文字列の類似度を計算（Jaccard係数ベース）
 function calculateSimilarity(str1: string, str2: string): number {
@@ -40,7 +56,7 @@ function calculateSimilarity(str1: string, str2: string): number {
 
 // 超軽量スコア計算（インライン）- ランダム性を追加してリロード時に異なる順序を実現
 function quickScore(post: PostWithUser & { spam_score?: number }, now: number, seenIds: Set<number>, randomSeed: number): number {
-  const ageHours = Math.max((now - new Date(post.created_at).getTime()) / 3600000, 0.1);
+  const ageHours = Math.max((now - parseDbDate(post.created_at).getTime()) / 3600000, 0.1);
   const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0);
   const timeDecay = 1 / (1 + ageHours / 12); // 12時間で半減
   const isMirror = post.username?.startsWith('x_');
@@ -61,9 +77,14 @@ export async function GET(request: NextRequest) {
     const userId = searchParams.get('userId');
     const filter = searchParams.get('filter');
     const algorithm = searchParams.get('algorithm') || 'unified';
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '20');
-    const userIdNum = userId ? parseInt(userId) : undefined;
+    // 不正な page（'abc' や 0 以下）は 1 に丸める。NaN のまま unified の fetchLimit に
+    // 入ると LIMIT が NaN になり、常に空配列が返る。
+    const parsedPage = parseInt(searchParams.get('page') || '1', 10);
+    const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '20') || 20, 1), 100);
+    // 引用元の可視性判定に使う閲覧者IDは、クエリの userId ではなく
+    // トークンから解決する（?userId=<他人> を付けるだけで予約投稿が読めてしまうため）
+    const viewerId = await getViewerId(request);
     const hideMirror = searchParams.get('hideMirror') === 'true';
     
     const now = Date.now();
@@ -74,7 +95,9 @@ export async function GET(request: NextRequest) {
     let excludeUserIds: number[] = [];
     let followingUserIds: number[] | undefined;
     
-    if (userIdNum) {
+    // ミュート/ブロック/フォローは「閲覧者」の関係を使う。
+    // クエリの userId を信じると ?userId=<他人> で他人のフォロー一覧が推定できてしまう。
+    if (viewerId) {
       // 1クエリで全ての関係を取得
       const relationsResult = db.exec(`
         SELECT 'muted' as type, muted_user_id as user_id FROM user_mutes WHERE user_id = ?
@@ -83,7 +106,7 @@ export async function GET(request: NextRequest) {
         UNION ALL
         SELECT 'blocked_by' as type, user_id FROM user_blocks WHERE blocked_user_id = ?
         ${filter === 'following' ? `UNION ALL SELECT 'following' as type, following_id FROM follows WHERE follower_id = ?` : ''}
-      `, filter === 'following' ? [userIdNum, userIdNum, userIdNum, userIdNum] : [userIdNum, userIdNum, userIdNum]);
+      `, filter === 'following' ? [viewerId, viewerId, viewerId, viewerId] : [viewerId, viewerId, viewerId]);
       
       if (relationsResult.length > 0) {
         const followingIds: number[] = [];
@@ -97,27 +120,46 @@ export async function GET(request: NextRequest) {
         });
         
         if (filter === 'following') {
-          followingUserIds = [...followingIds, userIdNum];
+          followingUserIds = [...followingIds, viewerId];
         }
       } else if (filter === 'following') {
-        followingUserIds = [userIdNum];
+        followingUserIds = [viewerId];
       }
     }
     
     // ページネーション用のoffset計算
-    const offset = (page - 1) * limit;
-    
-    // おすすめタブの場合、より多くの投稿を取得してランダムソートで多様性を確保
-    const fetchLimit = algorithm === 'unified' && page === 1 ? limit * 3 : limit;
+    // unified（おすすめ）はスコア順に並べ替えてから切り出すため、
+    // offset を DB に渡すとページ間で重複・欠落が起きる。
+    // 常に先頭から page*limit 件を取得し、並べ替え後に該当ページを切り出す。
+    const offset = algorithm === 'unified' ? 0 : (page - 1) * limit;
+
+    // おすすめタブは多様性のため多めに取得する
+    const fetchLimit = algorithm === 'unified'
+      ? Math.min(limit * page + 40, 400)
+      : limit;
     
     // SQLレベルでフィルタリングして投稿を取得
-    const posts = await getAllPosts({
+    let posts = await getAllPosts({
       limit: fetchLimit,
       offset,
       excludeUserIds: excludeUserIds.length > 0 ? excludeUserIds : undefined,
       followingUserIds,
       hideMirror,
     });
+
+    // 非公開アカウントの投稿は、本人とフォロワー以外のタイムラインから除外する
+    {
+      const privResult = db.exec("SELECT id FROM users WHERE is_private = 1 AND id != COALESCE(?, -1)", [viewerId]);
+      if (privResult.length > 0 && privResult[0].values.length > 0) {
+        const privateIds = new Set<number>(privResult[0].values.map((v: any) => Number(v[0])));
+        const followedIds = new Set<number>();
+        if (viewerId) {
+          const folResult = db.exec("SELECT following_id FROM follows WHERE follower_id = ?", [viewerId]);
+          if (folResult.length > 0) folResult[0].values.forEach((v: any) => followedIds.add(Number(v[0])));
+        }
+        posts = posts.filter((p) => !privateIds.has(Number(p.user_id)) || followedIds.has(Number(p.user_id)));
+      }
+    }
     
     // 閲覧済み投稿ID
     const seenIdsParam = searchParams.get('seenIds');
@@ -132,8 +174,11 @@ export async function GET(request: NextRequest) {
       sortedPosts = posts;
     } else {
       // 軽量スコア計算でソート
-      // リクエストごとに真にランダムなシードを使用
-      const randomSeed = (Math.floor(Math.random() * 0x7FFFFFFF) ^ (userIdNum || 0) ^ now) >>> 0;
+      // シードは「ユーザー × 日付」で固定する（リクエストごとに変わると
+      // ページ2以降で同じ投稿が再登場し、無限スクロールが壊れる）
+      const daySeed = Math.floor(now / 86400000);
+      const randomSeed = ((daySeed * 2654435761) ^ ((viewerId || 0) * 40503)) >>> 0;
+      const rng = mulberry32(randomSeed);
       const scored = posts.map(p => ({ post: p, score: quickScore(p, now, seenPostIds, randomSeed) }));
       scored.sort((a, b) => b.score - a.score);
       
@@ -142,22 +187,27 @@ export async function GET(request: NextRequest) {
       const shuffleRange = Math.min(Math.max(15, Math.floor(scored.length * 0.5)), scored.length);
       const toShuffle = scored.slice(0, shuffleRange);
       for (let i = toShuffle.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(rng() * (i + 1));
         [toShuffle[i], toShuffle[j]] = [toShuffle[j], toShuffle[i]];
       }
       const shuffledScored = [...toShuffle, ...scored.slice(shuffleRange)];
       
-      // 必要な数だけ取得（多めに取得した場合はトリム）
-      sortedPosts = shuffledScored.slice(0, limit).map(s => s.post);
+      // 必要なページ分だけ切り出す（多めに取得した場合はトリム）
+      // unified だけが「先頭から多めに取って切り出す」方式。それ以外のアルゴリズムは
+      // DB 側で既に offset/limit を適用済みなので、ここで再度 page 分を切り出すと
+      // page=2 以降が必ず空になる（二重ページネーションのバグ）。
+      const pageStart = algorithm === 'unified' ? (page - 1) * limit : 0;
+      sortedPosts = shuffledScored.slice(pageStart, pageStart + limit).map(s => s.post);
     }
     
     const postIds = sortedPosts.map(p => p.id);
     
     // 投票データを取得
-    const pollsMap = await getPollsByPostIds(postIds, userIdNum);
+    // 投票の「自分がどの選択肢を選んだか」はトークンから解決した閲覧者分だけ返す
+    const pollsMap = await getPollsByPostIds(postIds, viewerId ?? undefined);
     
     // ユーザーIDがある場合、いいね・ブックマーク状態を取得（キャッシュ付き）
-    if (userId && userIdNum && !isNaN(userIdNum) && userIdNum > 0) {
+    if (viewerId && viewerId > 0) {
       let likedPostIds = new Set<number>();
       let bookmarkedPostIds = new Set<number>();
       let retweetedPostIds = new Set<number>();
@@ -166,9 +216,16 @@ export async function GET(request: NextRequest) {
       // 投稿がある場合のみ状態を取得
       if (postIds.length > 0) {
         const postIdsStr = postIds.join(',');
-        const statusCacheKey = `${userIdNum}-${postIdsStr.slice(0, 100)}`;
+        // キーを途中で切ると別の投稿集合と衝突し、他人のページの
+        // いいね/ブックマーク状態を表示してしまうため、全体をハッシュ化する
+        let idsHash = 0;
+        for (let i = 0; i < postIdsStr.length; i++) {
+          idsHash = (idsHash * 31 + postIdsStr.charCodeAt(i)) | 0;
+        }
+        const statusCacheKey = `${viewerId}-${postIds.length}-${idsHash >>> 0}`;
         const cachedStatus = userStatusCache.get(statusCacheKey);
         
+        if (userStatusCache.size > 500) userStatusCache.clear();
         if (cachedStatus && now - cachedStatus.timestamp < USER_STATUS_CACHE_TTL) {
           // キャッシュから取得
           likedPostIds = cachedStatus.data.liked;
@@ -186,7 +243,7 @@ export async function GET(request: NextRequest) {
             SELECT 'retweet' as type, post_id FROM retweets WHERE user_id = ? AND post_id IN (${postIdsStr})
             UNION ALL
             SELECT 'dislike' as type, post_id FROM dislikes WHERE user_id = ? AND post_id IN (${postIdsStr})
-          `, [userIdNum, userIdNum, userIdNum, userIdNum]);
+          `, [viewerId, viewerId, viewerId, viewerId]);
           
           if (statusResult.length > 0) {
             statusResult[0].values.forEach((row: any) => {
@@ -212,14 +269,16 @@ export async function GET(request: NextRequest) {
         }
       }
       
-      const postsWithStatus = sortedPosts.map(post => ({
+      const postsWithStatus = await stripInvisibleQuotedPosts(viewerId, sortedPosts.map(post => ({
         ...post,
         isLiked: likedPostIds.has(post.id),
         isDisliked: dislikedPostIds.has(post.id),
         isBookmarked: bookmarkedPostIds.has(post.id),
         isRetweeted: retweetedPostIds.has(post.id),
         poll: pollsMap.get(post.id) || null,
-      }));
+      })));
+
+      await stripInvisibleQuotedPosts(viewerId, postsWithStatus);
       
       return NextResponse.json(postsWithStatus, {
         headers: {
@@ -234,6 +293,7 @@ export async function GET(request: NextRequest) {
       ...post,
       poll: pollsMap.get(post.id) || null,
     }));
+    await stripInvisibleQuotedPosts(viewerId, postsWithPolls);
     
     return NextResponse.json(postsWithPolls, {
       headers: {
@@ -243,8 +303,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('Error fetching posts:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    return NextResponse.json({ error: 'Failed to fetch posts', details: errorMessage }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch posts' }, { status: 500 });
   }
 }
 
@@ -262,7 +321,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { content, imageUrl, poll, quotePostId, scheduledAt, silentQuote } = body;
     
     // デバッグログ
@@ -281,6 +340,10 @@ export async function POST(request: NextRequest) {
     }
 
     // 引用投稿の場合はコンテンツが空でもOK
+    if (quotePostId !== undefined && quotePostId !== null && (typeof quotePostId !== 'number' || !Number.isSafeInteger(quotePostId) || quotePostId <= 0)) {
+      return NextResponse.json({ error: 'Invalid quotePostId' }, { status: 400 });
+    }
+
     const hasQuote = quotePostId && typeof quotePostId === 'number' && quotePostId > 0;
     
     if (!hasQuote && (!content || typeof content !== 'string')) {
@@ -288,14 +351,15 @@ export async function POST(request: NextRequest) {
     }
 
     // コンテンツのサニタイズと検証
+    const maxPostLength = await getMaxPostLength();
     const sanitizedContent = content ? sanitizeContent(content) : '';
-    if (!hasQuote && !isValidPostContent(sanitizedContent)) {
-      return NextResponse.json({ error: 'Content must be between 1 and 280 characters' }, { status: 400 });
+    if (!hasQuote && !isValidPostContent(sanitizedContent, maxPostLength)) {
+      return NextResponse.json({ error: '本文は1〜' + maxPostLength + '文字である必要があります' }, { status: 400 });
     }
     
     // 引用投稿でもコンテンツがある場合は280文字制限
-    if (sanitizedContent && sanitizedContent.length > 280) {
-      return NextResponse.json({ error: 'Content must be 280 characters or less' }, { status: 400 });
+    if (sanitizedContent && sanitizedContent.length > maxPostLength) {
+      return NextResponse.json({ error: '本文は' + maxPostLength + '文字以内で入力してください' }, { status: 400 });
     }
 
     // スパムチェック
@@ -315,10 +379,11 @@ export async function POST(request: NextRequest) {
       
       // 直近5分以内の同一・類似投稿をチェック（連投スパム防止）
       const db = await getDb();
-      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      // created_at は UTC naive の YYYY-MM-DD HH:MM:SS。ISO 文字列と比較すると
+      // 10 文字目が空白(0x20)と T(0x54) で常に偽になるため SQL 側で比較する
       const recentPosts = db.exec(
-        `SELECT content FROM posts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 5`,
-        [userId, fiveMinutesAgo]
+        `SELECT content FROM posts WHERE user_id = ? AND datetime(created_at) > datetime('now', '-5 minutes') ORDER BY created_at DESC LIMIT 5`,
+        [userId]
       );
       
       if (recentPosts.length > 0 && recentPosts[0].values.length > 0) {
@@ -340,29 +405,78 @@ export async function POST(request: NextRequest) {
 
     // imageUrlの検証（存在する場合）
     let safeImageUrl: string | undefined;
-    if (imageUrl) {
-      if (typeof imageUrl !== 'string' || !imageUrl.startsWith('/uploads/')) {
+    if (imageUrl !== undefined && imageUrl !== null && imageUrl !== '') {
+      // 旧URL(/uploads/...)と実行時アップロードの新URL(/api/uploads/...)の両方を許可
+      if (typeof imageUrl !== 'string') {
         return NextResponse.json({ error: 'Invalid image URL' }, { status: 400 });
       }
-      safeImageUrl = imageUrl;
+      const trimmedImageUrl = imageUrl.trim();
+      if (
+        (!trimmedImageUrl.startsWith('/uploads/') && !trimmedImageUrl.startsWith('/api/uploads/')) ||
+        trimmedImageUrl.length > 2048 ||
+        trimmedImageUrl.includes('..') ||
+        trimmedImageUrl.includes('\\') ||
+        /[\u0000-\u001f\u007f]/.test(trimmedImageUrl)
+      ) {
+        return NextResponse.json({ error: 'Invalid image URL' }, { status: 400 });
+      }
+      safeImageUrl = trimmedImageUrl;
     }
 
     // 投票データの検証（存在する場合）
     let pollData: { options: string[]; duration: number } | undefined;
-    if (poll && poll.options && Array.isArray(poll.options) && poll.options.length >= 2) {
-      pollData = {
-        options: poll.options.slice(0, 4).map((opt: string) => String(opt).slice(0, 25)),
-        duration: typeof poll.duration === 'number' ? Math.min(poll.duration, 10080) : 1440,
-      };
+    if (poll) {
+      if (!Array.isArray(poll.options)) {
+        return NextResponse.json({ error: '投票の選択肢が不正です' }, { status: 400 });
+      }
+      const cleanedOptions = poll.options
+        .filter((opt: unknown): opt is string => typeof opt === 'string')
+        .map((opt: string) => opt.trim().slice(0, 25))
+        .filter((opt: string) => opt.length > 0);
+      if (cleanedOptions.length < 2) {
+        return NextResponse.json({ error: '投票の選択肢は2つ以上必要です（空の選択肢は使用できません）' }, { status: 400 });
+      }
+      if (cleanedOptions.length > 4) {
+        return NextResponse.json({ error: '投票の選択肢は4つまでです' }, { status: 400 });
+      }
+      const lowered = cleanedOptions.map((opt: string) => opt.toLowerCase());
+      if (new Set(lowered).size !== lowered.length) {
+        return NextResponse.json({ error: '投票の選択肢が重複しています' }, { status: 400 });
+      }
+      const rawDuration = typeof poll.duration === 'number' && Number.isFinite(poll.duration) ? Math.floor(poll.duration) : 1440;
+      const duration = Math.min(Math.max(rawDuration, 5), 10080);
+      pollData = { options: cleanedOptions, duration };
     }
 
     // 引用投稿IDの検証
+    // 閲覧権限のない投稿（鍵アカ等）は引用できない
+    if (hasQuote) {
+      const { canViewUserContent } = await import('@/lib/privacy');
+      const dbQuote = await getDb();
+      const q = dbQuote.exec('SELECT user_id, is_published FROM posts WHERE id = ?', [quotePostId as number]);
+      const quoteOwner = q.length > 0 && q[0].values.length > 0 ? Number(q[0].values[0][0]) : null;
+      const quotePublished = q.length > 0 && q[0].values.length > 0 ? q[0].values[0][1] : null;
+      if (quoteOwner === null) {
+        return NextResponse.json({ error: '引用先の投稿が見つかりません' }, { status: 404 });
+      }
+      // 予約投稿（未公開）は所有者以外は引用できない
+      if (quotePublished !== null && quotePublished !== undefined && Number(quotePublished) === 0 && quoteOwner !== userId) {
+        return NextResponse.json({ error: '引用先の投稿が見つかりません' }, { status: 404 });
+      }
+      if (!(await canViewUserContent(userId, quoteOwner))) {
+        return NextResponse.json({ error: '引用先の投稿を閲覧できないため引用できません' }, { status: 403 });
+      }
+    }
     const safeQuotePostId = hasQuote ? quotePostId : undefined;
 
     // 予約投稿の検証
     let safeScheduledAt: string | undefined;
-    if (scheduledAt) {
-      const scheduledDate = new Date(scheduledAt);
+    if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== '') {
+      // 型と日時形式を検証（非文字列や Invalid Date は 500 になるため 400 で返す）
+      const scheduledDate = typeof scheduledAt === 'string' ? parseClientDateTime(scheduledAt) : null;
+      if (!scheduledDate) {
+        return NextResponse.json({ error: '予約日時が不正です' }, { status: 400 });
+      }
       const now = new Date();
       const maxDate = new Date();
       maxDate.setFullYear(maxDate.getFullYear() + 3);
@@ -376,13 +490,44 @@ export async function POST(request: NextRequest) {
       safeScheduledAt = scheduledDate.toISOString();
     }
 
-    // imageAltの検証
-    const safeImageAlt = body.imageAlt && typeof body.imageAlt === 'string' ? body.imageAlt : undefined;
+    // imageAltの検証（型・長さ・制御文字）
+    let safeImageAlt: string | undefined;
+    if (body.imageAlt !== undefined && body.imageAlt !== null && body.imageAlt !== '') {
+      if (typeof body.imageAlt !== 'string') {
+        return NextResponse.json({ error: '画像の代替テキストが不正です' }, { status: 400 });
+      }
+      const trimmedAlt = body.imageAlt.trim();
+      if (trimmedAlt.length > 1000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(trimmedAlt)) {
+        return NextResponse.json({ error: '画像の代替テキストは1000文字以内で入力してください' }, { status: 400 });
+      }
+      safeImageAlt = trimmedAlt.length > 0 ? trimmedAlt : undefined;
+    }
     
     // 通知なし引用フラグ
     const safeSilentQuote = silentQuote === true;
 
+    // 返信できる範囲（everyone / following / mentioned のみ許可）
+    const replySettingValues = ["everyone", "following", "mentioned"];
+    const requestedReplySetting = typeof body.replySetting === "string" ? body.replySetting : "everyone";
+    const safeReplySetting = replySettingValues.includes(requestedReplySetting)
+      ? requestedReplySetting
+      : "everyone";
+
     const post = await createPost(userId, sanitizedContent, safeImageUrl, pollData, safeQuotePostId, safeScheduledAt, safeImageAlt, safeSilentQuote, spamScore);
+
+    // createPost は reply_setting を受け取らないので、既定値以外のときだけ後追いで更新する
+    if (safeReplySetting !== "everyone" && post?.id) {
+      const dbReply = await getDb();
+      dbReply.run("UPDATE posts SET reply_setting = ? WHERE id = ?", [safeReplySetting, post.id]);
+      const { saveDb } = await import("@/lib/db");
+      await saveDb();
+    }
+
+    // トレンドは投稿内容から毎回作るので、作成時点でキャッシュを破棄する
+    try {
+      const { invalidateTrendsCache } = await import('@/lib/trendsCache');
+      invalidateTrendsCache();
+    } catch { /* キャッシュ破棄の失敗は致命的ではない */ }
     
     // 引用投稿の通知を送信（silentQuoteがfalseの場合のみ）
     if (safeQuotePostId && !safeSilentQuote && !safeScheduledAt) {
@@ -402,6 +547,8 @@ export async function POST(request: NextRequest) {
     }
     
     // 投稿報酬を付与（予約投稿でない場合のみ、1日10回まで、スパムスコア30未満のみ）
+    const releasePostRewardLock = await acquireKeyedLock('reward:post:' + userId);
+    try {
     if (!safeScheduledAt && spamScore < 30) {
       try {
         const { addCoins, getTodayRewardCount, hasReceivedReward } = await import('@/lib/models/wallet');
@@ -433,6 +580,9 @@ export async function POST(request: NextRequest) {
       } catch (e) {
         console.error('Failed to add post reward:', e);
       }
+    }
+    } finally {
+      releasePostRewardLock();
     }
     
     return NextResponse.json(post, { status: 201 });

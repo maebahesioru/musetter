@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { verifyToken } from "@/lib/jwt";
-import { verifyTOTP } from "@/lib/totp";
+import { getSessionByToken } from "@/lib/session";
+import { parseDbDate } from "@/lib/utils/date";
+import { verifySecondFactor } from "@/lib/twoFactor";
 import { getDb, saveDb } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rateLimit";
 import bcrypt from "bcryptjs";
-import { getUserByUsernameForAuth } from "@/lib/models/user";
+import { getUserByIdForAuth } from "@/lib/models/user";
 
 // 2FAを無効化
 export async function POST(request: NextRequest) {
@@ -21,8 +24,15 @@ export async function POST(request: NextRequest) {
     }
 
     const payload = await verifyToken(refreshToken);
-    if (!payload) {
+    // refreshToken Cookie には access トークンが入り得るため、種別を検査する
+    if (!payload || payload.type !== "refresh") {
       return NextResponse.json({ error: "無効なトークンです" }, { status: 401 });
+    }
+
+    // 失効済みセッションの refresh token では 2FA を無効化できないようにする。
+    const session = await getSessionByToken(refreshToken);
+    if (!session || Number(session.user_id) !== Number(payload.userId) || parseDbDate(session.expires_at) < new Date()) {
+      return NextResponse.json({ error: "セッションが期限切れです" }, { status: 401 });
     }
 
     // レート制限（1時間に3回まで）
@@ -34,7 +44,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { password, code } = await request.json();
+    const { password, code } = await readJsonSafe(request);
     
     if (!password) {
       return NextResponse.json(
@@ -44,7 +54,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ユーザー情報を取得
-    const user = await getUserByUsernameForAuth(payload.username);
+    const user = await getUserByIdForAuth(payload.userId);
     if (!user) {
       return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
     }
@@ -80,7 +90,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
     }
 
-    const totpSecret = userResult[0].values[0][0] as string;
     const totpEnabled = userResult[0].values[0][1] as number;
 
     if (!totpEnabled) {
@@ -90,15 +99,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2FAコードを検証（必須）
-    if (!code || typeof code !== "string" || code.length !== 6) {
+    // 2FAコード（TOTP またはバックアップコード）を検証（必須）
+    if (!code || typeof code !== "string" || !code.trim()) {
       return NextResponse.json(
-        { error: "6桁の認証コードを入力してください" },
+        { error: "認証コードまたはバックアップコードを入力してください" },
         { status: 400 }
       );
     }
 
-    const isValid = await verifyTOTP(totpSecret, code);
+    const isValid = await verifySecondFactor(payload.userId, code);
     if (!isValid) {
       return NextResponse.json(
         { error: "コードが正しくありません" },
@@ -111,7 +120,10 @@ export async function POST(request: NextRequest) {
       `UPDATE users SET 
         totp_secret = NULL,
         totp_enabled = 0,
-        backup_codes = NULL
+        backup_codes = NULL,
+        totp_last_used_step = NULL,
+        login_key_hash = NULL,
+        login_key_issued_at = NULL
       WHERE id = ?`,
       [payload.userId]
     );

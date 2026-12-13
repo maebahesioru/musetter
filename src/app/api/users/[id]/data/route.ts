@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { parseStrictId } from "@/lib/queryParams";
+import { getPostVisibilityForViewer } from "@/lib/privacy";
 
 export async function GET(
   request: NextRequest,
@@ -14,7 +16,10 @@ export async function GET(
     }
 
     const { id } = await params;
-    const userId = parseInt(id);
+    const userId = parseStrictId(id);
+    if (userId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
 
     // 自分のデータのみダウンロード可能
     if (authUser.userId !== userId) {
@@ -65,13 +70,17 @@ export async function GET(
        WHERE l.user_id = ? ORDER BY l.created_at DESC`,
       [userId]
     );
-    const likes = likesResult.length > 0
-      ? likesResult[0].values.map((row) => ({
-          post_id: row[0],
-          post_content: row[1],
-          liked_at: row[2],
-        }))
-      : [];
+    const likes: Record<string, unknown>[] = [];
+    if (likesResult.length > 0) {
+      for (const row of likesResult[0].values) {
+        const postId = Number(row[0]);
+        if (!Number.isInteger(postId) || postId <= 0) continue;
+        // 後から非公開化・鍵アカ化・ブロックされた投稿の本文をエクスポートに含めない
+        const visibility = await getPostVisibilityForViewer(userId, postId);
+        if (!visibility.visible) continue;
+        likes.push({ post_id: row[0], post_content: row[1], liked_at: row[2] });
+      }
+    }
 
     // ブックマーク
     const bookmarksResult = db.exec(
@@ -80,13 +89,17 @@ export async function GET(
        WHERE b.user_id = ? ORDER BY b.created_at DESC`,
       [userId]
     );
-    const bookmarks = bookmarksResult.length > 0
-      ? bookmarksResult[0].values.map((row) => ({
-          post_id: row[0],
-          post_content: row[1],
-          bookmarked_at: row[2],
-        }))
-      : [];
+    const bookmarks: Record<string, unknown>[] = [];
+    if (bookmarksResult.length > 0) {
+      for (const row of bookmarksResult[0].values) {
+        const postId = Number(row[0]);
+        if (!Number.isInteger(postId) || postId <= 0) continue;
+        // 後から非公開化・鍵アカ化・ブロックされた投稿の本文をエクスポートに含めない
+        const visibility = await getPostVisibilityForViewer(userId, postId);
+        if (!visibility.visible) continue;
+        bookmarks.push({ post_id: row[0], post_content: row[1], bookmarked_at: row[2] });
+      }
+    }
 
     // フォロー中
     const followingResult = db.exec(
@@ -120,19 +133,20 @@ export async function GET(
 
     // メッセージ
     const messagesResult = db.exec(
-      `SELECT m.content, m.created_at, u.username as recipient
-       FROM messages m 
+      `SELECT m.id, m.content, m.created_at, GROUP_CONCAT(DISTINCT u.username) as recipients
+       FROM messages m
        JOIN conversation_participants cp ON m.conversation_id = cp.conversation_id
        JOIN users u ON cp.user_id = u.id
        WHERE m.sender_id = ? AND cp.user_id != ?
+       GROUP BY m.id
        ORDER BY m.created_at DESC`,
       [userId, userId]
     );
     const messages = messagesResult.length > 0
       ? messagesResult[0].values.map((row) => ({
-          content: row[0],
-          sent_at: row[1],
-          recipient: row[2],
+          content: row[1],
+          sent_at: row[2],
+          recipients: row[3],
         }))
       : [];
 

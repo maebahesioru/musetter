@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useMaxPostLength } from "@/lib/hooks/useMaxPostLength";
 import { X, Plus, Image, Smile, Trash2 } from "lucide-react";
 import { useToast } from "@/components/common/Toast";
+import { authHeaders } from "@/lib/apiAuth";
 
 interface ThreadPost {
   id: string;
@@ -18,6 +20,7 @@ interface ThreadComposerProps {
 }
 
 export function ThreadComposer({ isOpen = true, onClose, onThreadCreated }: ThreadComposerProps) {
+  const maxPostLength = useMaxPostLength();
   const { success, error: showError } = useToast();
   const [posts, setPosts] = useState<ThreadPost[]>([
     { id: "1", content: "", mediaFile: null, mediaPreview: null },
@@ -107,6 +110,7 @@ export function ThreadComposer({ isOpen = true, onClose, onThreadCreated }: Thre
 
           const uploadRes = await fetch("/api/upload", {
             method: "POST",
+            headers: authHeaders(),
             body: formData,
           });
 
@@ -129,7 +133,7 @@ export function ThreadComposer({ isOpen = true, onClose, onThreadCreated }: Thre
 
         const res = await fetch("/api/posts", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(postData),
         });
 
@@ -214,7 +218,7 @@ export function ThreadComposer({ isOpen = true, onClose, onThreadCreated }: Thre
                     onChange={(e) => updatePostContent(post.id, e.target.value)}
                     placeholder={index === 0 ? "スレッドを始めましょう" : "続きを追加..."}
                     className="w-full min-h-[80px] bg-transparent text-foreground text-[15px] outline-none resize-none mt-1 placeholder:text-muted-foreground"
-                    maxLength={280}
+                    maxLength={maxPostLength}
                   />
                   {post.mediaPreview && (
                     <div className="relative mt-2">
@@ -251,7 +255,7 @@ export function ThreadComposer({ isOpen = true, onClose, onThreadCreated }: Thre
                       <Image className="h-5 w-5" />
                     </button>
                     <span className={`text-xs ml-auto ${post.content.length > 260 ? "text-red-500" : "text-muted-foreground"}`}>
-                      {post.content.length}/280
+                      {post.content.length}/{maxPostLength}
                     </span>
                   </div>
                 </div>

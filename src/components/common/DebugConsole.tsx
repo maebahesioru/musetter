@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { copyToClipboard as copyTextToClipboard } from "@/lib/clipboard";
 
 interface LogEntry {
   type: 'log' | 'warn' | 'error' | 'info';
@@ -63,13 +64,13 @@ export default function DebugConsole() {
     }).join('\n');
   }, [logs]);
 
-  const copyToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(formatLogs());
+  const handleCopyLogs = async () => {
+    const ok = await copyTextToClipboard(formatLogs());
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } else {
+      console.error('Failed to copy logs');
     }
   };
 
@@ -106,7 +107,7 @@ export default function DebugConsole() {
             <div className="flex gap-1">
               <button
                 type="button"
-                onClick={copyToClipboard}
+                onClick={handleCopyLogs}
                 className="px-2 py-0.5 text-[10px] bg-gray-600 hover:bg-gray-500 text-gray-200 rounded"
               >
                 {copied ? '✓' : 'Copy'}

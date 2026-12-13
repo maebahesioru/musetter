@@ -6,6 +6,7 @@ import { Home, Search, Bell, Mail, User, Bookmark, List, MoreHorizontal, Setting
 import { cn } from "@/lib/utils";
 import { useEffect, useState, useRef } from "react";
 import { PostModal } from "@/components/feed/PostModal";
+import { authHeaders } from "@/lib/apiAuth";
 
 // 保存されたアカウント情報の型
 interface SavedAccount {
@@ -21,8 +22,6 @@ const getNavItems = (username: string, notificationCount: number, messageCount: 
     { icon: Bell, label: "通知", href: "/notifications", badge: notificationCount > 0 ? notificationCount : undefined },
     { icon: Mail, label: "メッセージ", href: "/messages", badge: messageCount > 0 ? messageCount : undefined },
     { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
-    { icon: ShoppingBag, label: "ショップ", href: "/shop" },
-    { icon: Megaphone, label: "広告", href: "/ads" },
     { icon: List, label: "リスト", href: "/lists" },
     { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
     { icon: Settings, label: "設定とプライバシー", href: "/settings" },
@@ -118,6 +117,7 @@ export function Sidebar() {
             await fetch("/api/auth/logout", {
                 method: "POST",
                 credentials: "include",
+                headers: authHeaders(),
             });
         } catch {
             // エラーでもローカルはクリア
@@ -135,8 +135,15 @@ export function Sidebar() {
         localStorage.removeItem("username");
         localStorage.removeItem("displayName");
         localStorage.removeItem("accessToken");
-        router.push("/");
-        window.location.reload();
+        // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
+        if ("caches" in window) {
+            try {
+                const names = await caches.keys();
+                await Promise.all(names.map((name) => caches.delete(name)));
+            } catch {}
+        }
+        // router.push の直後に reload すると遷移がキャンセルされ、ログアウト後も元URLに留まる
+        window.location.href = "/";
     };
 
     useEffect(() => {
@@ -178,8 +185,9 @@ export function Sidebar() {
                 
                 Promise.all([
                     fetch(`/api/users/${userId}`).then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch(`/api/notifications/unread?userId=${userId}`, { headers }).then(r => r.ok ? r.json() : null).catch(() => null)
-                ]).then(([userData, notifData]) => {
+                    fetch(`/api/notifications/unread?userId=${userId}`, { headers }).then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch(`/api/messages?userId=${userId}`, { headers }).then(r => r.ok ? r.json() : null).catch(() => null)
+                ]).then(([userData, notifData, msgData]) => {
                     if (userData?.avatar_url) {
                         setUserInfo(prev => prev ? { ...prev, avatarUrl: userData.avatar_url } : null);
                         sessionStorage.setItem('user_avatar', userData.avatar_url);
@@ -187,6 +195,9 @@ export function Sidebar() {
                     if (notifData?.count !== undefined) {
                         setNotificationCount(notifData.count);
                         sessionStorage.setItem('notif_count', JSON.stringify({ count: notifData.count, timestamp: Date.now() }));
+                    }
+                    if (Array.isArray(msgData)) {
+                        setMessageCount(msgData.reduce((sum: number, c: { unread_count?: number }) => sum + (Number(c.unread_count) || 0), 0));
                     }
                 });
             }, 300);
@@ -208,6 +219,10 @@ export function Sidebar() {
                     .then(res => res.ok ? res.json() : null)
                     .then(data => data?.count !== undefined && setNotificationCount(data.count))
                     .catch(() => {});
+                fetch(`/api/messages?userId=${uid}`, { headers })
+                    .then(res => res.ok ? res.json() : null)
+                    .then((data) => { if (Array.isArray(data)) setMessageCount(data.reduce((sum: number, c: { unread_count?: number }) => sum + (Number(c.unread_count) || 0), 0)); })
+                    .catch(() => {});
             }
         }, 60000);
         
@@ -217,8 +232,8 @@ export function Sidebar() {
     return (
         <aside className="sticky top-0 h-screen w-[290px] min-w-[290px] flex-shrink-0 flex flex-col border-r border-border px-2 py-2 hidden md:flex">
             <div className="mb-2 px-4 py-2">
-                <Link href="/" className="flex h-12 w-12 items-center justify-center rounded-full hover:bg-secondary/50 transition-colors">
-                    <img src="/logo.png" alt="Logo" className="h-8 w-8 object-contain" />
+                <Link href="/" aria-label="ホーム" className="flex h-12 w-12 items-center justify-center rounded-full hover:bg-secondary/50 transition-colors">
+                    <img src="/logo.png" alt="" className="h-8 w-8 object-contain" />
                 </Link>
             </div>
 
@@ -240,7 +255,7 @@ export function Sidebar() {
                                 </span>
                             )}
                         </div>
-                        <span className="font-bold pr-4">{item.label}</span>
+                        <span className="font-bold pr-4 whitespace-nowrap">{item.label}</span>
                     </Link>
                 ))}
             </nav>

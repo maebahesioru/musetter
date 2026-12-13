@@ -5,6 +5,7 @@ import { ArrowLeft, Check, X, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useToast } from "@/components/common/Toast";
+import { authHeaders } from "@/lib/apiAuth";
 
 interface FollowRequest {
   id: number;
@@ -57,7 +58,7 @@ export default function FollowRequestsPage() {
     try {
       const res = await fetch(`/api/users/${userId}/follow-requests`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ requesterId, action }),
       });
 

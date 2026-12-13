@@ -97,7 +97,7 @@ export default function DownloadDataPage() {
           {loading ? (
             <>
               <Loader2 className="h-5 w-5 animate-spin" />
-              準備中...
+              ダウンロード中...
             </>
           ) : (
             <>

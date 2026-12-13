@@ -1,0 +1,40 @@
+services:
+  sikotter:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_BASE_URL: https://sikotter.hikamers.app
+      secrets:
+        - envfile
+    image: sikotter-orig:latest
+    container_name: sikotter
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      - NODE_ENV=production
+      - TRUSTED_PROXIES=fd2a:4e87:e742::1
+    volumes:
+      - ./data:/app/data
+    networks:
+      - coolify
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=coolify'
+      - 'traefik.http.routers.sikotter-http.entryPoints=http'
+      - 'traefik.http.routers.sikotter-http.rule=Host(`sikotter.hikamers.app`)'
+      - 'traefik.http.routers.sikotter-http.middlewares=sikotter-https'
+      - 'traefik.http.middlewares.sikotter-https.redirectscheme.scheme=https'
+      - 'traefik.http.routers.sikotter.entryPoints=https'
+      - 'traefik.http.routers.sikotter.rule=Host(`sikotter.hikamers.app`)'
+      - 'traefik.http.routers.sikotter.tls=true'
+      - 'traefik.http.routers.sikotter.tls.certresolver=letsencrypt'
+      - 'traefik.http.services.sikotter.loadbalancer.server.port=3000'
+
+secrets:
+  envfile:
+    file: .env.production
+
+networks:
+  coolify:
+    external: true

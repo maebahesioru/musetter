@@ -70,45 +70,20 @@ async function hmacSha1(key: Uint8Array, message: Uint8Array): Promise<Uint8Arra
 }
 
 // TOTPコードを生成
-export async function generateTOTP(secret: string, timeStep = 30, digits = 6): Promise<string> {
-  const key = base32Decode(secret);
-  const time = Math.floor(Date.now() / 1000 / timeStep);
-  
-  // 時間をバイト配列に変換（8バイト、ビッグエンディアン）
-  const timeBuffer = new Uint8Array(8);
-  let t = time;
-  for (let i = 7; i >= 0; i--) {
-    timeBuffer[i] = t & 0xff;
-    t = Math.floor(t / 256);
-  }
 
-  const hmac = await hmacSha1(key, timeBuffer);
-  
-  // Dynamic Truncation
-  const offset = hmac[hmac.length - 1] & 0x0f;
-  const code =
-    ((hmac[offset] & 0x7f) << 24) |
-    ((hmac[offset + 1] & 0xff) << 16) |
-    ((hmac[offset + 2] & 0xff) << 8) |
-    (hmac[offset + 3] & 0xff);
-
-  const otp = code % Math.pow(10, digits);
-  return otp.toString().padStart(digits, "0");
-}
-
-// TOTPコードを検証（前後1ステップも許容）
-export async function verifyTOTP(
+// TOTPコードを検証し、一致したタイムステップを返す（前後1ステップも許容）
+export async function verifyTOTPWithStep(
   secret: string,
   code: string,
   timeStep = 30,
   window = 1
-): Promise<boolean> {
+): Promise<number | null> {
   const key = base32Decode(secret);
   const currentTime = Math.floor(Date.now() / 1000 / timeStep);
 
   for (let i = -window; i <= window; i++) {
     const time = currentTime + i;
-    
+
     const timeBuffer = new Uint8Array(8);
     let t = time;
     for (let j = 7; j >= 0; j--) {
@@ -125,13 +100,23 @@ export async function verifyTOTP(
       (hmac[offset + 3] & 0xff);
 
     const otp = (generatedCode % 1000000).toString().padStart(6, "0");
-    
+
     if (otp === code) {
-      return true;
+      return time;
     }
   }
 
-  return false;
+  return null;
+}
+
+// TOTPコードを検証（前後1ステップも許容）
+export async function verifyTOTP(
+  secret: string,
+  code: string,
+  timeStep = 30,
+  window = 1
+): Promise<boolean> {
+  return (await verifyTOTPWithStep(secret, code, timeStep, window)) !== null;
 }
 
 // QRコード用のOTPAuth URI を生成
@@ -149,13 +134,14 @@ export function generateOTPAuthURI(
 export function generateBackupCodes(count = 10): string[] {
   const codes: string[] = [];
   for (let i = 0; i < count; i++) {
-    const buffer = new Uint8Array(4);
+    const buffer = new Uint8Array(10);
     crypto.getRandomValues(buffer);
     const code = Array.from(buffer)
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("")
       .toUpperCase();
-    codes.push(`${code.slice(0, 4)}-${code.slice(4)}`);
+    const groups = code.match(/.{1,4}/g) ?? [code];
+    codes.push(groups.join("-"));
   }
   return codes;
 }

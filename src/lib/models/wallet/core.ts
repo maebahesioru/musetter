@@ -5,6 +5,7 @@
 import { getDb, saveDb } from '../../db';
 import { COIN_REWARDS, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { Wallet, Transaction } from './types';
+import { toDbFormat } from '../../utils/date';
 
 // ウォレット取得または作成
 export async function getOrCreateWallet(userId: number): Promise<Wallet> {
@@ -20,18 +21,22 @@ export async function getOrCreateWallet(userId: number): Promise<Wallet> {
   }
 
   db.run(
-    `INSERT INTO wallets (user_id, balance, total_earned) VALUES (?, ?, ?)`,
+    `INSERT OR IGNORE INTO wallets (user_id, balance, total_earned) VALUES (?, ?, ?)`,
     [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
   );
   
+  const walletCreated = db.getRowsModified() > 0;
+
   const newWallet = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
   const row = newWallet[0].values[0];
   const cols = newWallet[0].columns;
   const wallet: Record<string, unknown> = {};
   cols.forEach((col, i) => wallet[col] = row[i]);
 
-  await addTransaction(userId, TRANSACTION_TYPES.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS, 
-    wallet.balance as number, '新規登録ボーナス');
+  if (walletCreated) {
+    await addTransaction(userId, TRANSACTION_TYPES.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS, 
+      wallet.balance as number, '新規登録ボーナス');
+  }
   
   await saveDb();
   return wallet as unknown as Wallet;
@@ -72,19 +77,31 @@ export async function addCoins(
   relatedPostId?: number
 ): Promise<Wallet> {
   const db = await getDb();
-  const wallet = await getOrCreateWallet(userId);
-  
-  const newBalance = wallet.balance + amount;
-  
+  await getOrCreateWallet(userId);
+
+  // 残高は絶対値ではなく差分で更新する（並行リクエストでの更新消失を防ぐ）
   db.run(
-    `UPDATE wallets SET balance = ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [newBalance, amount, userId]
+    `UPDATE wallets SET balance = balance + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [amount, amount, userId]
   );
-  
-  await addTransaction(userId, type, amount, newBalance, description, relatedUserId, relatedPostId);
+  const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
+  const cols = updated[0].columns;
+  const walletObj: Record<string, unknown> = {};
+  cols.forEach((col, i) => walletObj[col] = updated[0].values[0][i]);
+
+  try {
+    await addTransaction(userId, type, amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
+  } catch (error) {
+    db.run(
+      `UPDATE wallets SET balance = balance - ?, total_earned = total_earned - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, amount, userId]
+    );
+    await saveDb();
+    throw error;
+  }
   await saveDb();
-  
-  return { ...wallet, balance: newBalance, total_earned: wallet.total_earned + amount };
+
+  return walletObj as unknown as Wallet;
 }
 
 // コイン消費
@@ -97,26 +114,108 @@ export async function spendCoins(
   relatedPostId?: number
 ): Promise<{ success: boolean; wallet?: Wallet; error?: string }> {
   const db = await getDb();
-  const wallet = await getOrCreateWallet(userId);
-  
-  if (wallet.balance < amount) {
+  await getOrCreateWallet(userId);
+
+  // 残高チェックと減算を1つの条件付き UPDATE で原子的に行う。
+  // getRowsModified() は saveDb（db.export）で 0 にリセットされるため、RETURNING で成否を受け取る。
+  const deducted = db.exec(
+    `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance >= ? RETURNING user_id`,
+    [amount, amount, userId, amount]
+  );
+  if (deducted.length === 0 || deducted[0].values.length === 0) {
     return { success: false, error: '残高が不足しています' };
   }
-  
-  const newBalance = wallet.balance - amount;
-  
-  db.run(
-    `UPDATE wallets SET balance = ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [newBalance, amount, userId]
-  );
-  
-  await addTransaction(userId, type, -amount, newBalance, description, relatedUserId, relatedPostId);
+
+  const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
+  const cols = updated[0].columns;
+  const walletObj: Record<string, unknown> = {};
+  cols.forEach((col, i) => walletObj[col] = updated[0].values[0][i]);
+
+  try {
+    await addTransaction(userId, type, -amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
+  } catch (error) {
+    db.run(
+      `UPDATE wallets SET balance = balance + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, amount, userId]
+    );
+    await saveDb();
+    throw error;
+  }
   await saveDb();
-  
-  return { 
-    success: true, 
-    wallet: { ...wallet, balance: newBalance, total_spent: wallet.total_spent + amount } 
-  };
+
+  return { success: true, wallet: walletObj as unknown as Wallet };
+}
+
+// 消費失敗時の返金（残高を戻し、total_spent も減算する）
+export async function refundSpentCoins(
+  userId: number,
+  amount: number,
+  type: string,
+  description: string,
+  relatedUserId?: number,
+  relatedPostId?: number
+): Promise<Wallet> {
+  const db = await getDb();
+  await getOrCreateWallet(userId);
+
+  db.run(
+    `UPDATE wallets SET balance = balance + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [amount, amount, userId]
+  );
+  const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
+  const cols = updated[0].columns;
+  const walletObj: Record<string, unknown> = {};
+  cols.forEach((col, i) => walletObj[col] = updated[0].values[0][i]);
+
+  try {
+    await addTransaction(userId, type, amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
+  } catch (error) {
+    db.run(
+      `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, amount, userId]
+    );
+    await saveDb();
+    throw error;
+  }
+  await saveDb();
+
+  return walletObj as unknown as Wallet;
+}
+
+// 付与済みコインの取り消し（返金・ロールバック用。残高と total_earned を同時に戻す）
+export async function reverseEarnedCoins(
+  userId: number,
+  amount: number,
+  type: string,
+  description: string,
+  relatedUserId?: number,
+  relatedPostId?: number
+): Promise<Wallet> {
+  const db = await getDb();
+  await getOrCreateWallet(userId);
+
+  db.run(
+    `UPDATE wallets SET balance = balance - ?, total_earned = total_earned - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [amount, amount, userId]
+  );
+  const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
+  const cols = updated[0].columns;
+  const walletObj: Record<string, unknown> = {};
+  cols.forEach((col, i) => walletObj[col] = updated[0].values[0][i]);
+
+  try {
+    await addTransaction(userId, type, -amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
+  } catch (error) {
+    db.run(
+      `UPDATE wallets SET balance = balance + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, amount, userId]
+    );
+    await saveDb();
+    throw error;
+  }
+  await saveDb();
+
+  return walletObj as unknown as Wallet;
 }
 
 // 取引履歴取得
@@ -127,7 +226,7 @@ export async function getTransactions(userId: number, limit = 50, offset = 0): P
      FROM transactions t
      LEFT JOIN users u ON t.related_user_id = u.id
      WHERE t.user_id = ?
-     ORDER BY t.created_at DESC
+     ORDER BY t.created_at DESC, t.id DESC
      LIMIT ? OFFSET ?`,
     [userId, limit, offset]
   );
@@ -171,9 +270,12 @@ export async function getTodayRewardCount(userId: number, type: string): Promise
   const jstNow = new Date(now.getTime() + jstOffset);
   const todayStr = jstNow.toISOString().split('T')[0];
   
-  // JSTの今日の開始時刻（UTC表記）
-  const todayStartUTC = new Date(todayStr + 'T00:00:00+09:00').toISOString();
-  const todayEndUTC = new Date(todayStr + 'T23:59:59+09:00').toISOString();
+  // JSTの今日の開始〜終了を「UTC naive（YYYY-MM-DD HH:MM:SS）」で渡す。
+  // transactions.created_at は CURRENT_TIMESTAMP の UTC naive なので、
+  // ここで toISOString()（...T...Z）を渡すと文字列比較が ' ' < 'T' になり
+  // 日次上限の窓が最大9時間ずれる。
+  const todayStartUTC = toDbFormat(new Date(todayStr + 'T00:00:00+09:00'));
+  const todayEndUTC = toDbFormat(new Date(todayStr + 'T23:59:59+09:00'));
   
   const result = db.exec(
     `SELECT COUNT(*) as count FROM transactions 
@@ -232,9 +334,10 @@ export async function confiscateCoins(
   
   const newBalance = wallet.balance - actualAmount;
   
+  // 絶対値で上書きすると同時更新を取りこぼすうえ累計消費が台帳とずれるため、差分更新にする
   db.run(
-    `UPDATE wallets SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [newBalance, userId]
+    `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [actualAmount, actualAmount, userId]
   );
   
   await addTransaction(userId, TRANSACTION_TYPES.ADMIN_CONFISCATE, -actualAmount, newBalance, description);

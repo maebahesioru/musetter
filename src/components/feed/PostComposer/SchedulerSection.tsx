@@ -9,13 +9,24 @@ interface SchedulerSectionProps {
 }
 
 export function SchedulerSection({ date, setDate, time, setTime, onClose }: SchedulerSectionProps) {
+  const formatJSTDate = (date: Date) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Tokyo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+    return get("year") + "-" + get("month") + "-" + get("day");
+  };
+
   const getMaxScheduleDate = () => {
     const d = new Date();
     d.setFullYear(d.getFullYear() + 3);
-    return d.toISOString().split("T")[0];
+    return formatJSTDate(d);
   };
 
-  const getMinScheduleDate = () => new Date().toISOString().split("T")[0];
+  const getMinScheduleDate = () => formatJSTDate(new Date());
 
   return (
     <div className="mt-3 rounded-xl border border-border p-4">

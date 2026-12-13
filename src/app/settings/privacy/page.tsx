@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { ChevronRight, Lock, UserX, VolumeX, MessageSquareOff, Loader2, ArrowLeft, ShieldOff, Eye } from "lucide-react";
 import Link from "next/link";
+import { authHeaders } from "@/lib/apiAuth";
 
 export default function PrivacyPage() {
   const [isPrivate, setIsPrivate] = useState(false);
@@ -40,12 +41,18 @@ export default function PrivacyPage() {
     try {
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_private: !isPrivate ? 1 : 0 }),
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ is_private: !isPrivate }),
       });
-      if (res.ok) setIsPrivate(!isPrivate);
+      if (res.ok) {
+        setIsPrivate(!isPrivate);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "非公開設定の変更に失敗しました");
+      }
     } catch (e) {
       console.error("Failed to update:", e);
+      alert("非公開設定の変更に失敗しました");
     } finally {
       setSaving(false);
     }
@@ -58,12 +65,14 @@ export default function PrivacyPage() {
     try {
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ dm_setting: setting }),
       });
       if (res.ok) setDmSetting(setting);
+      else { const d = await res.json().catch(() => ({})); alert(d.error || "DM設定の変更に失敗しました"); }
     } catch (e) {
       console.error("Failed to update:", e);
+      alert("DM設定の変更に失敗しました");
     } finally {
       setSaving(false);
     }
@@ -104,6 +113,7 @@ export default function PrivacyPage() {
           <button
             type="button"
             onClick={handlePrivateToggle}
+            aria-pressed={isPrivate}
             disabled={saving}
             className={`relative w-12 h-6 rounded-full transition-colors ${
               isPrivate ? "bg-primary" : "bg-muted"

@@ -16,6 +16,8 @@ export function escapeHtml(str: string): string {
 
 // 投稿内容のサニタイズ（基本的なHTMLタグを除去）
 export function sanitizeContent(content: string): string {
+  // 非文字列（オブジェクト・配列など）で呼ばれても例外にしない（呼び出し側の500を防ぐ）
+  if (typeof content !== "string") return "";
   // HTMLタグを除去
   let sanitized = content
     .replace(/<[^>]*>/g, "")
@@ -35,18 +37,6 @@ export function sanitizeContent(content: string): string {
 }
 
 // URLのサニタイズ
-export function sanitizeUrl(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    // 許可されたプロトコルのみ
-    if (!["http:", "https:"].includes(parsed.protocol)) {
-      return null;
-    }
-    return parsed.href;
-  } catch {
-    return null;
-  }
-}
 
 // ユーザー名のバリデーション（英数字とアンダースコアのみ）
 export function isValidUsername(username: string): boolean {
@@ -60,9 +50,16 @@ export function isValidEmail(email: string): boolean {
 }
 
 // 表示名のバリデーション
+// bidi 制御文字（RLO/LRO 等）と不可視文字は、他人の名前を視覚的に偽装できるため禁止する。
+// U+200D (ZWJ) は絵文字の結合に必要なため許可する。
+const DISPLAY_NAME_FORBIDDEN = /[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+
 export function isValidDisplayName(displayName: string): boolean {
-  // 1-50文字、制御文字を含まない
-  return displayName.length >= 1 && displayName.length <= 50 && !/[\x00-\x1F\x7F]/.test(displayName);
+  if (typeof displayName !== "string") return false;
+  // 空白のみ・不可視文字のみの名前は表示が空になるため禁止
+  if (displayName.trim().length === 0) return false;
+  if (displayName.length > 50) return false;
+  return !DISPLAY_NAME_FORBIDDEN.test(displayName);
 }
 
 // URLのバリデーション
@@ -76,7 +73,16 @@ export function isValidUrl(url: string): boolean {
 }
 
 // 投稿内容の長さチェック
-export function isValidPostContent(content: string): boolean {
+export const DEFAULT_MAX_POST_LENGTH = 280;
+
+export function isValidPostContent(
+  content: string,
+  maxLength: number = DEFAULT_MAX_POST_LENGTH
+): boolean {
   const trimmed = content.trim();
-  return trimmed.length >= 1 && trimmed.length <= 280;
+  const limit =
+    Number.isFinite(maxLength) && maxLength > 0
+      ? Math.floor(maxLength)
+      : DEFAULT_MAX_POST_LENGTH;
+  return trimmed.length >= 1 && trimmed.length <= limit;
 }

@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { parseIntegerAmount } from '@/lib/amountInput';
 
 interface TransferTabProps {
-  onTransfer: (username: string, amount: number, message: string) => Promise<void>;
+  onTransfer: (username: string, amount: number, message: string) => Promise<boolean | void>;
 }
 
 export function TransferTab({ onTransfer }: TransferTabProps) {
@@ -11,14 +12,23 @@ export function TransferTab({ onTransfer }: TransferTabProps) {
   const [amount, setAmount] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [amountError, setAmountError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username || !amount) return;
 
+    const parsedAmount = parseIntegerAmount(amount);
+    if (parsedAmount === null) {
+      setAmountError('金額は1以上の整数で入力してください');
+      return;
+    }
+    setAmountError(null);
+
     setLoading(true);
     try {
-      await onTransfer(username, parseInt(amount), message);
+      const ok = await onTransfer(username.trim().replace(/^@+/, ''), parsedAmount, message);
+      if (ok === false) return;
       setUsername('');
       setAmount('');
       setMessage('');
@@ -44,11 +54,13 @@ export function TransferTab({ onTransfer }: TransferTabProps) {
         <input
           type="number"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => { setAmount(e.target.value); setAmountError(null); }}
           placeholder="100"
           min="1"
+          step="1"
           className="w-full p-3 bg-secondary border border-border rounded-lg focus:border-yellow-500 focus:outline-none"
         />
+        {amountError && <p className="text-sm text-red-500 mt-1">{amountError}</p>}
       </div>
       <div>
         <label className="block text-sm text-muted-foreground mb-1">メッセージ（任意）</label>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { parseStrictId } from "@/lib/queryParams";
 
 // タタナイしたユーザー一覧を取得
 export async function GET(
@@ -14,8 +15,16 @@ export async function GET(
     }
 
     const { id } = await params;
-    const postId = parseInt(id);
-    if (isNaN(postId)) {
+    const postId = parseStrictId(id);
+    if (postId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+    const { getPostVisibility } = await import('@/lib/privacy');
+    const postVisibility = await getPostVisibility(request, postId);
+    if (!postVisibility.exists || !postVisibility.visible) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+    if (postId === null) {
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { formatTimeRemaining } from "@/lib/utils/format";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface PollOption {
   id: number;
@@ -26,7 +27,7 @@ interface PollDisplayProps {
 }
 
 export function PollDisplay({ poll, onVote, isVoting }: PollDisplayProps) {
-  const isPollEnded = new Date(poll.ends_at) < new Date();
+  const isPollEnded = parseDbDate(poll.ends_at) < new Date();
   const showResults = poll.has_voted || isPollEnded;
 
   return (

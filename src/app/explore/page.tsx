@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Search, MoreHorizontal } from "lucide-react";
+import { Search } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -120,16 +120,6 @@ export default function ExplorePage() {
                   <p className="text-foreground font-bold text-[15px]">{trend.title}</p>
                   {trend.posts && <p className="text-muted-foreground text-[13px]">{trend.posts}</p>}
                 </div>
-                <span
-                  role="button"
-                  tabIndex={-1}
-                  className="p-2 rounded-full hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground flex-shrink-0"
-                  aria-label="その他"
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <MoreHorizontal className="h-5 w-5" />
-                </span>
               </div>
             ))
           )}

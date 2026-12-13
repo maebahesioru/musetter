@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { X, Coins } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
+import { parseIntegerAmount } from '@/lib/amountInput';
 
 interface TipModalProps {
   isOpen: boolean;
@@ -20,26 +21,38 @@ export function TipModal({ isOpen, onClose, postId, receiverName }: TipModalProp
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [useCustom, setUseCustom] = useState(false);
+  // チップの再送で二重送信しないための冪等キー（同じ内容の再試行では再利用する）
+  const pendingTipKeyRef = useRef<string | null>(null);
+  const pendingTipSignatureRef = useRef<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const tipAmount = useCustom ? parseInt(customAmount) : amount;
+    const tipAmount = useCustom ? parseIntegerAmount(customAmount) : amount;
     
-    if (!tipAmount || tipAmount <= 0) {
-      alert('有効な金額を入力してください');
+    if (tipAmount === null || tipAmount <= 0) {
+      alert('金額は1以上の整数で入力してください');
       return;
     }
+
+    const signature = `${postId}:${tipAmount}:${message}`;
+    if (pendingTipSignatureRef.current !== signature || !pendingTipKeyRef.current) {
+      pendingTipSignatureRef.current = signature;
+      pendingTipKeyRef.current = crypto.randomUUID();
+    }
+    const idempotencyKey = pendingTipKeyRef.current;
 
     setLoading(true);
     try {
       const res = await fetch('/api/wallet/tip', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...getAuthHeaders() },
         body: JSON.stringify({ postId, amount: tipAmount, message }),
       });
       const data = await res.json();
+      pendingTipKeyRef.current = null;
+      pendingTipSignatureRef.current = null;
       if (res.ok) {
         alert(`🎉 ${tipAmount}ヒカマコインをチップしました！`);
         onClose();
@@ -101,6 +114,7 @@ export function TipModal({ isOpen, onClose, postId, receiverName }: TipModalProp
               placeholder="金額を入力"
               min="1"
               max="10000"
+              step="1"
               className="w-full p-3 bg-secondary border border-border rounded-lg focus:border-yellow-500 focus:outline-none"
             />
           </div>

@@ -1,4 +1,5 @@
 // 共通のフォーマット関数
+import { parseDbDate } from "./date";
 
 export const formatCount = (count: number): string => {
   if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
@@ -7,7 +8,8 @@ export const formatCount = (count: number): string => {
 };
 
 export const formatDate = (dateString: string): string => {
-  const date = new Date(dateString);
+  // DBの日時はタイムゾーン無しのUTCなので、UTCとして解釈してから表示する
+  const date = parseDbDate(dateString);
   const hours = date.getHours();
   const minutes = date.getMinutes().toString().padStart(2, "0");
   const period = hours >= 12 ? "午後" : "午前";
@@ -19,7 +21,7 @@ export const formatDate = (dateString: string): string => {
 };
 
 export const formatTimeRemaining = (endsAt: string): string => {
-  const end = new Date(endsAt);
+  const end = parseDbDate(endsAt);
   const now = new Date();
   const diff = end.getTime() - now.getTime();
 
@@ -35,11 +37,11 @@ export const formatTimeRemaining = (endsAt: string): string => {
 };
 
 export const formatJoinDate = (dateString: string): string => {
-  const date = new Date(dateString);
+  const date = parseDbDate(dateString);
   return `${date.getFullYear()}年${date.getMonth() + 1}月からXを利用しています`;
 };
 
 export const formatBirthDate = (dateString: string): string => {
-  const date = new Date(dateString);
+  const date = parseDbDate(dateString);
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
 };

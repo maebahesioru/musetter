@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { requireCSRF } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 
 // フォルダ一覧取得
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -41,11 +45,19 @@ export async function GET(request: NextRequest) {
 // フォルダ作成
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+    const body = await readJsonSafe(request);
     const { userId, name } = body;
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
-    if (!userId || !name) {
+    if (!userId || typeof name !== "string" || !name.trim()) {
       return NextResponse.json({ error: "userId and name are required" }, { status: 400 });
+    }
+
+    const trimmedName = name.trim();
+    if (trimmedName.length > 50) {
+      return NextResponse.json({ error: "フォルダ名は50文字以内で入力してください" }, { status: 400 });
     }
 
     const db = await getDb();
@@ -53,7 +65,7 @@ export async function POST(request: NextRequest) {
     // 同名フォルダのチェック
     const existingResult = db.exec(
       "SELECT id FROM bookmark_folders WHERE user_id = ? AND name = ?",
-      [userId, name]
+      [userId, trimmedName]
     );
 
     if (existingResult.length > 0 && existingResult[0].values.length > 0) {
@@ -62,17 +74,17 @@ export async function POST(request: NextRequest) {
 
     db.run(
       "INSERT INTO bookmark_folders (user_id, name) VALUES (?, ?)",
-      [userId, name.trim()]
+      [userId, trimmedName]
     );
 
-    const newFolderResult = db.exec("SELECT MAX(id) FROM bookmark_folders");
+    const newFolderResult = db.exec("SELECT last_insert_rowid()");
     const folderId = newFolderResult[0]?.values[0]?.[0] as number;
 
     await saveDb();
 
     return NextResponse.json({
       id: folderId,
-      name: name.trim(),
+      name: trimmedName,
       bookmark_count: 0,
     });
   } catch (error) {
@@ -84,8 +96,11 @@ export async function POST(request: NextRequest) {
 // フォルダ削除
 export async function DELETE(request: NextRequest) {
   try {
-    const body = await request.json();
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+    const body = await readJsonSafe(request);
     const { userId, folderId } = body;
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId || !folderId) {
       return NextResponse.json({ error: "userId and folderId are required" }, { status: 400 });
@@ -121,11 +136,19 @@ export async function DELETE(request: NextRequest) {
 // フォルダ名変更
 export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+    const body = await readJsonSafe(request);
     const { userId, folderId, name } = body;
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
-    if (!userId || !folderId || !name) {
+    if (!userId || !folderId || typeof name !== "string" || !name.trim()) {
       return NextResponse.json({ error: "userId, folderId and name are required" }, { status: 400 });
+    }
+
+    const trimmedName = name.trim();
+    if (trimmedName.length > 50) {
+      return NextResponse.json({ error: "フォルダ名は50文字以内で入力してください" }, { status: 400 });
     }
 
     const db = await getDb();
@@ -140,7 +163,16 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     }
 
-    db.run("UPDATE bookmark_folders SET name = ? WHERE id = ?", [name.trim(), folderId]);
+    // 同名フォルダのチェック（自分自身は除く）
+    const dupResult = db.exec(
+      "SELECT id FROM bookmark_folders WHERE user_id = ? AND name = ? AND id != ?",
+      [userId, trimmedName, folderId]
+    );
+    if (dupResult.length > 0 && dupResult[0].values.length > 0) {
+      return NextResponse.json({ error: "同じ名前のフォルダが既に存在します" }, { status: 400 });
+    }
+
+    db.run("UPDATE bookmark_folders SET name = ? WHERE id = ?", [trimmedName, folderId]);
 
     await saveDb();
 

@@ -78,6 +78,23 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
+  // 送金・チップの冪等キー（同じキーの再送を1回だけ実行する）
+  db.run(`
+    CREATE TABLE IF NOT EXISTS coin_transfer_idempotency (
+      sender_id INTEGER NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      receiver_id INTEGER NOT NULL,
+      amount INTEGER NOT NULL,
+      related_post_id INTEGER,
+      message TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (sender_id, idempotency_key),
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+  db.run("DELETE FROM coin_transfer_idempotency WHERE created_at < datetime('now', '-30 days')");
+
   // ベット（投稿への賭け）テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS bets (
@@ -201,6 +218,7 @@ export const TRANSACTION_TYPES = {
   BET_PLACED: 'bet_placed',
   BET_WON: 'bet_won',
   BET_LOST: 'bet_lost',
+  BET_REFUND: 'bet_refund',
   ADMIN_GRANT: 'admin_grant',  // 管理者からの付与
   ADMIN_CONFISCATE: 'admin_confiscate',  // 管理者による没収
 };

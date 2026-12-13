@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function validateId(id: string): number | null {
-  const num = parseInt(id);
-  if (isNaN(num) || num <= 0) return null;
+  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
+  if (!/^[0-9]+$/.test(id)) return null;
+  const num = Number.parseInt(id, 10);
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
@@ -21,8 +23,18 @@ export async function GET(
       return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
+    // 対象が存在しない場合は404（孤児行の作成を防ぐ）
+    {
+      const { getDb: getDbGuard } = await import("@/lib/db");
+      const dbGuard = await getDbGuard();
+      const guardResult = dbGuard.exec("SELECT 1 FROM comments WHERE id = ? LIMIT 1", [commentId]);
+      if (guardResult.length === 0 || guardResult[0].values.length === 0) {
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+      }
+    }
+    // 状態はクエリ userId ではなくトークン/Cookie 由来の閲覧者で判定する
+    const { getViewerId } = await import("@/lib/privacy");
+    const userId = await getViewerId(request);
     if (!userId) {
       return NextResponse.json({ disliked: false });
     }
@@ -30,7 +42,7 @@ export async function GET(
     const db = await getDb();
     const result = db.exec(
       "SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?",
-      [commentId, parseInt(userId)]
+      [commentId, userId]
     );
 
     return NextResponse.json({ disliked: result.length > 0 && result[0].values.length > 0 });
@@ -65,6 +77,17 @@ export async function POST(
       );
     }
 
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
+    // ブロック・非公開アカウントの相手には反応させない
+    {
+      const { canInteractWithComment } = await import("@/lib/privacy");
+      if (!(await canInteractWithComment(authUser.userId, commentId))) {
+        return NextResponse.json({ error: "このコメントには反応できません" }, { status: 403 });
+      }
+    }
+
     const userId = authUser.userId;
     const db = await getDb();
 
@@ -87,7 +110,7 @@ export async function POST(
       [commentId, userId]
     );
     if (existing.length > 0 && existing[0].values.length > 0) {
-      return NextResponse.json({ error: "Already disliked", disliked: true }, { status: 400 });
+      return NextResponse.json({ success: true, disliked: true, already: true });
     }
 
     // いいねしている場合は削除
@@ -101,6 +124,14 @@ export async function POST(
     }
 
     // タタナイを追加
+    // 対象コメントが存在しない場合は404（孤児行の作成を防ぐ）
+    {
+      const chk = db.exec('SELECT 1 FROM comments WHERE id = ? LIMIT 1', [commentId]);
+      if (chk.length === 0 || chk[0].values.length === 0) {
+        return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      }
+    }
+
     db.run("INSERT INTO comment_dislikes (comment_id, user_id) VALUES (?, ?)", [commentId, userId]);
     db.run("UPDATE comments SET dislikes_count = dislikes_count + 1 WHERE id = ?", [commentId]);
 
@@ -129,11 +160,26 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
+    // ブロック・非公開アカウントの相手には反応させない
+    {
+      const { canInteractWithComment } = await import("@/lib/privacy");
+      if (!(await canInteractWithComment(authUser.userId, commentId))) {
+        return NextResponse.json({ error: "このコメントには反応できません" }, { status: 403 });
+      }
+    }
+
     const userId = authUser.userId;
     const db = await getDb();
 
     db.run("DELETE FROM comment_dislikes WHERE comment_id = ? AND user_id = ?", [commentId, userId]);
-    db.run("UPDATE comments SET dislikes_count = MAX(0, dislikes_count - 1) WHERE id = ?", [commentId]);
+
+    // 実際にタタナイが削除された場合だけ件数を減らす（未タタナイの連打で壊れないように）
+    if (db.getRowsModified() > 0) {
+      db.run("UPDATE comments SET dislikes_count = MAX(0, dislikes_count - 1) WHERE id = ?", [commentId]);
+    }
 
     await saveDb();
     return NextResponse.json({ success: true, disliked: false });

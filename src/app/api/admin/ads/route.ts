@@ -1,27 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { parseStrictId } from "@/lib/queryParams";
+import { logAdminActivity } from "@/lib/adminActivityLog";
+import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
 // 管理者トークン検証
-function verifyAdminToken(token: string): boolean {
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-  
-  try {
-    const decoded = Buffer.from(token, 'base64').toString('utf-8');
-    const [id, password] = decoded.split(':');
-    return id === validId && password === validPassword;
-  } catch {
-    return false;
-  }
-}
-
 // 管理者用: 広告一覧取得
 export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
     
     const db = await getDb();
     const result = db.exec(`
@@ -52,11 +41,9 @@ export async function GET(request: NextRequest) {
 
 // 管理者用: 広告削除
 export async function DELETE(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
     
     const { searchParams } = new URL(request.url);
     const adId = searchParams.get('id');
@@ -67,34 +54,59 @@ export async function DELETE(request: NextRequest) {
     // 全広告削除
     const deleteAll = searchParams.get('deleteAll') === 'true';
     if (deleteAll) {
+      const allAdImages = db.exec("SELECT image_url FROM ads WHERE image_url IS NOT NULL AND image_url <> ''");
+      const allAdImageUrls = allAdImages.length > 0 ? allAdImages[0].values.map((v: any) => String(v[0])) : [];
       const result = db.exec('SELECT COUNT(*) FROM ads');
       const count = result[0]?.values[0]?.[0] || 0;
       
       db.run('DELETE FROM ads');
       await saveDb();
-      
+      for (const url of allAdImageUrls) await deleteUploadIfUnused(db, url);
+      await logAdminActivity("ADS_DELETE_ALL", "ads", undefined, `${count}件の広告を全削除`);
+
       return NextResponse.json({ success: true, deleted: count, message: `${count}件の広告を全削除しました` });
     }
     
     if (deleteByContent) {
       // 特定の内容を含む広告を一括削除
+      const contentAdImages = db.exec("SELECT image_url FROM ads WHERE content LIKE ? AND image_url IS NOT NULL AND image_url <> ''", [`%${deleteByContent}%`]);
+      const contentAdImageUrls = contentAdImages.length > 0 ? contentAdImages[0].values.map((v: any) => String(v[0])) : [];
       const result = db.exec('SELECT COUNT(*) FROM ads WHERE content LIKE ?', [`%${deleteByContent}%`]);
       const count = result[0]?.values[0]?.[0] || 0;
       
       db.run('DELETE FROM ads WHERE content LIKE ?', [`%${deleteByContent}%`]);
       await saveDb();
-      
+      for (const url of contentAdImageUrls) await deleteUploadIfUnused(db, url);
+      await logAdminActivity("ADS_DELETE_BY_CONTENT", "ads", undefined, `content LIKE %${deleteByContent}% : ${count}件`);
+
       return NextResponse.json({ success: true, deleted: count, message: `${count}件の広告を削除しました` });
     }
     
     if (!adId) {
       return NextResponse.json({ error: '広告IDが必要です' }, { status: 400 });
     }
-    
-    db.run('DELETE FROM ads WHERE id = ?', [parseInt(adId)]);
+
+    const adIdNum = parseStrictId(adId);
+    if (adIdNum === null) {
+      return NextResponse.json({ error: '広告IDが不正です' }, { status: 400 });
+    }
+
+    // db.getRowsModified() は db.export()（saveDb）で 0 にリセットされるため、
+    // 削除の成否は事前の存在確認で判定する。
+    const exists = db.exec('SELECT id, image_url FROM ads WHERE id = ?', [adIdNum]);
+    if (exists.length === 0 || exists[0].values.length === 0) {
+      return NextResponse.json({ error: '指定された広告が見つかりません' }, { status: 404 });
+    }
+
+    const adImageUrl =
+      exists[0].values[0][1] ? String(exists[0].values[0][1]) : null;
+
+    db.run('DELETE FROM ads WHERE id = ?', [adIdNum]);
     await saveDb();
-    
-    return NextResponse.json({ success: true, message: '広告を削除しました' });
+    if (adImageUrl) await deleteUploadIfUnused(db, adImageUrl);
+    await logAdminActivity("ADS_DELETE", "ad", adIdNum, `広告 id=${adIdNum} を削除`);
+
+    return NextResponse.json({ success: true, deleted: 1, message: '広告を削除しました' });
   } catch (error) {
     console.error('Error deleting ad:', error);
     return NextResponse.json({ error: 'Failed to delete ad' }, { status: 500 });

@@ -1,17 +1,44 @@
 "use client";
 
 import { useState } from "react";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, ChevronLeft, ChevronRight, Film, ImageOff } from "lucide-react";
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
 
 interface MediaDisplayProps {
   url: string;
   className?: string;
+  /** 投稿者が付けた代替テキスト（JSON: {"0":"...","1":"..."}） */
+  altTexts?: string | null;
 }
 
-export function MediaDisplay({ url, className = "" }: MediaDisplayProps) {
+// image_alt は {"0":"alt","1":"alt"} 形式の JSON 文字列で保存されている。
+// 壊れた値が来ても表示を止めないよう、失敗時は空マップにフォールバックする。
+function parseAltTexts(raw?: string | null): Record<number, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<number, string> = {};
+    Object.entries(parsed as Record<string, unknown>).forEach(([key, value]) => {
+      const index = Number(key);
+      if (Number.isInteger(index) && index >= 0 && typeof value === "string" && value.trim()) {
+        out[index] = value.trim();
+      }
+    });
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProps) {
+  const alts = parseAltTexts(altTexts);
   const [showModal, setShowModal] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+  // 外部CDNの画像は失効することがあるため、読み込み失敗をURL単位で記録してプレースホルダに差し替える
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  const markFailed = (u: string) =>
+    setFailedUrls((prev) => (prev[u] ? prev : { ...prev, [u]: true }));
 
   if (!url) return null;
 
@@ -27,7 +54,8 @@ export function MediaDisplay({ url, className = "" }: MediaDisplayProps) {
     return getProxiedImageUrl(u);
   });
 
-  const isVideo = (u: string) => u.match(/\.(mp4|webm|mov|avi)$/i);
+  const isVideo = (u: string) => u.match(/\.(mp4|webm|mov|avi)(\?|$)/i);
+  const isStream = (u: string) => /\.m3u8(\?|$)/i.test(u);
   const isAudio = (u: string) => u.match(/\.(mp3|wav|ogg)$/i);
 
   // 単一メディアの場合
@@ -44,6 +72,20 @@ export function MediaDisplay({ url, className = "" }: MediaDisplayProps) {
       );
     }
 
+    if (isStream(singleUrl)) {
+      return (
+        <div
+          className={"flex aspect-video w-full max-w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground " + className}
+          onClick={(e) => e.stopPropagation()}
+          role="img"
+          aria-label="動画（この形式は再生できません）"
+        >
+          <Film className="h-5 w-5" />
+          <span>動画（この形式は再生できません）</span>
+        </div>
+      );
+    }
+
     if (isAudio(singleUrl)) {
       return (
         <audio
@@ -55,12 +97,27 @@ export function MediaDisplay({ url, className = "" }: MediaDisplayProps) {
       );
     }
 
+    if (failedUrls[singleUrl]) {
+      return (
+        <div
+          className={"flex aspect-video w-full max-w-full items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground " + className}
+          onClick={(e) => e.stopPropagation()}
+          role="img"
+          aria-label="画像を読み込めませんでした"
+        >
+          <ImageOff className="h-5 w-5" />
+          <span>画像を読み込めませんでした</span>
+        </div>
+      );
+    }
+
     return (
       <>
         <img
           src={singleUrl}
-          alt="投稿画像"
+          alt={alts[0] || "投稿画像"}
           loading="lazy"
+          onError={() => markFailed(singleUrl)}
           className={`max-w-full rounded-2xl border border-border cursor-pointer hover:opacity-90 transition-opacity ${className}`}
           onClick={(e) => {
             e.stopPropagation();
@@ -73,6 +130,7 @@ export function MediaDisplay({ url, className = "" }: MediaDisplayProps) {
             currentIndex={0}
             onClose={() => setShowModal(false)}
             onIndexChange={() => {}}
+            alts={alts}
           />
         )}
       </>
@@ -101,11 +159,38 @@ export function MediaDisplay({ url, className = "" }: MediaDisplayProps) {
               />
             );
           }
+          if (isStream(mediaUrl)) {
+            return (
+              <div
+                key={index}
+                className={"flex aspect-video items-center justify-center gap-1 rounded-lg bg-secondary/40 text-[11px] text-muted-foreground " + (urls.length === 3 && index === 0 ? "row-span-2" : "")}
+                role="img"
+                aria-label="動画（この形式は再生できません）"
+              >
+                <Film className="h-4 w-4" />
+                <span>動画</span>
+              </div>
+            );
+          }
+          if (failedUrls[mediaUrl]) {
+            return (
+              <div
+                key={index}
+                className={"flex aspect-video items-center justify-center gap-1 rounded-lg bg-secondary/40 text-[11px] text-muted-foreground " + (urls.length === 3 && index === 0 ? "row-span-2" : "")}
+                role="img"
+                aria-label="画像を読み込めませんでした"
+              >
+                <ImageOff className="h-4 w-4" />
+                <span>画像なし</span>
+              </div>
+            );
+          }
           return (
             <img
               key={index}
               src={mediaUrl}
-              alt={`投稿画像 ${index + 1}`}
+              onError={() => markFailed(mediaUrl)}
+              alt={alts[index] || `投稿画像 ${index + 1}`}
               loading="lazy"
               className={`w-full object-cover cursor-pointer hover:opacity-90 transition-opacity ${
                 processedUrls.length === 1 ? "max-h-96" : 
@@ -139,11 +224,13 @@ function ImageModal({
   currentIndex,
   onClose,
   onIndexChange,
+  alts = {},
 }: {
   urls: string[];
   currentIndex: number;
   onClose: () => void;
   onIndexChange: (index: number) => void;
+  alts?: Record<number, string>;
 }) {
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -198,7 +285,7 @@ function ImageModal({
 
       <img
         src={urls[currentIndex]}
-        alt={`投稿画像 ${currentIndex + 1}`}
+        alt={alts[currentIndex] || `投稿画像 ${currentIndex + 1}`}
         className="max-w-[90vw] max-h-[90vh] object-contain"
         onClick={(e) => e.stopPropagation()}
       />

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { getViewerId } from '@/lib/privacy';
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,10 +14,14 @@ export async function GET(request: NextRequest) {
     
     // ユーザー名で検索（大文字小文字を区別しない）
     const db = await getDb();
+    // birth_date は非公開情報のため、本人が自分のプロフィールを取得したときだけ返す。
+    // （編集モーダルが毎回空欄に戻る不具合の修正）
+    const viewerId = await getViewerId(request);
     const result = db.exec(
-      `SELECT id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, created_at 
+      `SELECT id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, is_private, created_at,
+              CASE WHEN id = ? THEN birth_date ELSE NULL END AS birth_date
        FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1`,
-      [username]
+      [viewerId ?? -1, username]
     );
     
     if (result.length === 0 || result[0].values.length === 0) {

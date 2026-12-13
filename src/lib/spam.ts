@@ -89,9 +89,3 @@ function escapeRegex(str: string): string {
 }
 
 // スパムスコアに基づいてTL表示の優先度を下げる
-export function getSpamPenalty(spamScore: number): number {
-  if (spamScore >= 80) return 0.01; // ほぼ非表示
-  if (spamScore >= 50) return 0.1;  // 大幅に優先度低下
-  if (spamScore >= 30) return 0.5;  // 優先度低下
-  return 1; // ペナルティなし
-}

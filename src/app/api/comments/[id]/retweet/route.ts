@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function validateId(id: string): number | null {
-  const num = parseInt(id);
-  if (isNaN(num) || num <= 0) return null;
+  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
+  if (!/^[0-9]+$/.test(id)) return null;
+  const num = Number.parseInt(id, 10);
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
@@ -26,6 +28,15 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
     }
 
+    // 対象が存在しない場合は404（孤児行の作成を防ぐ）
+    {
+      const { getDb: getDbGuard } = await import("@/lib/db");
+      const dbGuard = await getDbGuard();
+      const guardResult = dbGuard.exec("SELECT 1 FROM comments WHERE id = ? LIMIT 1", [commentId]);
+      if (guardResult.length === 0 || guardResult[0].values.length === 0) {
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+      }
+    }
     // レート制限チェック
     const rateLimit = checkRateLimit(`comment-retweet:${authUser.userId}`, rateLimitPresets.engagement);
     if (!rateLimit.allowed) {
@@ -36,6 +47,17 @@ export async function POST(
     }
 
     // 認証済みユーザーのIDを使用
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
+    // ブロック・非公開アカウントの相手には反応させない
+    {
+      const { canInteractWithComment } = await import("@/lib/privacy");
+      if (!(await canInteractWithComment(authUser.userId, commentId))) {
+        return NextResponse.json({ error: "このコメントには反応できません" }, { status: 403 });
+      }
+    }
+
     const userId = authUser.userId;
 
     const db = await getDb();
@@ -46,7 +68,7 @@ export async function POST(
     );
 
     if (existing.length > 0 && existing[0].values.length > 0) {
-      return NextResponse.json({ error: 'Already retweeted' }, { status: 400 });
+      return NextResponse.json({ success: true, retweeted: true, already: true });
     }
 
     db.run(
@@ -85,6 +107,17 @@ export async function DELETE(
     }
 
     // 認証済みユーザーのIDを使用
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
+    // ブロック・非公開アカウントの相手には反応させない
+    {
+      const { canInteractWithComment } = await import("@/lib/privacy");
+      if (!(await canInteractWithComment(authUser.userId, commentId))) {
+        return NextResponse.json({ error: "このコメントには反応できません" }, { status: 403 });
+      }
+    }
+
     const userId = authUser.userId;
 
     const db = await getDb();

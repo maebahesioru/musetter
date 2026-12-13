@@ -4,19 +4,36 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Calendar, Trash2, Pencil, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/Toast";
+import { parseDbDate } from "@/lib/utils/date";
+import { useMaxPostLength } from "@/lib/hooks/useMaxPostLength";
+import { authHeaders } from "@/lib/apiAuth";
 
 interface ScheduledPost {
   id: number;
   content: string;
   image_url: string | null;
+  image_alt?: string | null;
   scheduled_at: string;
   created_at: string;
+}
+
+// image_alt は {"0":"alt"} 形式の JSON。壊れた値でも表示を止めない。
+function parseScheduledAlt(raw?: string | null): string {
+  if (!raw) return "添付画像";
+  try {
+    const parsed = JSON.parse(raw);
+    const first = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>)["0"] : null;
+    return typeof first === "string" && first.trim() ? first.trim() : "添付画像";
+  } catch {
+    return "添付画像";
+  }
 }
 
 export default function ScheduledPostsPage() {
   const router = useRouter();
   const { success, error: showError } = useToast();
   const [posts, setPosts] = useState<ScheduledPost[]>([]);
+  const maxPostLength = useMaxPostLength();
   const [loading, setLoading] = useState(true);
   const [editingPost, setEditingPost] = useState<ScheduledPost | null>(null);
   const [editContent, setEditContent] = useState("");
@@ -53,7 +70,7 @@ export default function ScheduledPostsPage() {
     try {
       const res = await fetch("/api/posts/scheduled", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId: parseInt(userId), postId }),
       });
       if (res.ok) {
@@ -70,9 +87,10 @@ export default function ScheduledPostsPage() {
   const handleEdit = (post: ScheduledPost) => {
     setEditingPost(post);
     setEditContent(post.content);
-    const date = new Date(post.scheduled_at);
-    setEditDate(date.toISOString().split("T")[0]);
-    setEditTime(date.toTimeString().slice(0, 5));
+    const date = parseDbDate(post.scheduled_at);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    setEditDate(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`);
+    setEditTime(`${pad(date.getHours())}:${pad(date.getMinutes())}`);
   };
 
   const handleSaveEdit = async () => {
@@ -80,10 +98,10 @@ export default function ScheduledPostsPage() {
     const userId = localStorage.getItem("userId");
     if (!userId) return;
     try {
-      const scheduledAt = `${editDate}T${editTime}`;
+      const scheduledAt = new Date(`${editDate}T${editTime}`).toISOString();
       const res = await fetch("/api/posts/scheduled", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           userId: parseInt(userId),
           postId: editingPost.id,
@@ -110,7 +128,7 @@ export default function ScheduledPostsPage() {
   };
 
   const formatScheduledDate = (dateStr: string) => {
-    const date = new Date(dateStr);
+    const date = parseDbDate(dateStr);
     return date.toLocaleString("ja-JP", {
       year: "numeric",
       month: "long",
@@ -161,7 +179,7 @@ export default function ScheduledPostsPage() {
                     <div className="mt-2">
                       <img
                         src={post.image_url.split(",")[0]}
-                        alt="添付画像"
+                        alt={parseScheduledAlt(post.image_alt)}
                         className="max-h-40 rounded-lg object-cover"
                       />
                     </div>
@@ -217,11 +235,11 @@ export default function ScheduledPostsPage() {
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
                   className="w-full h-32 p-3 rounded-lg border border-border bg-background resize-none outline-none focus:border-primary"
-                  maxLength={280}
+                  maxLength={maxPostLength}
                   aria-describedby="edit-content-count"
                 />
                 <p id="edit-content-count" className="text-xs text-muted-foreground text-right">
-                  {editContent.length}/280
+                  {editContent.length}/{maxPostLength}
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-4">

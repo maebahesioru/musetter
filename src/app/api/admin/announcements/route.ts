@@ -1,21 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
-
-function verifyAdmin(request: NextRequest): boolean {
-  const token = request.headers.get("X-Admin-Token");
-  if (!token) return false;
-  try {
-    const decoded = atob(token);
-    const [id, password] = decoded.split(":");
-    return id === process.env.ADMIN_DASHBOARD_ID && password === process.env.ADMIN_DASHBOARD_PASSWORD;
-  } catch { return false; }
-}
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { parseStrictId } from "@/lib/queryParams";
+import { logAdminActivity } from "@/lib/adminActivityLog";
 
 // アナウンス一覧取得
 export async function GET(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
     const db = await getDb();
@@ -32,17 +25,27 @@ export async function GET(request: NextRequest) {
       )
     `);
     
-    const result = db.exec("SELECT * FROM announcements ORDER BY created_at DESC");
+    const result = db.exec("SELECT id, title, content, type, is_active, created_at FROM announcements ORDER BY created_at DESC");
     if (result.length === 0) return NextResponse.json([]);
 
-    const announcements = result[0].values.map((row) => ({
-      id: row[0],
-      title: row[1],
-      content: row[2],
-      type: row[3],
-      is_active: row[4],
-      created_at: row[5],
-    }));
+    // sql.js は TEXT 列でも BLOB を Uint8Array で返すことがある（過去の不正書き込みで混入）。
+    // 文字列以外は既定値へ丸め、必須項目が欠けた行は一覧から除外して UI のクラッシュを防ぐ。
+    const toText = (value: unknown, fallback: string): string => {
+      if (typeof value === "string") return value;
+      if (typeof value === "number") return String(value);
+      return fallback;
+    };
+
+    const announcements = result[0].values
+      .map((row) => ({
+        id: Number(row[0]),
+        title: toText(row[1], ""),
+        content: toText(row[2], ""),
+        type: toText(row[3], "info"),
+        is_active: Number(row[4]) ? 1 : 0,
+        created_at: toText(row[5], ""),
+      }))
+      .filter((a) => Number.isInteger(a.id) && a.id > 0 && a.title !== "" && a.content !== "");
 
     return NextResponse.json(announcements);
   } catch (error) {
@@ -53,15 +56,17 @@ export async function GET(request: NextRequest) {
 
 // アナウンス作成
 export async function POST(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
-    const { title, content, type } = await request.json();
+    const { title, content, type } = await readJsonSafe(request);
     
-    if (!title || !content) {
+    if (typeof title !== "string" || typeof content !== "string" || !title || !content) {
       return NextResponse.json({ error: "Title and content required" }, { status: 400 });
+    }
+    if (type !== undefined && type !== null && typeof type !== "string") {
+      return NextResponse.json({ error: "Invalid type" }, { status: 400 });
     }
 
     const db = await getDb();
@@ -83,6 +88,7 @@ export async function POST(request: NextRequest) {
     );
     
     await saveDb();
+    await logAdminActivity("ANNOUNCEMENT_CREATE", "announcement", undefined, `${title} (${type || "info"})`);
     return NextResponse.json({ success: true, message: "アナウンスを作成しました" });
   } catch (error) {
     console.error("Create announcement error:", error);
@@ -92,17 +98,22 @@ export async function POST(request: NextRequest) {
 
 // アナウンス更新（有効/無効切り替え）
 export async function PATCH(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
-    const { id, is_active } = await request.json();
+    const body = await readJsonSafe(request);
+    const announcementId = Number(body.id);
+    if (!Number.isInteger(announcementId) || announcementId <= 0) {
+      return NextResponse.json({ error: "有効な ID が必要です" }, { status: 400 });
+    }
+    const isActive = body.is_active ? 1 : 0;
     
     const db = await getDb();
-    db.run("UPDATE announcements SET is_active = ? WHERE id = ?", [is_active ? 1 : 0, id]);
+    db.run("UPDATE announcements SET is_active = ? WHERE id = ?", [isActive, announcementId]);
     await saveDb();
-    
+    await logAdminActivity("ANNOUNCEMENT_UPDATE", "announcement", announcementId, `is_active=${isActive}`);
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Update announcement error:", error);
@@ -112,9 +123,8 @@ export async function PATCH(request: NextRequest) {
 
 // アナウンス削除
 export async function DELETE(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
     const { searchParams } = new URL(request.url);
@@ -124,11 +134,23 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "ID required" }, { status: 400 });
     }
 
+    const announcementId = parseStrictId(id);
+    if (announcementId === null) {
+      return NextResponse.json({ error: "有効な ID が必要です" }, { status: 400 });
+    }
+
     const db = await getDb();
-    db.run("DELETE FROM announcements WHERE id = ?", [parseInt(id)]);
+    // getRowsModified は saveDb（db.export）でリセットされるため存在確認で判定する
+    const exists = db.exec("SELECT id FROM announcements WHERE id = ?", [announcementId]);
+    if (exists.length === 0 || exists[0].values.length === 0) {
+      return NextResponse.json({ error: "アナウンスが見つかりません" }, { status: 404 });
+    }
+
+    db.run("DELETE FROM announcements WHERE id = ?", [announcementId]);
     await saveDb();
-    
-    return NextResponse.json({ success: true, message: "アナウンスを削除しました" });
+    await logAdminActivity("ANNOUNCEMENT_DELETE", "announcement", announcementId, `アナウンス id=${announcementId} を削除`);
+
+    return NextResponse.json({ success: true, deleted: 1, message: "アナウンスを削除しました" });
   } catch (error) {
     console.error("Delete announcement error:", error);
     return NextResponse.json({ error: "Failed to delete announcement" }, { status: 500 });

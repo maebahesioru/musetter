@@ -2,24 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import fs from "fs";
 import path from "path";
-
-function verifyAdminToken(token: string): boolean {
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-  try {
-    const decoded = Buffer.from(token, 'base64').toString('utf-8');
-    const [id, password] = decoded.split(':');
-    return id === validId && password === validPassword;
-  } catch { return false; }
-}
+import { requireAdmin } from "@/lib/middleware/adminAuth";
 
 export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
     const startTime = Date.now();
     const checks: any = {};
 
@@ -50,15 +38,12 @@ export async function GET(request: NextRequest) {
       }
     } catch { checks.databaseSize = { bytes: 0, formatted: 'Unknown' }; }
 
-    // ディスク使用量（uploadsフォルダ）
+    // ディスク使用量（実行時アップロード data/uploads ＋ 旧 public/uploads）
     try {
-      const uploadsPath = path.join(process.cwd(), 'public', 'uploads');
-      if (fs.existsSync(uploadsPath)) {
-        const size = getDirSize(uploadsPath);
-        checks.uploadsSize = { bytes: size, formatted: formatBytes(size) };
-      } else {
-        checks.uploadsSize = { bytes: 0, formatted: '0 B' };
-      }
+      const dataUploadsPath = path.join(process.cwd(), 'data', 'uploads');
+      const legacyUploadsPath = path.join(process.cwd(), 'public', 'uploads');
+      const size = getDirSize(dataUploadsPath) + getDirSize(legacyUploadsPath);
+      checks.uploadsSize = { bytes: size, formatted: formatBytes(size) };
     } catch { checks.uploadsSize = { bytes: 0, formatted: 'Unknown' }; }
 
     // メモリ使用量

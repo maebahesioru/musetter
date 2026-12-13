@@ -5,6 +5,7 @@ import { Megaphone, Trash2, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/Toast";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useAdmin } from "../context";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Ad {
   id: number;
@@ -20,8 +21,8 @@ interface Ad {
 
 function getAdStatus(ad: Ad): { label: string; isActive: boolean } {
   const now = new Date();
-  const endsAt = new Date(ad.ends_at);
-  const startsAt = new Date(ad.starts_at);
+  const endsAt = parseDbDate(ad.ends_at);
+  const startsAt = parseDbDate(ad.starts_at);
   
   if (ad.status !== 'active') {
     return { label: ad.status, isActive: false };
@@ -112,7 +113,7 @@ export default function AdsPage() {
                     })()}
                     <span className="text-sm text-muted-foreground">@{ad.username}</span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(ad.starts_at).toLocaleDateString('ja-JP')} 〜 {new Date(ad.ends_at).toLocaleDateString('ja-JP')}
+                      {parseDbDate(ad.starts_at).toLocaleDateString('ja-JP')} 〜 {parseDbDate(ad.ends_at).toLocaleDateString('ja-JP')}
                     </span>
                   </div>
                   <p className="text-foreground whitespace-pre-wrap">{ad.content}</p>

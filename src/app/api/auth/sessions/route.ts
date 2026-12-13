@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/jwt";
-import { getUserSessions, deleteUserSession } from "@/lib/session";
+import { getUserSessions, deleteUserSession, getSessionByToken } from "@/lib/session";
+import { parseDbDate } from "@/lib/utils/date";
+import { hashSessionToken } from "@/lib/sessionToken";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { requireCSRF } from "@/lib/middleware/auth";
 
 // セッション一覧を取得
 export async function GET(request: NextRequest) {
@@ -15,9 +19,22 @@ export async function GET(request: NextRequest) {
     }
 
     const payload = await verifyToken(refreshToken);
-    if (!payload) {
+    // refreshToken Cookie には access トークンが入り得るため、種別を検査する
+    if (!payload || payload.type !== "refresh") {
       return NextResponse.json(
         { error: "無効なトークンです" },
+        { status: 401 }
+      );
+    }
+
+    const currentSession = await getSessionByToken(refreshToken);
+    if (
+      !currentSession ||
+      Number(currentSession.user_id) !== payload.userId ||
+      parseDbDate(currentSession.expires_at) < new Date()
+    ) {
+      return NextResponse.json(
+        { error: "セッションが無効です" },
         { status: 401 }
       );
     }
@@ -32,7 +49,7 @@ export async function GET(request: NextRequest) {
       user_agent: session.user_agent,
       created_at: session.created_at,
       last_used_at: session.last_used_at,
-      is_current: session.refresh_token === refreshToken,
+      is_current: session.refresh_token === hashSessionToken(refreshToken),
     }));
 
     return NextResponse.json(safeSessions);
@@ -48,6 +65,7 @@ export async function GET(request: NextRequest) {
 // 特定のセッションを削除
 export async function DELETE(request: NextRequest) {
   try {
+    { const csrfError = requireCSRF(request); if (csrfError) return csrfError; }
     const refreshToken = request.cookies.get("refreshToken")?.value;
     
     if (!refreshToken) {
@@ -58,14 +76,27 @@ export async function DELETE(request: NextRequest) {
     }
 
     const payload = await verifyToken(refreshToken);
-    if (!payload) {
+    // refreshToken Cookie には access トークンが入り得るため、種別を検査する
+    if (!payload || payload.type !== "refresh") {
       return NextResponse.json(
         { error: "無効なトークンです" },
         { status: 401 }
       );
     }
 
-    const { sessionId } = await request.json();
+    const currentSession = await getSessionByToken(refreshToken);
+    if (
+      !currentSession ||
+      Number(currentSession.user_id) !== payload.userId ||
+      parseDbDate(currentSession.expires_at) < new Date()
+    ) {
+      return NextResponse.json(
+        { error: "セッションが無効です" },
+        { status: 401 }
+      );
+    }
+
+    const { sessionId } = await readJsonSafe(request);
     if (!sessionId) {
       return NextResponse.json(
         { error: "セッションIDが必要です" },

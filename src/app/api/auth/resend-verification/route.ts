@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSiteBaseUrl } from '@/lib/siteUrl';
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import crypto from "crypto";
 import { getDb, saveDb } from "@/lib/db";
-import { sendVerificationEmail } from "@/lib/email";
+import { sendVerificationEmail, isMailConfigured } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { hashEmail } from "@/lib/crypto";
+import { hashOpaqueToken } from "@/lib/tokenHash";
+import { getClientIp } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { email } = body;
 
     if (!email || typeof email !== "string") {
@@ -16,8 +21,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // レート制限（1時間に3回まで）
-    const rateLimit = checkRateLimit(`resend:${email}`, {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // IP単位の上限。メール表記の揺れによる制限回避と大量送信を防ぐ
+    const ipRateLimit = checkRateLimit(`resend-ip:${getClientIp(request)}`, {
+      maxRequests: 10,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!ipRateLimit.allowed) {
+      return NextResponse.json(
+        { error: "再送信の上限に達しました。しばらく待ってから再試行してください。" },
+        { status: 429 }
+      );
+    }
+
+    // レート制限（1時間に3回まで、メールアドレスは正規化して数える）
+    const rateLimit = checkRateLimit(`resend:${normalizedEmail}`, {
       maxRequests: 3,
       windowMs: 60 * 60 * 1000,
     });
@@ -32,14 +51,14 @@ export async function POST(request: NextRequest) {
 
     // ユーザーを検索
     const result = db.exec(
-      "SELECT id, username, email_verified FROM users WHERE email = ? OR email_hash = ?",
-      [email, email]
+      "SELECT id, username, email_verified FROM users WHERE email_hash = ? OR LOWER(email) = LOWER(?)",
+      [hashEmail(normalizedEmail), normalizedEmail]
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
       // セキュリティのため、ユーザーが存在しない場合も成功を返す
       return NextResponse.json({
-        message: "確認メールを送信しました（登録済みの場合）",
+        message: "確認メールの再送信を受け付けました",
       });
     }
 
@@ -51,38 +70,40 @@ export async function POST(request: NextRequest) {
 
     // 既に確認済みの場合
     if (user.email_verified === 1) {
-      return NextResponse.json(
-        { error: "このメールアドレスは既に確認済みです" },
-        { status: 400 }
-      );
+      // 列挙対策: 確認済みでも未確認と同じ応答を返す
+      return NextResponse.json({
+        message: "確認メールの再送信を受け付けました",
+      });
     }
 
     // 新しい確認トークンを生成
     const verificationToken = crypto.randomBytes(32).toString("hex");
 
     // トークンを更新
-    db.run("UPDATE users SET verification_token = ? WHERE id = ?", [
-      verificationToken,
+    db.run("UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?", [
+      hashOpaqueToken(verificationToken),
       user.id,
     ]);
     await saveDb();
 
     // 確認URLを生成（環境変数のベースURLを優先）
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || request.nextUrl.origin;
+    const baseUrl = getSiteBaseUrl(request);
     const verificationUrl = `${baseUrl}/api/auth/verify?token=${verificationToken}`;
 
     // メール送信
-    if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY !== "your_resend_api_key_here") {
-      const emailResult = await sendVerificationEmail(email, verificationUrl, user.username);
+    if (isMailConfigured()) {
+      const emailResult = await sendVerificationEmail(normalizedEmail, verificationUrl, user.username);
       if (!emailResult.success) {
         console.error("Failed to send verification email:", emailResult.error);
       }
     }
 
-    console.log("Resend verification URL:", verificationUrl);
+    if (!isMailConfigured()) {
+      console.warn("Mail transport not configured; verification email was not sent");
+    }
 
     return NextResponse.json({
-      message: "確認メールを再送信しました",
+      message: "確認メールの再送信を受け付けました",
     });
   } catch (error) {
     console.error("Resend verification error:", error);

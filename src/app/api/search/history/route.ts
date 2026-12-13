@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, saveDb } from '@/lib/db';
+import { getDb, saveDbSoon } from '@/lib/db';
 import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { checkRateLimit } from '@/lib/rateLimit';
+
+const MAX_SEARCH_HISTORY_QUERY_LENGTH = 500;
+const MAX_SEARCH_HISTORY_ROWS_PER_USER = 100;
 
 // 検索履歴取得
 export async function GET(request: NextRequest) {
@@ -51,18 +56,48 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const { query } = await request.json();
+    const { query } = await readJsonSafe(request);
 
-    if (!query?.trim()) {
+    if (typeof query !== 'string' || !query.trim()) {
       return NextResponse.json({ error: 'query is required' }, { status: 400 });
+    }
+
+    const trimmedQuery = query.trim();
+    if (trimmedQuery.length > MAX_SEARCH_HISTORY_QUERY_LENGTH) {
+      return NextResponse.json(
+        { error: `検索語は${MAX_SEARCH_HISTORY_QUERY_LENGTH}文字以内で指定してください` },
+        { status: 400 }
+      );
+    }
+
+    const rateLimit = checkRateLimit(`search-history:${authUser.userId}`, {
+      windowMs: 60 * 1000,
+      maxRequests: 30,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: '検索履歴の保存が多すぎます。しばらく待ってから再試行してください。' },
+        { status: 429 }
+      );
     }
 
     const db = await getDb();
     db.run(
       'INSERT INTO search_history (user_id, query) VALUES (?, ?)',
-      [authUser.userId, query.trim()]
+      [authUser.userId, trimmedQuery]
     );
-    await saveDb();
+    db.run(
+      `DELETE FROM search_history
+       WHERE user_id = ?
+         AND id NOT IN (
+           SELECT id FROM search_history
+           WHERE user_id = ?
+           ORDER BY id DESC
+           LIMIT ${MAX_SEARCH_HISTORY_ROWS_PER_USER}
+         )`,
+      [authUser.userId, authUser.userId]
+    );
+    void saveDbSoon();
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -84,11 +119,15 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const { query } = await request.json();
+    const { query } = await readJsonSafe(request);
+
+    if (query !== undefined && query !== null && typeof query !== 'string') {
+      return NextResponse.json({ error: 'query must be a string' }, { status: 400 });
+    }
 
     const db = await getDb();
 
-    if (query) {
+    if (typeof query === 'string' && query) {
       // 特定のクエリを削除
       db.run(
         'DELETE FROM search_history WHERE user_id = ? AND query = ?',
@@ -99,7 +138,7 @@ export async function DELETE(request: NextRequest) {
       db.run('DELETE FROM search_history WHERE user_id = ?', [authUser.userId]);
     }
 
-    await saveDb();
+    void saveDbSoon();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Delete search history error:', error);

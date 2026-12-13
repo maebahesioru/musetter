@@ -16,6 +16,7 @@ export default function PasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [revoked, setRevoked] = useState(0);
   const [isOAuthUser, setIsOAuthUser] = useState(false);
   const [hasPassword, setHasPassword] = useState(true);
   const [checkingStatus, setCheckingStatus] = useState(true);
@@ -91,6 +92,8 @@ export default function PasswordPage() {
       });
 
       if (res.ok) {
+        const data = await res.json().catch(() => null);
+        setRevoked(Number(data?.revokedSessions ?? 0));
         setSuccess(true);
         setCurrentPassword("");
         setNewPassword("");
@@ -149,6 +152,11 @@ export default function PasswordPage() {
         {success && (
           <div className="p-3 bg-green-500/10 text-green-500 rounded-lg text-sm">
             パスワードを変更しました
+            {revoked > 0 && (
+              <span className="block mt-1">
+                他の端末 {revoked} 台のセッションも失効させました
+              </span>
+            )}
           </div>
         )}
 

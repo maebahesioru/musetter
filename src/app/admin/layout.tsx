@@ -18,7 +18,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const getAdminToken = useCallback(() => {
     if (typeof window === 'undefined') return null;
-    return localStorage.getItem('adminToken');
+    const token = localStorage.getItem('adminToken');
+    if (!token) return null;
+    const expiresAt = Number(localStorage.getItem('adminTokenExp'));
+    // 期限切れ（または旧形式のパスワードトークン）は破棄して再ログインさせる
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      localStorage.removeItem('adminToken');
+      localStorage.removeItem('adminTokenExp');
+      return null;
+    }
+    return token;
   }, []);
 
   useEffect(() => {
@@ -31,14 +40,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     e.preventDefault();
     setAuthLoading(true);
     try {
-      const token = btoa(`${adminId}:${adminPassword}`);
-      const res = await fetch('/api/admin/coins?search=test', {
-        headers: { 'X-Admin-Token': token }
+      const res = await fetch('/api/admin/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: adminId, password: adminPassword }),
       });
       if (res.ok) {
-        localStorage.setItem('adminToken', token);
-        setIsAuthenticated(true);
-        success('管理者としてログインしました');
+        const data = await res.json();
+        if (typeof data?.token === 'string' && typeof data?.expiresAt === 'number') {
+          localStorage.setItem('adminToken', data.token);
+          localStorage.setItem('adminTokenExp', String(data.expiresAt));
+          setIsAuthenticated(true);
+          success('管理者としてログインしました');
+        } else {
+          showError('ログインに失敗しました');
+        }
+      } else if (res.status === 429) {
+        showError('試行回数が多すぎます。しばらく待ってから再試行してください。');
       } else {
         showError('IDまたはパスワードが正しくありません');
       }
@@ -52,6 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const handleLogout = () => {
     localStorage.removeItem('adminToken');
+    localStorage.removeItem('adminTokenExp');
     setIsAuthenticated(false);
     setAdminId("");
     setAdminPassword("");

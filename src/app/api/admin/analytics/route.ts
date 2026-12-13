@@ -1,26 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-
-function verifyAdminToken(token: string): boolean {
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-  try {
-    const decoded = Buffer.from(token, 'base64').toString('utf-8');
-    const [id, password] = decoded.split(':');
-    return id === validId && password === validPassword;
-  } catch { return false; }
-}
+import { requireAdmin } from "@/lib/middleware/adminAuth";
 
 export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
     const db = await getDb();
     const { searchParams } = new URL(request.url);
-    const period = searchParams.get('period') || '30'; // days
+    // SQL に埋め込むため整数に丸める（文字列のまま渡すと注入になる）
+    const period = String(Math.min(Math.max(parseInt(searchParams.get('period') || '30', 10) || 30, 1), 365)); // days
 
     // ユーザー登録推移（日別）
     const registrationTrend = db.exec(`
@@ -52,7 +41,8 @@ export async function GET(request: NextRequest) {
     // ユーザー統計
     const totalUsers = db.exec("SELECT COUNT(*) FROM users")[0]?.values[0]?.[0] || 0;
     const verifiedUsers = db.exec("SELECT COUNT(*) FROM users WHERE is_verified = 1")[0]?.values[0]?.[0] || 0;
-    const bannedUsers = db.exec("SELECT COUNT(*) FROM users WHERE is_banned = 1")[0]?.values[0]?.[0] || 0;
+    // 実際のスキーマでは凍結フラグは is_suspended（is_banned 列は存在しない）
+    const bannedUsers = db.exec("SELECT COUNT(*) FROM users WHERE is_suspended = 1")[0]?.values[0]?.[0] || 0;
     const newUsersToday = db.exec("SELECT COUNT(*) FROM users WHERE DATE(created_at) = DATE('now')")[0]?.values[0]?.[0] || 0;
     const newUsersWeek = db.exec("SELECT COUNT(*) FROM users WHERE created_at > datetime('now', '-7 days')")[0]?.values[0]?.[0] || 0;
 
@@ -74,7 +64,8 @@ export async function GET(request: NextRequest) {
 
     // エンゲージメント統計
     const totalLikes = db.exec("SELECT COUNT(*) FROM likes")[0]?.values[0]?.[0] || 0;
-    const totalComments = db.exec("SELECT COUNT(*) FROM posts WHERE parent_id IS NOT NULL")[0]?.values[0]?.[0] || 0;
+    // コメントは posts の自己参照ではなく comments テーブルに入る（posts.parent_id は存在しない）
+    const totalComments = db.exec("SELECT COUNT(*) FROM comments")[0]?.values[0]?.[0] || 0;
     const totalFollows = db.exec("SELECT COUNT(*) FROM follows")[0]?.values[0]?.[0] || 0;
 
     const formatTrend = (result: any) => {

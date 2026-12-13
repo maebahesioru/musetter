@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { parseStrictId } from "@/lib/queryParams";
+import { canViewUserContent } from "@/lib/privacy";
+import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
 // リスト詳細取得
 export async function GET(
@@ -9,9 +13,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const listId = parseInt(id);
+    const listId = parseStrictId(id);
 
-    if (isNaN(listId) || listId <= 0) {
+    if (listId === null) {
       return NextResponse.json({ error: "Invalid list ID" }, { status: 400 });
     }
 
@@ -50,6 +54,9 @@ export async function GET(
       avatar_url: row[9],
       member_count: row[10],
       follower_count: row[11],
+      is_owner: false,
+      is_following: false,
+      // 旧クライアント互換（camelCase）
       isOwner: false,
       isFollowing: false,
     };
@@ -61,15 +68,27 @@ export async function GET(
       }
     }
 
+    // 公開リストでも、所有者が非公開アカウントならフォロワー以外には見せない。
+    // ブロック関係にある相手のリストは存在自体を伏せる。
+    if (!(await canViewUserContent(authUser?.userId ?? null, Number(list.user_id)))) {
+      return NextResponse.json({ error: "List not found" }, { status: 404 });
+    }
+
     // ユーザーがログインしている場合、追加情報を取得
     if (authUser) {
-      list.isOwner = authUser.userId === list.user_id;
+      const isOwner = authUser.userId === list.user_id;
 
       const followResult = db.exec(
         "SELECT id FROM list_followers WHERE list_id = ? AND user_id = ?",
         [listId, authUser.userId]
       );
-      list.isFollowing = followResult.length > 0 && followResult[0].values.length > 0;
+      const isFollowing = followResult.length > 0 && followResult[0].values.length > 0;
+
+      // フロント（ListHeader / ListInfo / ListContent）は snake_case を読むため両方返す
+      list.is_owner = isOwner;
+      list.is_following = isFollowing;
+      list.isOwner = isOwner;
+      list.isFollowing = isFollowing;
     }
 
     return NextResponse.json(list);
@@ -97,16 +116,19 @@ export async function PATCH(
     }
 
     const { id } = await params;
-    const listId = parseInt(id);
-    const body = await request.json();
+    const listId = parseStrictId(id);
+    if (listId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+    const body = await readJsonSafe(request);
     const { userId, name, description, isPrivate, coverImageUrl } = body;
 
-    if (isNaN(listId) || listId <= 0) {
+    if (listId === null) {
       return NextResponse.json({ error: "Invalid list ID" }, { status: 400 });
     }
 
     // 認証済みユーザーと一致するか確認
-    if (!userId || userId !== authUser.userId) {
+    if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
@@ -122,7 +144,7 @@ export async function PATCH(
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
 
-    if (listResult[0].values[0][0] !== userId) {
+    if (listResult[0].values[0][0] !== Number(userId)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
@@ -131,20 +153,41 @@ export async function PATCH(
     const values: (string | number | null)[] = [];
 
     if (name !== undefined) {
+      if (typeof name !== "string" || name.trim().length === 0) {
+        return NextResponse.json({ error: "Invalid name" }, { status: 400 });
+      }
       updates.push("name = ?");
-      values.push(name.trim());
+      values.push(name.trim().slice(0, 25));
     }
     if (description !== undefined) {
+      if (description !== null && typeof description !== "string") {
+        return NextResponse.json({ error: "Invalid description" }, { status: 400 });
+      }
       updates.push("description = ?");
-      values.push(description?.trim() || null);
+      values.push(description?.trim().slice(0, 100) || null);
     }
     if (isPrivate !== undefined) {
+      if (typeof isPrivate !== "boolean") {
+        return NextResponse.json({ error: "isPrivate は boolean で指定してください" }, { status: 400 });
+      }
       updates.push("is_private = ?");
       values.push(isPrivate ? 1 : 0);
     }
     if (coverImageUrl !== undefined) {
-      updates.push("cover_image_url = ?");
-      values.push(coverImageUrl || null);
+      if (coverImageUrl !== null && coverImageUrl !== "") {
+        if (typeof coverImageUrl !== "string") {
+          return NextResponse.json({ error: "coverImageUrl は文字列で指定してください" }, { status: 400 });
+        }
+        const trimmedCover = coverImageUrl.trim();
+        if (!trimmedCover.startsWith("/uploads/") && !trimmedCover.startsWith("/api/uploads/")) {
+          return NextResponse.json({ error: "カバー画像のURLが不正です" }, { status: 400 });
+        }
+        updates.push("cover_image_url = ?");
+        values.push(trimmedCover);
+      } else {
+        updates.push("cover_image_url = ?");
+        values.push(null);
+      }
     }
 
     if (updates.length === 0) {
@@ -181,17 +224,19 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const listId = parseInt(id);
-    const body = await request.json();
-    const { userId } = body;
-
-    if (isNaN(listId) || listId <= 0) {
-      return NextResponse.json({ error: "Invalid list ID" }, { status: 400 });
+    const listId = parseStrictId(id);
+    if (listId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
-
-    // 認証済みユーザーと一致するか確認
-    if (!userId || userId !== authUser.userId) {
+    // ボディの userId は任意。省略時はトークンのユーザーとして扱う（空ボディで 500 になっていた）。
+    const body = await readJsonSafe(request);
+    if (body.userId !== undefined && Number(body.userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+    const userId = authUser.userId;
+
+    if (listId === null) {
+      return NextResponse.json({ error: "Invalid list ID" }, { status: 400 });
     }
 
     const db = await getDb();
@@ -206,9 +251,18 @@ export async function DELETE(
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
 
-    if (listResult[0].values[0][0] !== userId) {
+    if (listResult[0].values[0][0] !== Number(userId)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
+
+    // カバー画像も、他から参照されていなければ実ファイルを消す
+    const listCoverRows = db.exec("SELECT cover_image_url FROM lists WHERE id = ?", [listId]);
+    const listCoverUrl =
+      listCoverRows.length > 0 &&
+      listCoverRows[0].values.length > 0 &&
+      listCoverRows[0].values[0][0]
+        ? String(listCoverRows[0].values[0][0])
+        : null;
 
     // 関連データを削除
     db.run("DELETE FROM list_members WHERE list_id = ?", [listId]);
@@ -217,6 +271,8 @@ export async function DELETE(
     db.run("DELETE FROM lists WHERE id = ?", [listId]);
 
     await saveDb();
+
+    if (listCoverUrl) await deleteUploadIfUnused(db, listCoverUrl);
 
     return NextResponse.json({ success: true });
   } catch (error) {

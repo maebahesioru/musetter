@@ -18,6 +18,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { ShareMenu } from "@/components/feed/ShareMenu";
 import { formatCount } from "@/lib/utils/format";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface ParentPost {
   id: number;
@@ -88,12 +89,12 @@ export function ParentPostSection({
         </div>
         <div className="flex-1 min-w-0 pb-0">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap min-w-0">
               <span className="font-bold text-foreground truncate">{parentPost.display_name}</span>
               <span className="text-muted-foreground truncate">@{parentPost.username}</span>
               <span className="text-muted-foreground">·</span>
               <span className="text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
-                {formatDistanceToNow(new Date(parentPost.created_at), { locale: ja })}
+                {formatDistanceToNow(parseDbDate(parentPost.created_at), { locale: ja })}
               </span>
             </div>
             <MoreHorizontal className="h-5 w-5 text-muted-foreground" />
@@ -168,7 +169,8 @@ export function ParentPostSection({
               className={`group flex items-center transition-colors flex-1 ${
                 parentPost.isLiked ? "text-green-500" : "text-muted-foreground hover:text-green-500"
               }`}
-              aria-label="抜ける"
+              aria-label={parentPost.isLiked ? "抜けるを取り消す" : "抜ける"}
+              aria-pressed={parentPost.isLiked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-green-500/10">
                 <ThumbsUp className={`h-[18px] w-[18px] ${parentPost.isLiked ? "fill-green-500" : ""}`} />
@@ -186,7 +188,8 @@ export function ParentPostSection({
               className={`group flex items-center transition-colors flex-1 ${
                 parentPost.isDisliked ? "text-red-500" : "text-muted-foreground hover:text-red-500"
               }`}
-              aria-label="ﾀﾀﾅｲ"
+              aria-label={parentPost.isDisliked ? "ﾀﾀﾅｲを取り消す" : "ﾀﾀﾅｲ"}
+              aria-pressed={parentPost.isDisliked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-red-500/10">
                 <ThumbsDown className={`h-[18px] w-[18px] ${parentPost.isDisliked ? "fill-red-500" : ""}`} />
@@ -215,7 +218,8 @@ export function ParentPostSection({
                 className={`group rounded-full p-2 transition-colors ${
                   parentPost.isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
                 } hover:bg-primary/10`}
-                aria-label="ブックマーク"
+                aria-label={parentPost.isBookmarked ? "ブックマークを解除" : "ブックマーク"}
+                aria-pressed={!!parentPost.isBookmarked}
               >
                 <Bookmark className={`h-[18px] w-[18px] ${parentPost.isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
               </button>

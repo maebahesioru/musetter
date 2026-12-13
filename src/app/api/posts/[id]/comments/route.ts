@@ -1,12 +1,18 @@
+import { acquireKeyedLock } from '@/lib/locks';
 import { NextRequest, NextResponse } from 'next/server';
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from '@/lib/db';
 import { sanitizeContent, isValidPostContent } from '@/lib/sanitize';
 import { createNotification } from '@/lib/models/notification';
+import { getMaxPostLength } from "@/lib/settings";
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
-  const num = parseInt(id);
-  if (isNaN(num) || num <= 0) return null;
+  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
+  if (!/^[0-9]+$/.test(id)) return null;
+  const num = Number.parseInt(id, 10);
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
@@ -22,18 +28,35 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
     }
 
+
+    // 返信一覧は既定500件まで（sql.js 単一スレッドの全件走査を避ける）
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
-    const userIdNum = userId ? parseInt(userId) : null;
+    const commentLimit = parseBoundedInt(searchParams.get('limit'), 500, 1, 500);
 
     const db = await getDb();
     
     // 投稿が存在するか確認
-    const postCheck = db.exec('SELECT id FROM posts WHERE id = ?', [postId]);
+    const postCheck = db.exec('SELECT id, user_id, reply_setting, content FROM posts WHERE id = ?', [postId]);
     if (postCheck.length === 0 || postCheck[0].values.length === 0) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
+    // 非公開アカウント・ブロック関係の投稿は返信一覧も見せない
+    const { getPostVisibility, getViewerId, getBlockRelatedUserIds } = await import('@/lib/privacy');
+    const visibility = await getPostVisibility(request, postId);
+    if (!visibility.visible) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+
+
+    // ブロック相手・閲覧権限のない非公開アカウントのコメントは
+    // LIMIT の前に除外する（非表示コメントがページ枠を消費しないようにする）
+    const viewerId = await getViewerId(request);
+    const viewerForFilter = viewerId ?? -1;
+    const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
+    const blockFilter = blockedUserIds.length > 0
+      ? `AND c.user_id NOT IN (${blockedUserIds.map(() => '?').join(',')})`
+      : '';
     // 返信一覧を取得（認証バッジユーザーを優先表示）
     const result = db.exec(`
       SELECT 
@@ -42,6 +65,7 @@ export async function GET(
         c.created_at,
         c.user_id,
         c.likes_count,
+        c.dislikes_count,
         c.retweets_count,
         c.views_count,
         u.username,
@@ -51,8 +75,17 @@ export async function GET(
       FROM comments c
       JOIN users u ON c.user_id = u.id
       WHERE c.post_id = ?
+        AND (
+          u.is_private = 0 OR u.is_private IS NULL OR u.id = ?
+          OR EXISTS (
+            SELECT 1 FROM follows f
+            WHERE f.follower_id = ? AND f.following_id = u.id
+          )
+        )
+        ${blockFilter}
       ORDER BY u.is_verified DESC, c.likes_count DESC, c.created_at ASC
-    `, [postId]);
+      LIMIT ?
+    `, [postId, viewerForFilter, viewerForFilter, ...blockedUserIds, commentLimit]);
 
     if (result.length === 0) {
       return NextResponse.json([]);
@@ -72,12 +105,13 @@ export async function GET(
       return comment;
     });
 
-    // ユーザーの状態を取得
-    if (userIdNum) {
+    // ユーザーの状態を取得（トークンがあればそちらを優先）
+    const stateViewerId = viewerId;
+    if (stateViewerId) {
       const commentIds = comments.map(c => c.id as number);
       if (commentIds.length > 0) {
         const placeholders = commentIds.map(() => '?').join(',');
-        const params: (number | string)[] = [userIdNum, ...commentIds];
+        const params: (number | string)[] = [stateViewerId, ...commentIds];
         
         // いいね状態
         const likesResult = db.exec(
@@ -141,13 +175,8 @@ export async function GET(
       }
     }
     
-    // 閲覧数を増やす
-    const commentIds = comments.map(c => c.id as number);
-    if (commentIds.length > 0) {
-      const placeholders = commentIds.map(() => '?').join(',');
-      db.run(`UPDATE comments SET views_count = views_count + 1 WHERE id IN (${placeholders})`, commentIds);
-      await saveDb();
-    }
+    // 一覧取得では閲覧数を加算しない（詳細を開いた時だけ加算する。
+    // ここで加算すると一覧を開くたびに全コメントの閲覧数が水増しされる）
 
     return NextResponse.json(comments);
   } catch (error) {
@@ -190,11 +219,17 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
     }
 
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { content } = body;
 
     // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
+    {
+      const { canInteractWithPost } = await import("@/lib/privacy");
+      if (!(await canInteractWithPost(userId, postId))) {
+        return NextResponse.json({ error: "この投稿には反応できません" }, { status: 403 });
+      }
+    }
 
     if (!content || typeof content !== 'string') {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
@@ -202,8 +237,9 @@ export async function POST(
 
     // コンテンツのサニタイズと検証
     const sanitizedContent = sanitizeContent(content);
-    if (!isValidPostContent(sanitizedContent)) {
-      return NextResponse.json({ error: 'Content must be between 1 and 280 characters' }, { status: 400 });
+    const maxPostLength = await getMaxPostLength();
+    if (!isValidPostContent(sanitizedContent, maxPostLength)) {
+      return NextResponse.json({ error: '本文は1〜' + maxPostLength + '文字である必要があります' }, { status: 400 });
     }
 
     const db = await getDb();
@@ -212,6 +248,38 @@ export async function POST(
     const postCheck = db.exec('SELECT id FROM posts WHERE id = ?', [postId]);
     if (postCheck.length === 0 || postCheck[0].values.length === 0) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+
+    // 非公開アカウント・ブロック関係の投稿には返信できない
+    const { getPostVisibility } = await import('@/lib/privacy');
+    const visibility = await getPostVisibility(request, postId);
+    if (!visibility.visible) {
+      return NextResponse.json({ error: 'この投稿には返信できません' }, { status: 403 });
+    }
+
+    // 返信設定を尊重する（everyone / following / mentioned）
+    const replySettingRow = db.exec('SELECT reply_setting, content FROM posts WHERE id = ?', [postId]);
+    const replySetting = (replySettingRow[0]?.values[0]?.[0] as string) || 'everyone';
+    const postContentForMention = (replySettingRow[0]?.values[0]?.[1] as string) || '';
+    const postOwnerIdForReply = visibility.ownerId;
+    if (replySetting !== 'everyone' && postOwnerIdForReply !== null && Number(userId) !== Number(postOwnerIdForReply)) {
+      if (replySetting === 'following') {
+        const followerRow = db.exec(
+          'SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ? LIMIT 1',
+          [userId, postOwnerIdForReply]
+        );
+        if (followerRow.length === 0 || followerRow[0].values.length === 0) {
+          return NextResponse.json({ error: 'この投稿には返信できません（フォロワーのみ）' }, { status: 403 });
+        }
+      } else if (replySetting === 'mentioned') {
+        const nameRow = db.exec('SELECT username FROM users WHERE id = ?', [userId]);
+        const myName = nameRow[0]?.values[0]?.[0] as string | undefined;
+        const mentionNames = (postContentForMention.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase());
+        const mentioned = !!myName && mentionNames.includes(myName.toLowerCase());
+        if (!mentioned) {
+          return NextResponse.json({ error: 'この投稿には返信できません（メンションされた人のみ）' }, { status: 403 });
+        }
+      }
     }
 
     // ユーザーが存在するか確認
@@ -226,7 +294,14 @@ export async function POST(
       [userId, postId, sanitizedContent]
     );
 
-    // 投稿のコメント数を更新
+    // 直前に挿入した返信のID（MAX(id) は同時投稿で競合するため使わない）
+    const insertedIdRow = db.exec('SELECT last_insert_rowid()');
+    const createdCommentId =
+      insertedIdRow.length > 0 && insertedIdRow[0].values.length > 0
+        ? Number(insertedIdRow[0].values[0][0])
+        : null;
+
+
     db.run(
       'UPDATE posts SET comments_count = comments_count + 1 WHERE id = ?',
       [postId]
@@ -236,12 +311,12 @@ export async function POST(
     const postOwnerResult = db.exec('SELECT user_id FROM posts WHERE id = ?', [postId]);
     if (postOwnerResult.length > 0 && postOwnerResult[0].values.length > 0) {
       const postOwnerId = postOwnerResult[0].values[0][0] as number;
-      const commentIdResult = db.exec('SELECT MAX(id) FROM comments');
-      const commentId = commentIdResult[0]?.values[0]?.[0] as number;
-      await createNotification(postOwnerId, userId, 'reply', postId, commentId);
+
+      await createNotification(postOwnerId, userId, 'comment', postId, createdCommentId ?? undefined);
       
       // 投稿者にコメント報酬を付与（自分自身へのコメントは除外、同じユーザーからの重複報酬も除外）
       if (postOwnerId !== userId) {
+        const releaseCommentRewardLock = await acquireKeyedLock('reward:comment:' + postId + ':' + userId);
         try {
           const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
           const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
@@ -254,6 +329,8 @@ export async function POST(
           }
         } catch (e) {
           console.error('Failed to add comment reward:', e);
+        } finally {
+          releaseCommentRewardLock();
         }
       }
     }
@@ -272,8 +349,8 @@ export async function POST(
         u.avatar_url
       FROM comments c
       JOIN users u ON c.user_id = u.id
-      WHERE c.id = (SELECT MAX(id) FROM comments)
-    `);
+      WHERE c.id = ?
+    `, [createdCommentId]);
 
     if (result.length === 0 || result[0].values.length === 0) {
       return NextResponse.json({ error: 'Failed to create comment' }, { status: 500 });

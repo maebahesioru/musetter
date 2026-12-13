@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   Ban,
   Trash2,
+  KeyRound,
   MoreHorizontal,
   XCircle,
   Loader2,
@@ -22,6 +23,7 @@ interface AdminUser {
   is_private: number;
   email_verified: number;
   verification_type: string | null;
+  is_suspended: number;
   posts_count: number;
   followers_count: number;
 }
@@ -73,6 +75,33 @@ export function UsersTab() {
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  const handleResetPassword = async (userId: number) => {
+    const token = getAdminToken();
+    if (!token) return;
+    setShowActionMenu(null);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Token": token,
+        },
+        body: JSON.stringify({ userId, action: "reset_password" }),
+      });
+      const result = await res.json();
+      if (res.ok) {
+        success(result.message);
+        if (result.resetUrl) {
+          window.prompt("パスワード再設定リンク（有効期限1時間）", result.resetUrl);
+        }
+      } else {
+        showError(result.error || "操作に失敗しました");
+      }
+    } catch {
+      showError("操作に失敗しました");
+    }
+  };
 
   const handleUserAction = async (
     userId: number,
@@ -159,6 +188,11 @@ export function UsersTab() {
                     {user.verification_type && (
                       <BadgeCheck className="h-4 w-4 text-blue-500" />
                     )}
+                    {user.is_suspended === 1 && (
+                      <span className="rounded-full bg-yellow-500/15 px-2 py-0.5 text-xs font-medium text-yellow-600">
+                        停止中
+                      </span>
+                    )}
                   </div>
                   <p className="text-sm text-muted-foreground">
                     @{user.username}
@@ -204,13 +238,36 @@ export function UsersTab() {
                           認証バッジを付与
                         </button>
                       )}
+                      {user.is_suspended === 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => handleUserAction(user.id, "unsuspend")}
+                          className="flex items-center gap-3 w-full px-4 py-2 hover:bg-secondary/50 text-sm text-green-600"
+                        >
+                          <Ban className="h-4 w-4" />
+                          アカウント停止を解除
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm("このアカウントを停止しますか？")) {
+                              handleUserAction(user.id, "suspend");
+                            }
+                          }}
+                          className="flex items-center gap-3 w-full px-4 py-2 hover:bg-secondary/50 text-sm text-yellow-500"
+                        >
+                          <Ban className="h-4 w-4" />
+                          アカウントを停止
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleUserAction(user.id, "suspend")}
-                        className="flex items-center gap-3 w-full px-4 py-2 hover:bg-secondary/50 text-sm text-yellow-500"
+                        onClick={() => handleResetPassword(user.id)}
+                        className="flex items-center gap-3 w-full px-4 py-2 hover:bg-secondary/50 text-sm"
                       >
-                        <Ban className="h-4 w-4" />
-                        アカウントを停止
+                        <KeyRound className="h-4 w-4" />
+                        パスワード再設定リンクを発行
                       </button>
                       <button
                         type="button"

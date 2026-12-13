@@ -1,16 +1,17 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 
-// トレンドキャッシュ（10分間有効）- トレンドは頻繁に変わらないため長めに
-let trendsCache: { data: any; timestamp: number } | null = null;
-const CACHE_TTL = 10 * 60 * 1000;
+import { getTrendsCache, setTrendsCache } from '@/lib/trendsCache';
+
+// トレンドキャッシュ（10分間有効）は src/lib/trendsCache.ts が保持する。
+// 投稿の作成・削除時は invalidateTrendsCache() で明示的に破棄される。
 
 export async function GET() {
   try {
     // キャッシュが有効ならそれを返す
-    const now = Date.now();
-    if (trendsCache && now - trendsCache.timestamp < CACHE_TTL) {
-      return NextResponse.json(trendsCache.data, {
+    const cached = getTrendsCache();
+    if (cached) {
+      return NextResponse.json(cached, {
         headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
@@ -19,27 +20,27 @@ export async function GET() {
     
     // 直近24時間の投稿を取得（または全投稿が少ない場合は全て）
     const result = db.exec(`
-      SELECT content FROM posts 
-      WHERE created_at >= datetime('now', '-24 hours')
-      AND (is_published = 1 OR is_published IS NULL)
-      ORDER BY created_at DESC
+      SELECT p.content FROM posts p
+      JOIN users u ON p.user_id = u.id
+      WHERE p.created_at >= datetime('now', '-24 hours')
+      AND (p.is_published = 1 OR p.is_published IS NULL)
+      AND u.is_private = 0
+      ORDER BY p.created_at DESC
       LIMIT 500
     `);
 
     if (result.length === 0 || result[0].values.length === 0) {
-      // 投稿がない場合は全投稿から取得
-      const allPosts = db.exec('SELECT content FROM posts ORDER BY created_at DESC LIMIT 100');
-      if (allPosts.length === 0) {
-        return NextResponse.json([]);
-      }
-      return NextResponse.json(extractTrends(allPosts[0].values.map(v => v[0] as string)));
+      // 直近24時間に投稿が無い場合は空のトレンド（過去の投稿をトレンド扱いしない）
+      return NextResponse.json(extractTrends([]), {
+        headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
+      });
     }
 
     const contents = result[0].values.map(v => v[0] as string);
     const trends = extractTrends(contents);
     
-    // キャッシュを更新
-    trendsCache = { data: trends, timestamp: Date.now() };
+    // キャッシュを更新（空の場合はキャッシュしない）
+    setTrendsCache(trends);
     
     return NextResponse.json(trends, {
       headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
@@ -82,7 +83,8 @@ function extractTrends(contents: string[]) {
     .map(([tag, count]) => ({
       category: 'トレンド',
       title: tag,
-      posts: count > 1 ? `${count}件のポスト` : null,
+      // 1件でも件数を出す（null だと UI 側に件数が出ず「?件」に見える）
+      posts: `${count}件のポスト`,
     }));
 
   // 単語トレンド（2回以上出現）

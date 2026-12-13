@@ -43,3 +43,28 @@ export async function acquirePostCreationLock(): Promise<() => void> {
     }
   };
 }
+
+// 任意のキー単位で処理を直列化するロック
+// 同一キーの処理は到着順に実行され、返り値の解放関数で次へ進む
+const keyedLockQueues = new Map<string, Promise<void>>();
+
+export async function acquireKeyedLock(key: string): Promise<() => void> {
+  const previous = keyedLockQueues.get(key) ?? Promise.resolve();
+  let resolveNext!: () => void;
+  const next = new Promise<void>((resolve) => {
+    resolveNext = resolve;
+  });
+  keyedLockQueues.set(key, next);
+
+  await previous;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    resolveNext();
+    if (keyedLockQueues.get(key) === next) {
+      keyedLockQueues.delete(key);
+    }
+  };
+}

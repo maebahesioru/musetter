@@ -9,6 +9,7 @@
 
 import { PostWithUser } from '../models/post';
 import { getDb } from '../db';
+import { parseDbDate } from "@/lib/utils/date";
 
 // ========================================
 // 感情分析（簡易版センチメント）
@@ -428,7 +429,7 @@ export async function analyzeUserBehavior(userId: number): Promise<UserBehavior>
   // アカウント年齢
   const userResult = db.exec('SELECT created_at FROM users WHERE id = ?', [userId]);
   const accountAgeDays = userResult.length > 0 
-    ? (Date.now() - new Date(userResult[0].values[0][0] as string).getTime()) / (1000 * 60 * 60 * 24)
+    ? (Date.now() - parseDbDate(userResult[0].values[0][0] as string).getTime()) / (1000 * 60 * 60 * 24)
     : 0;
   
   // セグメント判定

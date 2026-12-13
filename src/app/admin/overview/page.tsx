@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Users, FileText, Flag, RefreshCw, Coins } from "lucide-react";
+import { Users, FileText, Flag, Coins } from "lucide-react";
 import Link from "next/link";
 import { StatCard } from "../components";
 import { useAdmin } from "../context";
@@ -45,13 +45,6 @@ export default function OverviewPage() {
       <div className="mt-6">
         <h2 className="text-lg font-semibold mb-3">管理ツール</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Link href="/admin/mirror" className="flex items-center gap-3 p-4 bg-secondary/30 hover:bg-secondary/50 rounded-lg transition-colors">
-            <RefreshCw className="h-6 w-6 text-blue-400" />
-            <div>
-              <div className="font-medium">Twitter Mirror 管理</div>
-              <div className="text-sm text-muted-foreground">Xツイートの自動転載を管理</div>
-            </div>
-          </Link>
           <Link href="/admin/coins" className="flex items-center gap-3 p-4 bg-secondary/30 hover:bg-secondary/50 rounded-lg transition-colors">
             <Coins className="h-6 w-6 text-yellow-400" />
             <div>

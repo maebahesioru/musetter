@@ -1,66 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-
-// 管理者認証チェック
-function verifyAdmin(request: NextRequest): boolean {
-  const token = request.headers.get("X-Admin-Token");
-  if (!token) return false;
-  
-  try {
-    const decoded = atob(token);
-    const [id, password] = decoded.split(":");
-    return id === process.env.ADMIN_DASHBOARD_ID && password === process.env.ADMIN_DASHBOARD_PASSWORD;
-  } catch {
-    return false;
-  }
-}
-
-// アクティビティログテーブル作成
-async function ensureTable() {
-  const db = await getDb();
-  db.run(`
-    CREATE TABLE IF NOT EXISTS admin_activity_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      action TEXT NOT NULL,
-      target_type TEXT,
-      target_id INTEGER,
-      details TEXT,
-      admin_id TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
-  await saveDb();
-}
-
-// ログ記録用のヘルパー関数
-export async function logAdminActivity(
-  action: string,
-  targetType?: string,
-  targetId?: number,
-  details?: string,
-  adminId?: string
-) {
-  await ensureTable();
-  const db = await getDb();
-  db.run(
-    `INSERT INTO admin_activity_logs (action, target_type, target_id, details, admin_id) VALUES (?, ?, ?, ?, ?)`,
-    [action, targetType || null, targetId || null, details || null, adminId || "admin"]
-  );
-  await saveDb();
-}
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { parseBoundedInt } from "@/lib/queryParams";
+import { ensureAdminActivityTable, logAdminActivity } from "@/lib/adminActivityLog";
 
 // アクティビティログ一覧取得
 export async function GET(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
-    await ensureTable();
+    await ensureAdminActivityTable();
     const db = await getDb();
     const { searchParams } = new URL(request.url);
-    const limit = parseInt(searchParams.get("limit") || "100");
-    const offset = parseInt(searchParams.get("offset") || "0");
+    const limit = parseBoundedInt(searchParams.get("limit"), 100, 1, 200);
+    const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
     const action = searchParams.get("action");
 
     let query = `SELECT * FROM admin_activity_logs`;
@@ -99,15 +53,14 @@ export async function GET(request: NextRequest) {
 
 // ログ削除（古いログのクリーンアップ）
 export async function DELETE(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
-    await ensureTable();
+    await ensureAdminActivityTable();
     const db = await getDb();
     const { searchParams } = new URL(request.url);
-    const days = parseInt(searchParams.get("days") || "30");
+    const days = parseBoundedInt(searchParams.get("days"), 30, 1, 3650);
 
     db.run(
       `DELETE FROM admin_activity_logs WHERE created_at < datetime('now', '-' || ? || ' days')`,

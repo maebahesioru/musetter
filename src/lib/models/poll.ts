@@ -1,4 +1,5 @@
 import { getDb } from '../db';
+import { parseDbDate } from '@/lib/utils/date';
 
 export interface PollOption {
   id: number;
@@ -65,12 +66,15 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
     }
   }
 
+  const isEnded = new Date() > parseDbDate(pollRow[3] as string);
+  const showResults = hasVoted || isEnded;
+
   return {
     id: pollId,
     post_id: pollRow[1] as number,
     duration_minutes: pollRow[2] as number,
     ends_at: pollRow[3] as string,
-    options,
+    options: showResults ? options : options.map((opt) => ({ ...opt, votes_count: 0 })),
     total_votes: totalVotes,
     has_voted: hasVoted,
     user_vote_option_id: userVoteOptionId,
@@ -151,10 +155,12 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
     const options = optionsByPollId.get(pollId) || [];
     const totalVotes = options.reduce((sum, opt) => sum + opt.votes_count, 0);
     const userVoteOptionId = userVotes.get(pollId);
+    const isEnded = new Date() > parseDbDate(pollData.ends_at);
+    const showResults = userVoteOptionId !== undefined || isEnded;
 
     pollsMap.set(pollData.post_id, {
       ...pollData,
-      options,
+      options: showResults ? options : options.map((opt) => ({ ...opt, votes_count: 0 })),
       total_votes: totalVotes,
       has_voted: userVoteOptionId !== undefined,
       user_vote_option_id: userVoteOptionId,

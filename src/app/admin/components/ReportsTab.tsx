@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Report {
   id: number;
@@ -96,7 +97,7 @@ export function ReportsTab({ reports, loading, onAction }: ReportsTabProps) {
                 <p className="text-sm text-muted-foreground">詳細: {report.description}</p>
               )}
               <p className="text-xs text-muted-foreground mt-2">
-                {new Date(report.created_at).toLocaleString("ja-JP")}
+                {parseDbDate(report.created_at).toLocaleString("ja-JP")}
               </p>
             </div>
             {report.status === "pending" && (

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { parseStrictId } from "@/lib/queryParams";
 
 // ミュート状態を取得
 export async function GET(
@@ -15,7 +17,10 @@ export async function GET(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
+    const targetUserId = parseStrictId(id);
+    if (targetUserId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
     const currentUserId = request.nextUrl.searchParams.get("userId");
 
     // 認証済みユーザーと一致するか確認
@@ -55,12 +60,26 @@ export async function POST(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
-    const { userId } = await request.json();
+    const targetUserId = parseStrictId(id);
+    if (targetUserId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+    const { userId } = await readJsonSafe(request);
 
     // 認証済みユーザーと一致するか確認
-    if (!userId || userId !== authUser.userId) {
+    if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return NextResponse.json({ error: "ユーザーIDが不正です" }, { status: 400 });
+    }
+
+    {
+      const targetCheck = (await getDb()).exec("SELECT id FROM users WHERE id = ?", [targetUserId]);
+      if (targetCheck.length === 0 || targetCheck[0].values.length === 0) {
+        return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
+      }
     }
 
     const db = await getDb();
@@ -70,6 +89,10 @@ export async function POST(
       "SELECT id FROM user_mutes WHERE user_id = ? AND muted_user_id = ?",
       [userId, targetUserId]
     );
+
+    if (Number(userId) === targetUserId) {
+      return NextResponse.json({ error: "自分自身をミュートすることはできません" }, { status: 400 });
+    }
 
     if (existing.length > 0 && existing[0].values.length > 0) {
       return NextResponse.json({ success: true, muted: true });
@@ -107,12 +130,26 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
-    const { userId } = await request.json();
+    const targetUserId = parseStrictId(id);
+    if (targetUserId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+    const { userId } = await readJsonSafe(request);
 
     // 認証済みユーザーと一致するか確認
-    if (!userId || userId !== authUser.userId) {
+    if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return NextResponse.json({ error: "ユーザーIDが不正です" }, { status: 400 });
+    }
+
+    {
+      const targetCheck = (await getDb()).exec("SELECT id FROM users WHERE id = ?", [targetUserId]);
+      if (targetCheck.length === 0 || targetCheck[0].values.length === 0) {
+        return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
+      }
     }
 
     const db = await getDb();

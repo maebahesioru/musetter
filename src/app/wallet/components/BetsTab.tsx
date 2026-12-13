@@ -10,9 +10,9 @@ interface Bet {
   multiplier: number;
   status: string;
   payout: number;
-  post_content: string;
-  post_likes: number;
-  username: string;
+  post_content: string | null;
+  post_likes: number | null;
+  username: string | null;
 }
 
 interface BetsTabProps {
@@ -34,12 +34,12 @@ export function BetsTab({ bets }: BetsTabProps) {
         >
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0">
-              <p className="text-sm text-muted-foreground">@{bet.username}</p>
-              <p className="text-sm truncate">{bet.post_content}</p>
+              <p className="text-sm text-muted-foreground">{bet.username ? "@" + bet.username : "（削除された投稿）"}</p>
+              <p className="text-sm truncate">{bet.post_content ?? "（削除された投稿）"}</p>
               <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                 <span>目標: {bet.target_likes}いいね</span>
                 <span>•</span>
-                <span>現在: {bet.post_likes}いいね</span>
+                <span>現在: {bet.post_likes ?? "―"}いいね</span>
                 <span>•</span>
                 <span>{bet.multiplier}倍</span>
               </div>

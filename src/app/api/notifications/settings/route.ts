@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { requireCSRF } from "@/lib/middleware/auth";
 
 // 通知設定を取得
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -45,10 +49,22 @@ export async function GET(request: NextRequest) {
 // 通知設定を更新
 export async function PUT(request: NextRequest) {
   try {
-    const { userId, settings } = await request.json();
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+    const { userId, settings } = await readJsonSafe(request);
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId || !settings) {
       return NextResponse.json({ error: "userId and settings are required" }, { status: 400 });
+    }
+    if (typeof settings !== "object" || Array.isArray(settings)) {
+      return NextResponse.json({ error: "settings はオブジェクトで指定してください" }, { status: 400 });
+    }
+    const settingKeys = ["likes", "retweets", "replies", "follows", "mentions"];
+    for (const key of settingKeys) {
+      if (typeof settings[key] !== "boolean") {
+        return NextResponse.json({ error: "settings." + key + " は真偽値で指定してください" }, { status: 400 });
+      }
     }
 
     const db = await getDb();

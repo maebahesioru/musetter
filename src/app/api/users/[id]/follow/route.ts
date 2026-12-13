@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { followUser, unfollowUser, isFollowing, getFollowStats } from "@/lib/models/follow";
 import { getUserById } from "@/lib/models/user";
 import { createNotification } from "@/lib/models/notification";
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+import { parseStrictId } from "@/lib/queryParams";
+import { getViewerId } from "@/lib/privacy";
 
 // フォロー状態を取得
 export async function GET(
@@ -12,14 +14,14 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const targetUserId = parseInt(id);
+    const targetUserId = parseStrictId(id);
     
-    if (isNaN(targetUserId)) {
+    if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    // クエリパラメータから現在のユーザーIDを取得
-    const currentUserId = request.nextUrl.searchParams.get("currentUserId");
+    // 閲覧者はトークンから解決する。クエリの currentUserId は信用しない。
+    const viewerId = await getViewerId(request);
     
     // フォロー統計を取得
     const stats = await getFollowStats(targetUserId);
@@ -27,11 +29,10 @@ export async function GET(
     // 現在のユーザーがフォローしているかチェック
     let isFollowingUser = false;
     let isFollowedByUser = false;
-    if (currentUserId) {
-      const currentUserIdNum = parseInt(currentUserId);
-      isFollowingUser = await isFollowing(currentUserIdNum, targetUserId);
+    if (viewerId !== null) {
+      isFollowingUser = await isFollowing(viewerId, targetUserId);
       // 相手が自分をフォローしているかチェック
-      isFollowedByUser = await isFollowing(targetUserId, currentUserIdNum);
+      isFollowedByUser = await isFollowing(targetUserId, viewerId);
     }
 
     return NextResponse.json({
@@ -51,6 +52,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -59,9 +63,9 @@ export async function POST(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
+    const targetUserId = parseStrictId(id);
     
-    if (isNaN(targetUserId)) {
+    if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
@@ -87,6 +91,34 @@ export async function POST(
     // 自分自身をフォローしようとした場合はエラー
     if (followerId === targetUserId) {
       return NextResponse.json({ error: "自分自身をフォローすることはできません" }, { status: 400 });
+    }
+
+    // ブロック関係にある場合はフォローできない
+    const { isBlockedBetween } = await import("@/lib/privacy");
+    if (await isBlockedBetween(followerId, targetUserId)) {
+      return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
+    }
+
+    // 非公開アカウントはフォローリクエストとして扱う
+    // 注意: getUserById は PUBLIC_COLUMNS のみ返すため is_private を含まない。
+    // ここで targetUser.is_private を見ると常に undefined になり鍵アカ判定が効かない。
+    const { isPrivateUser } = await import("@/lib/privacy");
+    if (await isPrivateUser(targetUserId)) {
+      const { sendFollowRequest } = await import("@/lib/models/follow");
+      // 送信できたときだけ通知を作る。既に保留中の場合は INSERT が UNIQUE 制約で
+      // 失敗するが、以前は戻り値を見ずに成功応答と通知を返していた。
+      const sent = await sendFollowRequest(followerId, targetUserId);
+      if (sent) {
+        await createNotification(targetUserId, followerId, "follow");
+      }
+      return NextResponse.json({
+        success: true,
+        status: "pending",
+        isFollowing: false,
+        message: sent
+          ? "フォローリクエストを送信しました"
+          : "既にフォローリクエストを送信済みです",
+      });
     }
 
     const result = await followUser(followerId, targetUserId);
@@ -134,8 +166,7 @@ export async function POST(
     });
   } catch (error) {
     console.error("Failed to follow user:", error);
-    const message = error instanceof Error ? error.message : "Failed to follow user";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "フォロー処理に失敗しました" }, { status: 500 });
   }
 }
 
@@ -145,6 +176,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -152,9 +186,9 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const targetUserId = parseInt(id);
+    const targetUserId = parseStrictId(id);
     
-    if (isNaN(targetUserId)) {
+    if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
@@ -162,6 +196,11 @@ export async function DELETE(
     const followerId = authUser.userId;
 
     await unfollowUser(followerId, targetUserId);
+    // 保留中のフォローリクエストも取り消す
+    try {
+      const { rejectFollowRequest } = await import("@/lib/models/follow");
+      await rejectFollowRequest(followerId, targetUserId);
+    } catch { /* ignore */ }
     const stats = await getFollowStats(targetUserId);
 
     return NextResponse.json({

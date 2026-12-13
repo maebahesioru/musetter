@@ -10,12 +10,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
   }
 
-  // JWTトークンから認証済みユーザーを取得
+  // 未読数は本人しか見られない。
+  // 以前は未認証でも userId を指定すれば任意ユーザーの未読数が取れた（存在オラクル）。
+  // サイドバーはログイン時に発行される HttpOnly Cookie の accessToken で認証されるため、
+  // 認証必須にしても表示は壊れない。
   const authUser = await verifyAccessToken(request);
-  
-  // 認証がない場合でも、userIdパラメータで未読数を取得可能（サイドバー表示用）
-  // ただし、認証がある場合は自分の未読数のみ取得可能
-  if (authUser && authUser.userId !== parseInt(userId)) {
+  if (!authUser) {
+    return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
+  }
+
+  if (authUser.userId !== parseInt(userId)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 

@@ -20,9 +20,10 @@ interface ListInfoProps {
   list: List;
   onFollow: () => void;
   onAddMember: () => void;
+  onShowMembers: () => void;
 }
 
-export function ListInfo({ list, onFollow, onAddMember }: ListInfoProps) {
+export function ListInfo({ list, onFollow, onAddMember, onShowMembers }: ListInfoProps) {
   return (
     <>
       {list.cover_image_url && (
@@ -33,9 +34,9 @@ export function ListInfo({ list, onFollow, onAddMember }: ListInfoProps) {
       <div className="px-4 py-4 border-b border-border">
         {list.description && <p className="text-foreground/80 mb-3">{list.description}</p>}
         <div className="flex items-center gap-4 text-sm">
-          <Link href={`/lists/${list.id}/members`} className="hover:underline">
+          <button type="button" onClick={onShowMembers} className="hover:underline">
             <span className="font-bold">{list.member_count}</span><span className="text-muted-foreground"> メンバー</span>
-          </Link>
+          </button>
           <span className="text-muted-foreground"><span className="font-bold text-foreground">{list.follower_count}</span> フォロワー</span>
         </div>
         <div className="flex items-center gap-2 mt-3">

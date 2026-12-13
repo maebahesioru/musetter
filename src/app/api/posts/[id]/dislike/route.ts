@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function validateId(id: string): number | null {
-  const num = parseInt(id);
-  if (isNaN(num) || num <= 0) return null;
+  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
+  if (!/^[0-9]+$/.test(id)) return null;
+  const num = Number.parseInt(id, 10);
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
@@ -15,6 +17,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -26,6 +31,15 @@ export async function POST(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
+    // 対象が存在しない場合は404（孤児行の作成を防ぐ）
+    {
+      const { getDb: getDbGuard } = await import("@/lib/db");
+      const dbGuard = await getDbGuard();
+      const guardResult = dbGuard.exec("SELECT 1 FROM posts WHERE id = ? LIMIT 1", [postId]);
+      if (guardResult.length === 0 || guardResult[0].values.length === 0) {
+        return NextResponse.json({ error: "Post not found" }, { status: 404 });
+      }
+    }
     const rateLimit = checkRateLimit(`dislike:${authUser.userId}`, rateLimitPresets.engagement);
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -35,6 +49,13 @@ export async function POST(
     }
 
     const userId = authUser.userId;
+    // ブロック関係・非公開アカウントの投稿には反応できない
+    {
+      const { canInteractWithPost } = await import("@/lib/privacy");
+      if (!(await canInteractWithPost(userId, postId))) {
+        return NextResponse.json({ error: "この投稿には反応できません" }, { status: 403 });
+      }
+    }
     const db = await getDb();
 
     // 既にタタナイしているか確認
@@ -43,7 +64,7 @@ export async function POST(
       [userId, postId]
     );
     if (existing.length > 0 && existing[0].values.length > 0) {
-      return NextResponse.json({ error: "Already disliked", disliked: true }, { status: 400 });
+      return NextResponse.json({ success: true, disliked: true, already: true });
     }
 
     // いいねしている場合は削除
@@ -74,6 +95,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -93,7 +117,7 @@ export async function DELETE(
       [userId, postId]
     );
     if (existing.length === 0 || existing[0].values.length === 0) {
-      return NextResponse.json({ error: "Not disliked", disliked: false }, { status: 400 });
+      return NextResponse.json({ success: true, disliked: false, already: true });
     }
 
     db.run("DELETE FROM dislikes WHERE user_id = ? AND post_id = ?", [userId, postId]);
@@ -119,15 +143,11 @@ export async function GET(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    const { searchParams } = new URL(request.url);
-    const userIdStr = searchParams.get("userId");
-    if (!userIdStr) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
-    }
-
-    const userId = validateId(userIdStr);
+    // 状態はクエリ userId ではなくトークン/Cookie 由来の閲覧者で判定する
+    const { getViewerId } = await import("@/lib/privacy");
+    const userId = await getViewerId(request);
     if (!userId) {
-      return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
+      return NextResponse.json({ disliked: false });
     }
 
     const db = await getDb();

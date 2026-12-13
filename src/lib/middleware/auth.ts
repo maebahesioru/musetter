@@ -1,115 +1,149 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken, TokenPayload } from "@/lib/jwt";
-import { getSessionByToken, updateSessionLastUsed } from "@/lib/session";
+import { getSessionByToken, getSessionById, updateSessionLastUsed } from "@/lib/session";
+import { parseDbDate } from "@/lib/utils/date";
 
 export interface AuthenticatedRequest extends NextRequest {
   user?: TokenPayload;
 }
 
 // 信頼できるプロキシのリスト（本番環境で設定）
-const TRUSTED_PROXIES = process.env.TRUSTED_PROXIES?.split(",") || [];
+const TRUSTED_PROXIES = new Set(
+  (process.env.TRUSTED_PROXIES || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
+);
+
+function headerIps(value: string | null): string[] {
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((part) => part.trim().toLowerCase().replace(/^::ffff:/, ""))
+    .filter((ip) => ip.length > 0 && ip !== "unknown");
+}
 
 // 安全なIPアドレス取得（プロキシ偽装対策）
+// cf-connecting-ip と x-real-ip の無条件信頼は、TRUSTED_PROXIES が宣言された
+// 環境（信頼プロキシ配下でのみ到達できる）でのみ行う。未宣言環境では origin を
+// 直に叩ける者がこれらのヘッダを偽装し、IP ベースのレート制限と閲覧数の
+// 重複排除を回避できてしまうため。
 export function getClientIp(request: NextRequest): string {
-  // 信頼できるプロキシからのリクエストのみx-forwarded-forを信頼
-  const connectionIp = request.headers.get("x-real-ip") || "unknown";
-  
-  if (TRUSTED_PROXIES.length > 0) {
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    if (forwardedFor) {
-      // 最初のIPを取得（クライアントIP）
-      const ips = forwardedFor.split(",").map(ip => ip.trim());
-      // 信頼できるプロキシチェーンを検証
-      if (ips.length > 0) {
-        return ips[0];
+  const realIp = headerIps(request.headers.get("x-real-ip"))[0] ?? null;
+  const forwardedFor = headerIps(request.headers.get("x-forwarded-for"));
+
+  // 信頼できるプロキシが設定されている場合、XFF を右端から走査する。
+  // 右端が信頼プロキシのときだけ XFF 全体を信頼し、信頼ホップを読み飛ばして
+  // 最初に現れる非信頼ホップをクライアントIPとして採用する。
+  // 右端が信頼プロキシでなければ、XFF は偽装可能とみなして使わない。
+  if (TRUSTED_PROXIES.size > 0) {
+    // プロキシ配下でのみ到達できる環境では Cloudflare ヘッダを最優先で信じる
+    const cfConnectingIp = headerIps(request.headers.get("cf-connecting-ip"))[0];
+    if (cfConnectingIp) return cfConnectingIp;
+
+    const lastHop = forwardedFor[forwardedFor.length - 1];
+    if (lastHop && TRUSTED_PROXIES.has(lastHop)) {
+      for (let i = forwardedFor.length - 1; i >= 0; i--) {
+        const ip = forwardedFor[i];
+        if (!TRUSTED_PROXIES.has(ip)) return ip;
       }
     }
+    // XFF の右端が信頼プロキシでない場合、x-real-ip は直前プロキシから見た
+    // アドレス（共有され得る）でありクライアントIPではないため採用しない。
+    // ただし XFF が単一要素の場合は、直前ホップが唯一の情報源として残る。
+    if (forwardedFor.length === 1) return forwardedFor[0];
+    return "unknown";
+  } else if (
+    forwardedFor.length > 1 &&
+    realIp &&
+    forwardedFor[forwardedFor.length - 1] === realIp
+  ) {
+    // TRUSTED_PROXIES 未設定時の後方互換。Traefik が付けた末尾と x-real-ip が
+    // 一致する場合だけ、その1つ手前を実クライアントとして扱う。
+    return forwardedFor[forwardedFor.length - 2];
   }
-  
-  return connectionIp;
+
+  // TRUSTED_PROXIES 未設定時は x-real-ip を無条件信頼しない（偽装可能）。
+  // 末尾一致の後方互換分岐（上）と単一 XFF のみを採用する。
+  if (forwardedFor.length === 1) return forwardedFor[0];
+  return "unknown";
+}
+
+// 停止（BAN）されたユーザーかどうか。DB 障害時は「停止していない」として扱う（可用性優先）。
+export async function isUserSuspended(userId: number): Promise<boolean> {
+  try {
+    const { getDb } = await import("@/lib/db");
+    const db = await getDb();
+    const result = db.exec("SELECT is_suspended FROM users WHERE id = ?", [userId]);
+    if (!result.length || !result[0].values.length) return false;
+    return Number(result[0].values[0][0]) === 1;
+  } catch (error) {
+    console.error("Suspension check failed:", error);
+    return false;
+  }
+}
+async function validateAccessPayload(payload: TokenPayload): Promise<TokenPayload | null> {
+  // ログアウト（セッション削除）後に残ったアクセストークンは失効させる
+  const sessionId = Number(payload.sid);
+  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) return null;
+  const session = await getSessionById(sessionId);
+  if (!session) return null;
+  if (Number(session.user_id) !== Number(payload.userId)) return null;
+  if (parseDbDate(session.expires_at) < new Date()) return null;
+  // 停止されたアカウントのアクセストークンは無効として扱う
+  if (await isUserSuspended(payload.userId)) return null;
+  return payload;
+}
+
+// アクセストークン文字列を検証する（Cookie 以外の文脈からも利用）
+export async function verifyAccessTokenValue(token: string | null): Promise<TokenPayload | null> {
+  if (!token) return null;
+  const payload = await verifyToken(token);
+  if (!payload || payload.type !== "access") return null;
+  return validateAccessPayload(payload);
 }
 
 // アクセストークンを検証
 export async function verifyAccessToken(request: NextRequest): Promise<TokenPayload | null> {
   const authHeader = request.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return null;
+  const headerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
+  // Authorizationヘッダーを付けずに fetch している画面（ブックマーク・検索履歴など）でも
+  // 認証が通るように、HttpOnly Cookie の accessToken にフォールバックする。
+  // 書き込み系は requireCSRF（Cookie と X-CSRF-Token の一致）で別途守られている。
+  const cookieToken = request.cookies.get("accessToken")?.value ?? null;
+
+  for (const token of [headerToken, cookieToken]) {
+    if (!token) continue;
+    const payload = await verifyToken(token);
+    if (payload && payload.type === "access") {
+      return validateAccessPayload(payload);
+    }
   }
 
-  const token = authHeader.substring(7);
-  const payload = await verifyToken(token);
-  
-  if (!payload || payload.type !== "access") {
-    return null;
-  }
-
-  return payload;
+  return null;
 }
 
 // リフレッシュトークンを検証
-export async function verifyRefreshTokenFromCookie(request: NextRequest): Promise<TokenPayload | null> {
-  const refreshToken = request.cookies.get("refreshToken")?.value;
-  if (!refreshToken) {
-    return null;
-  }
-
-  const payload = await verifyToken(refreshToken);
-  if (!payload || payload.type !== "refresh") {
-    return null;
-  }
-
-  // セッションが有効か確認
-  const session = await getSessionByToken(refreshToken);
-  if (!session || new Date(session.expires_at) < new Date()) {
-    return null;
-  }
-
-  // 最終使用日時を更新
-  await updateSessionLastUsed(session.id);
-
-  return payload;
-}
 
 // 認証が必要なAPIのラッパー
-export function withAuth(
-  handler: (request: NextRequest, user: TokenPayload) => Promise<NextResponse>
-) {
-  return async (request: NextRequest) => {
-    const user = await verifyAccessToken(request);
-    
-    if (!user) {
-      return NextResponse.json(
-        { error: "認証が必要です" },
-        { status: 401 }
-      );
-    }
-
-    return handler(request, user);
-  };
-}
 
 // CSRFトークンを検証（強化版）
 export function verifyCSRFToken(request: NextRequest): boolean {
   const csrfHeader = request.headers.get("x-csrf-token");
   const csrfCookie = request.cookies.get("csrfToken")?.value;
   
-  // デバッグログ
-  console.log("CSRF Debug - Header:", csrfHeader?.substring(0, 10) + "...", "Cookie:", csrfCookie?.substring(0, 10) + "...");
   
   if (!csrfHeader || !csrfCookie) {
-    console.log("CSRF Debug - Missing token. Header:", !!csrfHeader, "Cookie:", !!csrfCookie);
     return false;
   }
 
   // 最小長チェック
   if (csrfHeader.length < 32 || csrfCookie.length < 32) {
-    console.log("CSRF Debug - Token too short. Header length:", csrfHeader.length, "Cookie length:", csrfCookie.length);
     return false;
   }
 
   // タイミング攻撃を防ぐため、定数時間比較を使用
   if (csrfHeader.length !== csrfCookie.length) {
-    console.log("CSRF Debug - Length mismatch. Header:", csrfHeader.length, "Cookie:", csrfCookie.length);
     return false;
   }
   
@@ -118,9 +152,6 @@ export function verifyCSRFToken(request: NextRequest): boolean {
     result |= csrfHeader.charCodeAt(i) ^ csrfCookie.charCodeAt(i);
   }
   
-  if (result !== 0) {
-    console.log("CSRF Debug - Token mismatch");
-  }
   
   return result === 0;
 }
@@ -140,39 +171,5 @@ export function requireCSRF(request: NextRequest): NextResponse | null {
 }
 
 // 認証とCSRF検証を組み合わせたラッパー（状態変更APIに使用）
-export function withAuthAndCSRF(
-  handler: (request: NextRequest, user: TokenPayload) => Promise<NextResponse>
-) {
-  return async (request: NextRequest) => {
-    // CSRF検証（POST, PUT, DELETE, PATCHのみ）
-    const method = request.method.toUpperCase();
-    if (["POST", "PUT", "DELETE", "PATCH"].includes(method)) {
-      if (!verifyCSRFToken(request)) {
-        return NextResponse.json(
-          { error: "CSRFトークンが無効です" },
-          { status: 403 }
-        );
-      }
-    }
-
-    const user = await verifyAccessToken(request);
-    
-    if (!user) {
-      return NextResponse.json(
-        { error: "認証が必要です" },
-        { status: 401 }
-      );
-    }
-
-    return handler(request, user);
-  };
-}
 
 // レスポンスにセキュリティヘッダーを追加
-export function addSecurityHeaders(response: NextResponse): NextResponse {
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("X-XSS-Protection", "1; mode=block");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  return response;
-}

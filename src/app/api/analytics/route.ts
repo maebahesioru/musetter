@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { toDbFormat } from "@/lib/utils/date";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
     const period = searchParams.get("period") || "28d";
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -18,7 +21,8 @@ export async function GET(request: NextRequest) {
     const days = period === "7d" ? 7 : period === "90d" ? 90 : 28;
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
-    const startDateStr = startDate.toISOString();
+    // posts.created_at は UTC naive なので、比較用の境界も naive に揃える
+    const startDateStr = toDbFormat(startDate);
 
     // 投稿数
     const postsResult = db.exec(

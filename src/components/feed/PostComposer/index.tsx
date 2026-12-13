@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useMaxPostLength } from "@/lib/hooks/useMaxPostLength";
 import { Image, Smile, CalendarClock, List, AlignLeft } from "lucide-react";
 import { ThreadComposer } from "@/components/feed/ThreadComposer";
 import { MediaPreview } from "@/components/feed/PostComposer/MediaPreview";
@@ -30,6 +31,7 @@ interface PostComposerProps {
 }
 
 export function PostComposer({ onPostCreated }: PostComposerProps) {
+  const maxPostLength = useMaxPostLength();
   const { user, getAuthHeaders, refreshAccessToken } = useAuth();
   const [content, setContent] = useState("");
   const [isPosting, setIsPosting] = useState(false);
@@ -196,9 +198,12 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
         setContent("");
         if (editorRef.current) editorRef.current.innerHTML = "";
         fetchDrafts();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || "下書きの保存に失敗しました");
       }
     } catch {
-      /* ignore */
+      alert("下書きの保存に失敗しました");
     } finally {
       setIsSavingDraft(false);
     }
@@ -311,7 +316,7 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
         };
       }
       if (showScheduler && scheduledDate && scheduledTime) {
-        postData.scheduledAt = `${scheduledDate}T${scheduledTime}`;
+        postData.scheduledAt = new Date(`${scheduledDate}T${scheduledTime}`).toISOString();
       }
 
       const response = await fetch("/api/posts", {
@@ -359,7 +364,7 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
       )}
       <div className="flex gap-4">
         <img src={user?.avatarUrl || "/default-avatar.png"} alt="アバター" className="h-10 w-10 flex-shrink-0 rounded-full object-cover" />
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <div
             ref={editorRef}
             contentEditable
@@ -379,8 +384,8 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
               </Suspense>
             </div>
           )}
-          <div className="mt-2 flex items-center justify-between">
-            <div className="flex gap-1 text-primary">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-y-2">
+            <div className="flex flex-wrap gap-1 text-primary">
               <input ref={fileInputRef} type="file" accept="image/*,video/*,audio/*,.gif" onChange={handleFileSelect} className="hidden" aria-label="メディアファイルを選択" multiple />
               <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-full p-2 hover:bg-primary/10 transition-colors" aria-label="メディアを追加"><Image className="h-5 w-5" /></button>
               <button type="button" onClick={() => { setShowPollCreator(!showPollCreator); setShowScheduler(false); }} className={`rounded-full p-2 hover:bg-primary/10 transition-colors ${showPollCreator ? "bg-primary/10" : ""}`} aria-label="投票を作成"><List className="h-5 w-5" /></button>
@@ -392,14 +397,14 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
               {content.length > 0 && (
                 <div className="flex items-center gap-2">
                   <svg className="w-5 h-5" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="10" fill="none" stroke={content.length > 280 ? "#f4212e" : content.length > 260 ? "#ffd400" : "currentColor"} strokeWidth="2" className="text-muted-foreground/30" />
-                    <circle cx="12" cy="12" r="10" fill="none" stroke={content.length > 280 ? "#f4212e" : content.length > 260 ? "#ffd400" : "#1d9bf0"} strokeWidth="2" strokeDasharray={`${Math.min(content.length / 280, 1) * 62.83} 62.83`} strokeLinecap="round" transform="rotate(-90 12 12)" />
+                    <circle cx="12" cy="12" r="10" fill="none" stroke={content.length > maxPostLength ? "#f4212e" : content.length > maxPostLength - 20 ? "#ffd400" : "currentColor"} strokeWidth="2" className="text-muted-foreground/30" />
+                    <circle cx="12" cy="12" r="10" fill="none" stroke={content.length > maxPostLength ? "#f4212e" : content.length > maxPostLength - 20 ? "#ffd400" : "#1d9bf0"} strokeWidth="2" strokeDasharray={`${Math.min(content.length / maxPostLength, 1) * 62.83} 62.83`} strokeLinecap="round" transform="rotate(-90 12 12)" />
                   </svg>
-                  {content.length > 260 && <span className={`text-sm ${content.length > 280 ? "text-red-500" : "text-yellow-500"}`}>{280 - content.length}</span>}
+                  {content.length > maxPostLength - 20 && <span className={`text-sm ${content.length > maxPostLength ? "text-red-500" : "text-yellow-500"}`}>{maxPostLength - content.length}</span>}
                 </div>
               )}
               <button type="button" onClick={() => setShowThreadComposer(true)} className="rounded-full p-2 hover:bg-primary/10 transition-colors text-primary" aria-label="スレッドを作成" title="スレッドを作成"><AlignLeft className="h-5 w-5" /></button>
-              <button type="button" onClick={handlePost} disabled={isEmpty || isPosting || content.length > 280} className="post-button rounded-full px-4 py-1.5 font-bold whitespace-nowrap disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:cursor-not-allowed">
+              <button type="button" onClick={handlePost} disabled={isEmpty || isPosting || content.length > maxPostLength} className="post-button rounded-full px-4 py-1.5 font-bold whitespace-nowrap disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:cursor-not-allowed">
                 {isPosting ? "投稿中..." : showScheduler && scheduledDate ? "予約する" : "ポストする"}
               </button>
             </div>

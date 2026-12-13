@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { parseStrictId } from "@/lib/queryParams";
 
 // ユーザーの認証バッジ状態を取得
 export async function GET(
@@ -8,9 +9,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const userId = parseInt(id);
+    const userId = parseStrictId(id);
 
-    if (isNaN(userId) || userId <= 0) {
+    if (userId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
@@ -18,7 +19,7 @@ export async function GET(
     const result = db.exec(
       `SELECT verification_type, verified_at, expires_at 
        FROM user_verifications 
-       WHERE user_id = ? AND (expires_at IS NULL OR expires_at > datetime('now'))`,
+       WHERE user_id = ? AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))`,
       [userId]
     );
 

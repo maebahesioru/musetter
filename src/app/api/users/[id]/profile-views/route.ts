@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { getDb, saveDbSoon } from "@/lib/db";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { parseStrictId } from "@/lib/queryParams";
+import { isBlockedBetween } from "@/lib/privacy";
 
 // プロフィール閲覧を記録
 export async function POST(
@@ -8,13 +10,19 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ success: false });
     }
 
     const { id } = await params;
-    const profileUserId = parseInt(id);
+    const profileUserId = parseStrictId(id);
+    if (profileUserId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
 
     // 自分のプロフィールは記録しない
     if (profileUserId === authUser.userId) {
@@ -22,6 +30,17 @@ export async function POST(
     }
 
     const db = await getDb();
+
+    // 存在しないユーザーへの閲覧記録は作らない
+    const targetUser = db.exec("SELECT id FROM users WHERE id = ?", [profileUserId]);
+    if (targetUser.length === 0 || targetUser[0].values.length === 0) {
+      return NextResponse.json({ success: true });
+    }
+
+    // ブロック関係にある相手の閲覧は記録しない
+    if (await isBlockedBetween(authUser.userId, profileUserId)) {
+      return NextResponse.json({ success: true });
+    }
 
     // 同じユーザーからの閲覧は1時間に1回まで記録
     const recentView = db.exec(
@@ -40,7 +59,7 @@ export async function POST(
       [profileUserId, authUser.userId]
     );
 
-    await saveDb();
+    void saveDbSoon();
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -61,12 +80,16 @@ export async function GET(
     }
 
     const { id } = await params;
-    const profileUserId = parseInt(id);
+    const profileUserId = parseStrictId(id);
+    if (profileUserId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
 
     // 自分のプロフィールの閲覧者のみ取得可能
     if (profileUserId !== authUser.userId) {
       return NextResponse.json({ error: "権限がありません" }, { status: 403 });
     }
+
 
     const db = await getDb();
     
@@ -78,10 +101,15 @@ export async function GET(
        FROM profile_views pv
        JOIN users u ON u.id = pv.viewer_user_id
        WHERE pv.profile_user_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.user_id = ? AND b.blocked_user_id = u.id)
+              OR (b.user_id = u.id AND b.blocked_user_id = ?)
+         )
        GROUP BY pv.viewer_user_id
        ORDER BY last_viewed_at DESC
        LIMIT 100`,
-      [profileUserId]
+      [profileUserId, authUser.userId, authUser.userId]
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

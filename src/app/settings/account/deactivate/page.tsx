@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowLeft, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { authHeaders } from "@/lib/apiAuth";
 
 export default function DeactivatePage() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function DeactivatePage() {
     try {
       const res = await fetch(`/api/users/${userId}`, {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ password }),
       });
 

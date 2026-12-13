@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { X, TrendingUp, Target } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
+import { parseIntegerAmount } from '@/lib/amountInput';
 
 interface BetModalProps {
   isOpen: boolean;
@@ -58,9 +59,9 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
     e.preventDefault();
     if (!selectedTier || !amount) return;
 
-    const betAmount = parseInt(amount);
-    if (isNaN(betAmount) || betAmount <= 0) {
-      alert('有効な金額を入力してください');
+    const betAmount = parseIntegerAmount(amount);
+    if (betAmount === null) {
+      alert('金額は1以上の整数で入力してください');
       return;
     }
 
@@ -79,6 +80,14 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
       const data = await res.json();
       if (res.ok) {
         alert(`🎰 ${betAmount}HMCをベットしました！\n目標: ${selectedTier.likes}いいね\n成功時: ${Math.floor(betAmount * selectedTier.multiplier)}HMC獲得`);
+        // ベットでコインが減るので、右サイドバー等の残高表示を即時更新する
+        try {
+          const walletRes = await fetch('/api/wallet', { headers: getAuthHeaders() });
+          if (walletRes.ok) {
+            const walletData = await walletRes.json();
+            window.dispatchEvent(new CustomEvent('wallet:updated', { detail: { balance: walletData.wallet?.balance ?? 0 } }));
+          }
+        } catch { /* 残高表示の更新失敗はベット自体の成否に影響しない */ }
         onClose();
       } else {
         alert(data.error);
@@ -91,7 +100,8 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
     }
   };
 
-  const potentialWin = selectedTier ? Math.floor(parseInt(amount || '0') * selectedTier.multiplier) : 0;
+  const parsedAmount = parseIntegerAmount(amount);
+  const potentialWin = selectedTier ? Math.floor((parsedAmount ?? 0) * selectedTier.multiplier) : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
@@ -161,12 +171,13 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
                 placeholder="100"
                 min="10"
                 max="1000"
+                step="1"
                 className="w-full p-3 bg-secondary border border-border rounded-lg focus:border-green-500 focus:outline-none"
               />
               <p className="text-xs text-muted-foreground mt-1">10〜1,000 HMC</p>
             </div>
 
-            {selectedTier && parseInt(amount) > 0 && (
+            {selectedTier && (parsedAmount ?? 0) > 0 && (
               <div className="bg-green-500/20 border border-green-500/50 rounded-lg p-3">
                 <p className="text-sm text-muted-foreground">成功時の獲得</p>
                 <p className="text-2xl font-bold text-green-500">{potentialWin.toLocaleString()} HMC</p>
@@ -178,7 +189,7 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
 
             <button
               type="submit"
-              disabled={loading || !selectedTier || !amount || parseInt(amount) < 10}
+              disabled={loading || !selectedTier || !amount || (parsedAmount ?? 0) < 10}
               className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:bg-secondary disabled:text-muted-foreground text-black font-bold rounded-full transition"
             >
               {loading ? 'ベット中...' : `${amount || 0} HMC をベットする`}

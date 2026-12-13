@@ -1,17 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import bcrypt from "bcryptjs";
 import {
   getUserByEmailForAuth,
   getUserByUsernameForAuth,
+  getUserByAccountNumberForAuth,
 } from "@/lib/models/user";
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
-import { logAudit, detectSuspiciousActivity } from "@/lib/audit";
-import { generateTokenPair, generateCSRFToken } from "@/lib/jwt";
-import { createSession } from "@/lib/session";
+import { logAudit } from "@/lib/audit";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+import { issueLoginResponse } from "@/lib/loginSession";
+
+// ユーザーが存在しない場合も同じ回数の bcrypt 比較を行い、応答時間から
+// アカウントの存在を推測されないようにするためのダミーハッシュ。
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
 
 // リクエストからIPアドレスを取得（安全な方法）
-import { getClientIp } from "@/lib/middleware/auth";
+import { getClientIp, isUserSuspended } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   const ipAddress = getClientIp(request);
@@ -27,58 +33,54 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const { email, password } = body;
+    const body = await readJsonSafe(request);
+    // identifier: アカウント番号 / メールアドレス / ユーザー名 のいずれか
+    const identifier: string =
+      typeof body.identifier === "string" && body.identifier.trim()
+        ? body.identifier.trim()
+        : typeof body.email === "string"
+          ? body.email.trim()
+          : "";
+    const password = body.password;
 
     // 入力検証
     if (
-      !email ||
+      !identifier ||
       !password ||
-      typeof email !== "string" ||
       typeof password !== "string"
     ) {
       return NextResponse.json(
-        { error: "メールアドレスとパスワードを入力してください" },
+        { error: "アカウント番号（またはメールアドレス・ユーザー名）とパスワードを入力してください" },
         { status: 400 }
       );
     }
 
-    // メールまたはユーザー名で検索（認証用関数を使用）
-    let user = await getUserByEmailForAuth(email);
+    // アカウント番号 → メールアドレス → ユーザー名 の順に解決する
+    let user = await getUserByAccountNumberForAuth(identifier);
     if (!user) {
-      user = await getUserByUsernameForAuth(email);
+      user = await getUserByEmailForAuth(identifier);
+    }
+    if (!user) {
+      user = await getUserByUsernameForAuth(identifier);
     }
 
     if (!user) {
+      // 存在しないユーザーでも実ユーザーと同じ bcrypt 回数を消費する（タイミング列挙対策）
+      if (isPepperConfigured()) {
+        await bcrypt.compare(addPepper(password), DUMMY_PASSWORD_HASH);
+      }
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+
       // ログイン失敗を記録（ユーザーが見つからない場合）
       await logAudit("USER_LOGIN_FAILED", {
         ipAddress,
         userAgent,
-        details: `Login failed: user not found for ${email.substring(0, 3)}***`,
+        details: `Login failed: user not found for ${identifier.substring(0, 3)}***`,
       });
 
       return NextResponse.json(
-        { error: "メールアドレスまたはパスワードが正しくありません" },
+        { error: "アカウント情報またはパスワードが正しくありません" },
         { status: 400 }
-      );
-    }
-
-    // 不審なアクティビティをチェック
-    const isSuspicious = await detectSuspiciousActivity(user.id);
-    if (isSuspicious) {
-      await logAudit("USER_LOGIN_FAILED", {
-        userId: user.id,
-        ipAddress,
-        userAgent,
-        details: "Login blocked: too many failed attempts",
-      });
-
-      return NextResponse.json(
-        {
-          error:
-            "ログイン試行回数が多すぎます。しばらく待ってから再試行してください。",
-        },
-        { status: 429 }
       );
     }
 
@@ -100,6 +102,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isPasswordValid) {
+      // 認証失敗のみをアカウント単位で数える。正しいパスワードはロック中でも通す
+      // （識別子を知る第三者が失敗を積んでアカウントを停止させるDoSを防ぐ）。
+      const accountLimit = checkRateLimit(`signin-uid:${user.id}`, {
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 10,
+      });
       // ログイン失敗を記録
       await logAudit("USER_LOGIN_FAILED", {
         userId: user.id,
@@ -108,106 +116,52 @@ export async function POST(request: NextRequest) {
         details: "Login failed: invalid password",
       });
 
+      if (!accountLimit.allowed) {
+        return NextResponse.json(
+          { error: "このアカウントへのログイン試行が多すぎます。15分ほど待ってから再試行してください。" },
+          { status: 429 }
+        );
+      }
+
       return NextResponse.json(
-        { error: "メールアドレスまたはパスワードが正しくありません" },
+        { error: "アカウント情報またはパスワードが正しくありません" },
         { status: 400 }
       );
     }
 
-    // メール確認チェック
-    if (!user.email_verified) {
+    // 停止（BAN）されたアカウントはログインさせない
+    if (await isUserSuspended(user.id)) {
+      await logAudit("USER_LOGIN_FAILED", {
+        userId: user.id,
+        ipAddress,
+        userAgent,
+        details: "Login blocked: account suspended",
+      });
       return NextResponse.json(
-        {
-          error:
-            "メールアドレスが確認されていません。確認メールをご確認ください。",
-        },
-        { status: 400 }
+        { error: "このアカウントは停止されています。管理者にお問い合わせください。" },
+        { status: 403 }
       );
+}
+    // 2段階認証（TOTP / バックアップコード）
+    if (Number((user as any).totp_enabled) === 1) {
+      const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
+      const { verifySecondFactor } = await import("@/lib/twoFactor");
+      if (!code) {
+        return NextResponse.json({ error: "2段階認証コードを入力してください", requires2FA: true }, { status: 401 });
+      }
+      if (!(await verifySecondFactor(user.id, code))) {
+        await logAudit("USER_LOGIN_FAILED", {
+          userId: user.id,
+          ipAddress,
+          userAgent,
+          details: "Login failed: invalid 2FA code",
+        });
+        return NextResponse.json({ error: "2段階認証コードが正しくありません", requires2FA: true }, { status: 401 });
+      }
     }
 
-    // ログイン成功を記録
-    await logAudit("USER_LOGIN", {
-      userId: user.id,
-      ipAddress,
-      userAgent,
-      details: "Login successful",
-    });
-
-    // ログイン履歴を記録
-    try {
-      const { getDb, saveDb } = await import("@/lib/db");
-      const db = await getDb();
-      db.run(
-        "INSERT INTO login_history (user_id, ip_address, user_agent, success) VALUES (?, ?, ?, ?)",
-        [user.id, ipAddress, userAgent, 1]
-      );
-      await saveDb();
-    } catch (e) {
-      console.error("Failed to record login history:", e);
-    }
-
-    // セッション固定攻撃対策: 同一IPからの古いセッションのみ削除
-    // 全セッション削除は他デバイスからのログインを無効化してしまうため行わない
-    try {
-      const { getDb, saveDb } = await import("@/lib/db");
-      const db = await getDb();
-      db.run(
-        "DELETE FROM sessions WHERE user_id = ? AND ip_address = ?",
-        [user.id, ipAddress]
-      );
-      await saveDb();
-    } catch (e) {
-      console.error("Failed to clean old sessions:", e);
-    }
-
-    // JWTトークンを生成
-    const { accessToken, refreshToken } = await generateTokenPair(user.id, user.username);
-
-    // 新しいセッションを作成
-    await createSession(
-      user.id,
-      refreshToken,
-      undefined,
-      ipAddress,
-      userAgent
-    );
-
-    // CSRFトークンを生成
-    const csrfToken = generateCSRFToken();
-
-    // レスポンスを作成
-    const response = NextResponse.json({
-      data: {
-        user: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-          display_name: user.display_name,
-          email_verified: user.email_verified,
-        },
-        accessToken,
-      },
-    });
-
-    // リフレッシュトークンをHttpOnly Cookieに設定
-    response.cookies.set("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax", // strictだとリダイレクト時に送信されない場合がある
-      maxAge: 7 * 24 * 60 * 60, // 7日
-      path: "/",
-    });
-
-    // CSRFトークンをCookieに設定
-    response.cookies.set("csrfToken", csrfToken, {
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax", // strictだとPOSTリクエストで送信されない場合がある
-      maxAge: 7 * 24 * 60 * 60,
-      path: "/",
-    });
-
-    return response;
+    // セッション発行（Cookie 設定・ログイン履歴・監査ログ）は共通処理に集約
+    return await issueLoginResponse(user, { ipAddress, userAgent });
   } catch (error: unknown) {
     // 本番環境ではエラー詳細を隠す
     if (process.env.NODE_ENV === "production") {

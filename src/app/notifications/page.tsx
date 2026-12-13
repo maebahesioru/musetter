@@ -9,6 +9,7 @@ import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
+import { parseDbDate } from "@/lib/utils/date";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -45,6 +46,7 @@ interface Notification {
 const TABS = [
   { id: "all", label: "すべて" },
   { id: "mentions", label: "メンション" },
+  { id: "replies", label: "返信" },
   { id: "likes", label: "いいね" },
   { id: "retweets", label: "リポスト" },
   { id: "follows", label: "フォロー" },
@@ -77,10 +79,7 @@ export default function NotificationsPage() {
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
       
-      console.log("fetchNotifications - userId:", userId, "hasToken:", !!accessToken);
-      
       const res = await fetch(`/api/notifications?userId=${userId}&page=${pageNum}&limit=${ITEMS_PER_PAGE}`, { headers });
-      console.log("fetchNotifications - response status:", res.status);
       
       if (res.ok) {
         const data = await res.json();
@@ -130,6 +129,7 @@ export default function NotificationsPage() {
         fetchNotifications(userId, 1);
       } else {
         setLoading(false);
+        router.replace("/?modal=login");
       }
     };
     
@@ -148,7 +148,7 @@ export default function NotificationsPage() {
     }, 500);
     
     return () => clearTimeout(timeout);
-  }, [fetchNotifications]);
+  }, [fetchNotifications, router]);
 
   useEffect(() => {
     if (observerRef.current) {
@@ -222,9 +222,17 @@ export default function NotificationsPage() {
     }
   };
 
+  const getNotificationHref = (notification: Notification) => {
+    if ((notification.type === "comment" || notification.type === "reply") && notification.comment_id) {
+      return `/comment/${notification.comment_id}`;
+    }
+    if (notification.post_id) return `/post/${notification.post_id}`;
+    return `/${notification.actor_username}`;
+  };
   const filteredNotifications = notifications.filter((n) => {
     if (activeTab === "all") return true;
     if (activeTab === "mentions") return n.type === "mention";
+    if (activeTab === "replies") return n.type === "comment" || n.type === "reply";
     if (activeTab === "likes") return n.type === "like";
     if (activeTab === "retweets") return n.type === "retweet";
     if (activeTab === "follows") return n.type === "follow";
@@ -254,24 +262,24 @@ export default function NotificationsPage() {
 
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px]">
         <MobileHeader title="通知">
-          <button
-            type="button"
+          <Link
+            href="/settings/notifications"
             className="rounded-full p-1 hover:bg-secondary transition-colors"
-            aria-label="設定"
+            aria-label="通知設定を開く"
           >
             <Settings className="h-5 w-5" />
-          </button>
+          </Link>
         </MobileHeader>
         <div className="sticky top-0 md:top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center justify-between px-4 py-3">
             <h1 className="text-xl font-bold">通知</h1>
-            <button
-              type="button"
+            <Link
+              href="/settings/notifications"
               className="rounded-full p-2 hover:bg-secondary transition-colors"
-              aria-label="設定"
+              aria-label="通知設定を開く"
             >
               <Settings className="h-5 w-5" />
-            </button>
+            </Link>
           </div>
           <div className="flex border-b border-border overflow-x-auto no-scrollbar">
             {TABS.map((tab) => (
@@ -279,7 +287,7 @@ export default function NotificationsPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 min-w-fit px-4 py-3 text-center hover:bg-secondary/50 transition-colors relative whitespace-nowrap ${
+                className={`flex-1 min-w-fit px-2 py-3 text-center text-sm hover:bg-secondary/50 transition-colors relative whitespace-nowrap sm:px-4 sm:text-base ${
                   activeTab === tab.id ? "font-bold" : "text-muted-foreground"
                 }`}
               >
@@ -304,11 +312,7 @@ export default function NotificationsPage() {
               {filteredNotifications.map((notification) => (
                 <Link
                   key={notification.id}
-                  href={
-                    notification.post_id
-                      ? `/post/${notification.post_id}`
-                      : `/${notification.actor_username}`
-                  }
+                  href={getNotificationHref(notification)}
                   className={`flex gap-3 px-4 py-3 hover:bg-secondary/30 transition-colors ${
                     notification.is_read === 0 ? "bg-primary/5" : ""
                   }`}
@@ -334,7 +338,7 @@ export default function NotificationsPage() {
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground mt-1">
-                      {formatDistanceToNow(new Date(notification.created_at), {
+                      {formatDistanceToNow(parseDbDate(notification.created_at), {
                         addSuffix: true,
                         locale: ja,
                       })}

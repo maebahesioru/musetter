@@ -1,31 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { addCoins } from '@/lib/models/wallet/core';
-import { TRANSACTION_TYPES } from '@/lib/db/schema-economy';
+import { TRANSACTION_TYPES, COIN_REWARDS } from '@/lib/db/schema-economy';
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { logAdminActivity } from "@/lib/adminActivityLog";
 
 // 管理者トークン検証（簡易版）
-function verifyAdminToken(token: string): boolean {
-  // 環境変数から検証（本番ではセッション管理を使用）
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-  
-  // トークンは adminId:adminPassword のBase64エンコード
-  try {
-    const decoded = Buffer.from(token, 'base64').toString('utf-8');
-    const [id, password] = decoded.split(':');
-    return id === validId && password === validPassword;
-  } catch {
-    return false;
-  }
-}
-
 // ユーザー一覧取得（コイン付与用）
 export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
     
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
@@ -34,12 +20,12 @@ export async function GET(request: NextRequest) {
     
     let query = `
       SELECT u.id, u.username, u.display_name, u.avatar_url, 
-             COALESCE(w.balance, 0) as balance
+             COALESCE(w.balance, ?) as balance
       FROM users u
       LEFT JOIN wallets w ON u.id = w.user_id
     `;
     
-    const params: (string | number)[] = [];
+    const params: (string | number)[] = [COIN_REWARDS.SIGNUP_BONUS];
     
     if (search) {
       query += ` WHERE u.username LIKE ? OR u.display_name LIKE ?`;
@@ -71,13 +57,11 @@ export async function GET(request: NextRequest) {
 
 // コイン付与
 export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
     
-    const { userId, amount, reason } = await request.json();
+    const { userId, amount, reason } = await readJsonSafe(request);
     
     if (!userId || typeof userId !== 'number') {
       return NextResponse.json({ error: 'ユーザーIDが必要です' }, { status: 400 });
@@ -104,7 +88,8 @@ export async function POST(request: NextRequest) {
     // コイン付与
     const description = reason || '管理者からの付与';
     const wallet = await addCoins(userId, amount, TRANSACTION_TYPES.ADMIN_GRANT, description);
-    
+    await logAdminActivity('COIN_GRANT', 'user', userId, `+${amount} (${description})`);
+
     return NextResponse.json({
       success: true,
       message: `${username}に${amount}コインを付与しました`,
@@ -118,15 +103,18 @@ export async function POST(request: NextRequest) {
 
 // 経済リセット（全員一律100コインに）
 export async function PUT(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
     
-    const { resetAmount = 100 } = await request.json();
+    const { resetAmount = 100 } = await readJsonSafe(request);
     
-    if (typeof resetAmount !== 'number' || resetAmount < 0) {
+    if (
+      typeof resetAmount !== 'number' ||
+      !Number.isInteger(resetAmount) ||
+      resetAmount < 0 ||
+      resetAmount > 1_000_000
+    ) {
       return NextResponse.json({ error: '有効なリセット金額を指定してください' }, { status: 400 });
     }
     
@@ -147,20 +135,30 @@ export async function PUT(request: NextRequest) {
       const walletCheck = db.exec('SELECT id FROM wallets WHERE user_id = ?', [userId]);
       
       if (walletCheck.length > 0 && walletCheck[0].values.length > 0) {
-        // 既存のウォレットを更新
-        db.run('UPDATE wallets SET balance = ? WHERE user_id = ?', [resetAmount, userId]);
+        // 既存のウォレットを更新。累計も同時にリセットしないと台帳と照合できなくなる
+        db.run(
+          'UPDATE wallets SET balance = ?, total_earned = ?, total_spent = 0, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
+          [resetAmount, resetAmount, userId]
+        );
       } else {
         // ウォレットを作成
-        db.run('INSERT INTO wallets (user_id, balance) VALUES (?, ?)', [userId, resetAmount]);
+        db.run('INSERT INTO wallets (user_id, balance, total_earned) VALUES (?, ?, ?)', [userId, resetAmount, resetAmount]);
       }
       resetCount++;
     }
     
-    // トランザクション履歴をクリア（オプション）
+    // 旧台帳は消すが、リセット後の残高と一致する 1 行を残して照合可能にする
     db.run('DELETE FROM transactions');
+    for (const userId of userIds) {
+      db.run(
+        'INSERT INTO transactions (user_id, type, amount, balance_after, description) VALUES (?, ?, ?, ?, ?)',
+        [userId, TRANSACTION_TYPES.ADMIN_GRANT, resetAmount, resetAmount, '経済リセット']
+      );
+    }
     
     await saveDb();
-    
+    await logAdminActivity('ECONOMY_RESET', 'economy', undefined, `${resetCount}人を${resetAmount}コインにリセット`);
+
     return NextResponse.json({
       success: true,
       message: `${resetCount}人のユーザーの残高を${resetAmount}コインにリセットしました`,
@@ -175,13 +173,11 @@ export async function PUT(request: NextRequest) {
 
 // コイン没収
 export async function DELETE(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const token = request.headers.get('X-Admin-Token');
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
     
-    const { userId, amount, reason } = await request.json();
+    const { userId, amount, reason } = await readJsonSafe(request);
     
     if (!userId || typeof userId !== 'number') {
       return NextResponse.json({ error: 'ユーザーIDが必要です' }, { status: 400 });
@@ -209,7 +205,8 @@ export async function DELETE(request: NextRequest) {
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
-    
+    await logAdminActivity('COIN_CONFISCATE', 'user', userId, `-${amount} (${description})`);
+
     return NextResponse.json({
       success: true,
       message: `${username}から${amount}コインを没収しました`,

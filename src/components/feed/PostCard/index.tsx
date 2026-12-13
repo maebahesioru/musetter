@@ -6,10 +6,12 @@ import { BadgeCheck, Pin, Repeat2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { QuoteModal } from "../QuoteModal";
-import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay, LinkCard } from "@/components/common";
+import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay, LinkCard, XEmbed } from "@/components/common";
+import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
 import { ActionButtons } from "@/components/common/ActionButtons";
 import { usePostActions } from "@/lib/hooks";
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
+import { authHeaders } from "@/lib/apiAuth";
 import { MoreMenu } from "./MoreMenu";
 import { AnalyticsModal, EmbedModal, EditModal } from "./Modals";
 
@@ -23,6 +25,7 @@ interface PostProps {
   handle: string;
   content: string;
   imageUrl?: string;
+  imageAlt?: string;
   poll?: Poll | null;
   quotedPost?: QuotedPost | null;
   timestamp: Date;
@@ -50,7 +53,7 @@ interface PostProps {
 }
 
 export function PostCard({
-  id, username, handle, content, imageUrl, poll: initialPoll, quotedPost, timestamp,
+  id, username, handle, content, imageUrl, imageAlt, poll: initialPoll, quotedPost, timestamp,
   likes: initialLikes, dislikes: initialDislikes = 0, retweets: initialRetweets, replies, views = 0, avatarUrl,
   verified = false, isLiked: initialIsLiked = false, isDisliked: initialIsDisliked = false,
   isRetweeted: initialIsRetweeted = false,
@@ -63,12 +66,18 @@ export function PostCard({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [poll, setPoll] = useState<Poll | null>(initialPoll || null);
+  // 親（Feed）の再取得で poll が更新されたら表示を同期する（投票後や他ユーザーの投票を反映）
+  useEffect(() => {
+    setPoll(initialPoll || null);
+  }, [initialPoll]);
   const [isVoting, setIsVoting] = useState(false);
   const [showReplySettingMenu, setShowReplySettingMenu] = useState(false);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [showEmbedModal, setShowEmbedModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [isDeleted, setIsDeleted] = useState(false);
+  // 埋め込みカードの取得状態（ミラー投稿で本文と二重表示しないための判定に使う）
+  const [xEmbedState, setXEmbedState] = useState<"loading" | "ok" | "fail">("loading");
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
   const { isLiked, isDisliked, isRetweeted, isBookmarked, likesCount, dislikesCount, retweetsCount, handleLike, handleDislike, handleRetweet, handleBookmark } = usePostActions({
@@ -86,9 +95,14 @@ export function PostCard({
 
     setIsVoting(true);
     try {
-      const response = await fetch(`/api/posts/${id}/poll`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: parseInt(userId), optionId }) });
+      const response = await fetch(`/api/posts/${id}/poll`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId), optionId }) });
       if (response.ok) {
-        setPoll({ ...poll, has_voted: true, user_vote_option_id: optionId, total_votes: poll.total_votes + 1, options: poll.options.map((opt) => opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt) });
+        const data = await response.json();
+        if (data.poll) {
+          setPoll(data.poll);
+        } else {
+          setPoll({ ...poll, has_voted: true, user_vote_option_id: optionId, total_votes: poll.total_votes + 1, options: poll.options.map((opt) => opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt) });
+        }
         onPollVote?.();
       } else { const data = await response.json(); alert(data.error || "投票に失敗しました"); }
     } catch { alert("投票に失敗しました"); } finally { setIsVoting(false); }
@@ -173,8 +187,21 @@ export function PostCard({
 
   if (isDeleted) return null;
 
+  // X(Twitter)の投稿URLが含まれていたら FxTwitter 埋め込みを出す
+  const xRef = extractXStatus(content);
+  // ミラー取り込みの投稿は「本文＝ツイート本文」なので、埋め込みが成功したら本文を省いて二重表示を防ぐ
+  // （取得に失敗したときは本文を出して情報を失わない）
+  const mirrored = isMirroredXPost(content);
+  const showBody = !mirrored || xEmbedState === "fail";
+
   return (
-    <article className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${hideBorder ? "" : "border-b border-border"}`} onClick={() => router.push(`/post/${id}`)}>
+    <article className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${hideBorder ? "" : "border-b border-border"}`} onClick={(event) => {
+        // モーダル類はcreatePortalしていてもReactのイベントは親ツリーを伝播するため、
+        // ここで弾かないとモーダル内クリックで投稿詳細へ飛ぶ（引用機能が全損する）。
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('[role="dialog"],[data-no-post-nav]')) return;
+        router.push(`/post/${id}`);
+      }}>
       {repostedByDisplayName && <div className="flex items-center gap-2 mb-1 ml-6"><Repeat2 className="h-3 w-3 text-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">{repostedByDisplayName}さんがリポストしました</span></div>}
       {isPinned && !repostedByDisplayName && <div className="flex items-center gap-3 mb-1 ml-6"><Pin className="h-3 w-3 text-muted-foreground fill-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">固定</span></div>}
       <div className="flex gap-3">
@@ -190,7 +217,7 @@ export function PostCard({
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between">
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap min-w-0">
               <span className="font-bold text-foreground hover:underline truncate">{username}</span>
               {verified && <BadgeCheck className="h-[18px] w-[18px] text-[#1d9bf0] fill-[#1d9bf0]" />}
               <span className="text-muted-foreground truncate">@{handle}</span>
@@ -199,14 +226,17 @@ export function PostCard({
             </div>
             <MoreMenu ref={moreMenuRef} isOpen={showMoreMenu} postId={id} onToggle={(e) => { e.stopPropagation(); setShowMoreMenu(!showMoreMenu); }} isOwnPost={!!isOwnPost} canEdit={canEdit()} showReplySettingMenu={showReplySettingMenu} setShowReplySettingMenu={setShowReplySettingMenu} onDelete={handleDelete} onPin={handlePin} onEdit={(e) => { e.stopPropagation(); setShowEditModal(true); setShowMoreMenu(false); }} onAddToList={(e) => { e.stopPropagation(); router.push(`/lists?addUser=${handle}`); setShowMoreMenu(false); }} onReplySetting={handleReplySetting} onShowEngagement={(e) => { e.stopPropagation(); router.push(`/post/${id}/quotes`); setShowMoreMenu(false); }} onEmbed={(e) => { e.stopPropagation(); setShowEmbedModal(true); setShowMoreMenu(false); }} onShowAnalytics={(e) => { e.stopPropagation(); setShowAnalyticsModal(true); setShowMoreMenu(false); }} />
           </div>
-          <PostContent content={content} />
-          {/* URLからリンクカードを表示（画像がない場合のみ） */}
-          {!imageUrl && !quotedPost && (() => {
+          {showBody && <PostContent content={xRef ? stripXStatusUrl(content, xRef) : content} />}
+          {/* Xの投稿は埋め込み、それ以外のURLはリンクカード（画像がない場合のみ） */}
+          {xRef ? (
+            <XEmbed id={xRef.id} bare={mirrored} onState={setXEmbedState} />
+          ) : !imageUrl && !quotedPost ? (() => {
             const urlMatch = content.match(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/);
             return urlMatch ? <LinkCard url={urlMatch[1]} /> : null;
-          })()}
+          })() : null}
           {poll && <div className="mt-3"><PollDisplay poll={poll} onVote={handleVote} isVoting={isVoting} /></div>}
-          {imageUrl && <div className="mt-3"><MediaDisplay url={imageUrl} /></div>}
+          {/* ミラー投稿は埋め込み側に同じ画像が出るので、埋め込み成功時は imageUrl を出さない */}
+          {imageUrl && (!mirrored || xEmbedState !== "ok") && <div className="mt-3"><MediaDisplay url={imageUrl} altTexts={imageAlt} /></div>}
           {quotedPost && <div className="mt-3"><QuotedPostCard quotedPost={quotedPost} /></div>}
           <ActionButtons postId={id} content={content} repliesCount={replies} retweetsCount={retweetsCount} likesCount={likesCount} dislikesCount={dislikesCount} viewsCount={views} isLiked={isLiked} isDisliked={isDisliked} isRetweeted={isRetweeted} isBookmarked={isBookmarked} onLike={handleLike} onDislike={handleDislike} onRetweet={handleRetweet} onBookmark={handleBookmark} onQuote={() => setShowQuoteModal(true)} postAuthorName={username} />
         </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { PostModal } from "@/components/feed/PostModal";
 
 interface KeyboardShortcutsProps {
   onNewPost?: () => void;
@@ -12,6 +13,8 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
   const pathname = usePathname();
   const [showHelp, setShowHelp] = useState(false);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+  // onNewPost が渡されていないページでも n で投稿モーダルを開けるようにする
+  const [showPostModal, setShowPostModal] = useState(false);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -67,8 +70,12 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
           setTimeout(() => setPendingKey(null), 1000);
           break;
         case "n":
-          if (!e.ctrlKey && !e.metaKey) {
-            onNewPost?.();
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (onNewPost) {
+              onNewPost();
+            } else {
+              setShowPostModal(true);
+            }
           }
           break;
         case "/":
@@ -91,9 +98,10 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
 
-  if (!showHelp) return null;
-
   return (
+    <>
+      <PostModal isOpen={showPostModal} onClose={() => setShowPostModal(false)} />
+      {showHelp && (
     <div
       className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50"
       onClick={() => setShowHelp(false)}
@@ -138,6 +146,8 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
         </div>
       </div>
     </div>
+      )}
+    </>
   );
 }
 

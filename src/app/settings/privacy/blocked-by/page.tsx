@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, ShieldOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface BlockedByUser {
   id: number;
@@ -35,7 +36,7 @@ export default function BlockedByPage() {
   }, []);
 
   const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
+    const date = parseDbDate(dateStr);
     return date.toLocaleDateString("ja-JP", {
       year: "numeric",
       month: "short",

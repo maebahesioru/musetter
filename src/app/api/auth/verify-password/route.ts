@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import bcrypt from "bcryptjs";
 import { getDb } from "@/lib/db";
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { getUserOwnEmail } from "@/lib/models/user";
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,9 +19,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const { password } = await request.json();
+    // パスワード総当たり防止（アカウント単位。15分で10回まで）
+    const rateLimit = checkRateLimit(`verify-password:${authUser.userId}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 10,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "試行回数が多すぎます。しばらく待ってから再試行してください" },
+        { status: 429 }
+      );
+    }
 
-    if (!password) {
+    const { password } = await readJsonSafe(request);
+
+    if (typeof password !== "string" || !password) {
       return NextResponse.json(
         { error: "パスワードが必要です" },
         { status: 400 }
@@ -30,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
     const result = db.exec(
-      "SELECT id, username, password, created_at FROM users WHERE id = ?",
+      "SELECT id, username, password, created_at, account_number FROM users WHERE id = ?",
       [userId]
     );
 
@@ -47,6 +62,7 @@ export async function POST(request: NextRequest) {
       username: row[1] as string,
       password: row[2] as string,
       created_at: row[3] as string,
+      account_number: (row[4] as string | null) ?? null,
     };
 
     // パスワードを検証（Pepper対応）
@@ -71,12 +87,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // メールアドレスは返さない
+    // メールアドレスは本人の復号済みアドレスのみ返す（未設定・合成アドレスは null）
+    const ownEmail = await getUserOwnEmail(userId);
+
     return NextResponse.json({
       valid: true,
       user: {
         username: user.username,
+        email: ownEmail,
         created_at: user.created_at,
+        accountNumber: user.account_number,
       },
     });
   } catch (error) {

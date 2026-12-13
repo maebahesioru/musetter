@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { verifyTOTP } from "@/lib/totp";
 import { getDb, saveDb } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { code } = await request.json();
+    const { code } = await readJsonSafe(request);
     if (!code || typeof code !== "string" || code.length !== 6) {
       return NextResponse.json(
         { error: "6桁のコードを入力してください" },
@@ -61,8 +62,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // コードを検証
-    const isValid = await verifyTOTP(tempSecret, code);
+    // 保存時に暗号化されたシークレットを復号して検証
+    const { revealTotpSecret } = await import("@/lib/twoFactor");
+    const isValid = await verifyTOTP(revealTotpSecret(tempSecret), code);
     if (!isValid) {
       return NextResponse.json(
         { error: "コードが正しくありません" },
@@ -77,7 +79,8 @@ export async function POST(request: NextRequest) {
         totp_enabled = 1,
         backup_codes = backup_codes_temp,
         totp_secret_temp = NULL,
-        backup_codes_temp = NULL
+        backup_codes_temp = NULL,
+        totp_last_used_step = NULL
       WHERE id = ?`,
       [payload.userId]
     );

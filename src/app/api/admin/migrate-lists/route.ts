@@ -1,8 +1,12 @@
+import { NextRequest } from "next/server";
 import { NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
+import { requireAdmin } from "@/lib/middleware/adminAuth";
 
 // リストテーブルを既存DBに追加するマイグレーション
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
     const db = await getDb();
 

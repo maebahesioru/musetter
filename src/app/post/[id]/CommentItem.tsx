@@ -10,13 +10,14 @@ import {
   BarChart2,
   Bookmark,
   Upload,
-  Pencil,
+  Trash2,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { ShareMenu } from "@/components/feed/ShareMenu";
 import { HashtagText } from "@/components/common";
 import { formatCount } from "@/lib/utils/format";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Comment {
   id: number;
@@ -43,8 +44,9 @@ interface CommentItemProps {
   onDislike: (commentId: number, currentlyDisliked: boolean) => void;
   onRetweet: (commentId: number, currentlyRetweeted: boolean) => void;
   onBookmark: (commentId: number, currentlyBookmarked: boolean) => void;
-  onQuote: (commentId: number) => void;
   showTopConnector?: boolean;
+  currentUserId?: number | null;
+  onDelete?: (commentId: number) => void;
 }
 
 export function CommentItem({
@@ -54,8 +56,9 @@ export function CommentItem({
   onDislike,
   onRetweet,
   onBookmark,
-  onQuote,
   showTopConnector = false,
+  currentUserId = null,
+  onDelete,
 }: CommentItemProps) {
   const router = useRouter();
   const [showRetweetMenu, setShowRetweetMenu] = useState(false);
@@ -80,7 +83,7 @@ export function CommentItem({
           />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap min-w-0">
             <span
               className="font-bold text-foreground hover:underline cursor-pointer truncate"
               onClick={(e) => {
@@ -93,7 +96,7 @@ export function CommentItem({
             <span className="text-muted-foreground truncate">@{comment.username}</span>
             <span className="text-muted-foreground">·</span>
             <span className="text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
-              {formatDistanceToNow(new Date(comment.created_at), { locale: ja })}
+              {formatDistanceToNow(parseDbDate(comment.created_at), { locale: ja })}
             </span>
           </div>
           <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
@@ -145,17 +148,6 @@ export function CommentItem({
                     <Repeat2 className="h-5 w-5 flex-shrink-0" />
                     {comment.isRetweeted ? "リポストを取り消す" : "リポスト"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowRetweetMenu(false);
-                      onQuote(comment.id);
-                    }}
-                    className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
-                  >
-                    <Pencil className="h-5 w-5 flex-shrink-0" />
-                    引用
-                  </button>
                 </div>
               )}
             </div>
@@ -169,7 +161,8 @@ export function CommentItem({
               className={`group flex items-center transition-colors flex-1 ${
                 comment.isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"
               }`}
-              aria-label="いいね"
+              aria-label={comment.isLiked ? "いいねを取り消す" : "いいね"}
+              aria-pressed={comment.isLiked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-blue-500/10">
                 <ThumbsUp className={`h-[18px] w-[18px] ${comment.isLiked ? "fill-blue-500" : ""}`} />
@@ -186,7 +179,8 @@ export function CommentItem({
               className={`group flex items-center transition-colors flex-1 ${
                 comment.isDisliked ? "text-red-500" : "text-muted-foreground hover:text-red-500"
               }`}
-              aria-label="タタナイ"
+              aria-label={comment.isDisliked ? "タタナイを取り消す" : "タタナイ"}
+              aria-pressed={comment.isDisliked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-red-500/10">
                 <ThumbsDown className={`h-[18px] w-[18px] ${comment.isDisliked ? "fill-red-500" : ""}`} />
@@ -207,13 +201,25 @@ export function CommentItem({
             </button>
 
             <div className="flex items-center ml-auto" onClick={(e) => e.stopPropagation()}>
+              {onDelete && currentUserId !== null && comment.user_id === currentUserId && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(comment.id)}
+                  className="group rounded-full p-2 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                  aria-label="返信を削除"
+                  title="返信を削除"
+                >
+                  <Trash2 className="h-[18px] w-[18px]" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onBookmark(comment.id, comment.isBookmarked || false)}
                 className={`group rounded-full p-2 transition-colors ${
                   comment.isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
                 } hover:bg-primary/10`}
-                aria-label="ブックマーク"
+                aria-label={comment.isBookmarked ? "ブックマークを解除" : "ブックマーク"}
+                aria-pressed={!!comment.isBookmarked}
               >
                 <Bookmark className={`h-[18px] w-[18px] ${comment.isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
               </button>
@@ -231,6 +237,8 @@ export function CommentItem({
                   onClose={() => setShowShareMenu(false)}
                   postId={postId}
                   postContent={comment.content}
+                  sharePath={`/comment/${comment.id}`}
+                  bookmarkFolderEnabled={false}
                   position="top"
                 />
               </div>

@@ -26,10 +26,10 @@ export function NewGroupModal({ groupName, setGroupName, selectedMembers, setSel
             <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground">✕</button>
             <h2 className="font-bold text-lg">グループを作成</h2>
           </div>
-          <button type="button" onClick={onCreate} disabled={selectedMembers.length < 2} className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-bold hover:bg-primary/90 disabled:opacity-50">作成</button>
+          <button type="button" onClick={onCreate} disabled={selectedMembers.length < 1} className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-bold hover:bg-primary/90 disabled:opacity-50">作成</button>
         </div>
         <div className="p-4 border-b">
-          <input type="text" value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="グループ名（任意）" className="w-full bg-secondary rounded-lg py-2.5 px-4 text-sm outline-none focus:bg-background focus:ring-2 focus:ring-primary mb-3" />
+          <input type="text" value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={50} placeholder="グループ名（任意）" className="w-full bg-secondary rounded-lg py-2.5 px-4 text-sm outline-none focus:bg-background focus:ring-2 focus:ring-primary mb-3" />
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input type="text" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); onSearch(e.target.value); }} placeholder="メンバーを追加" className="w-full bg-secondary rounded-full py-2.5 pl-10 pr-4 text-sm outline-none focus:bg-background focus:ring-2 focus:ring-primary" />
@@ -54,7 +54,7 @@ export function NewGroupModal({ groupName, setGroupName, selectedMembers, setSel
             </div>
           ))}
           {searchQuery && searchResults.length === 0 && <div className="p-8 text-center text-muted-foreground">ユーザーが見つかりません</div>}
-          {!searchQuery && selectedMembers.length < 2 && <div className="p-8 text-center text-muted-foreground">グループには2人以上のメンバーが必要です</div>}
+          {!searchQuery && selectedMembers.length < 1 && <div className="p-8 text-center text-muted-foreground">メンバーを1人以上選択してください</div>}
         </div>
       </div>
     </div>

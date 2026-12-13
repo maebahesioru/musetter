@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
+import { parseBoundedInt } from "@/lib/queryParams";
+import { parseDbDate } from "@/lib/utils/date";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { invalidateUnreadCache } from "@/lib/models/notification";
 
 // 通知一覧取得
 export async function GET(request: NextRequest) {
@@ -23,8 +27,8 @@ export async function GET(request: NextRequest) {
     const db = await getDb();
     
     const grouped = searchParams.get("grouped") === "true";
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "50");
+    const page = parseBoundedInt(searchParams.get("page"), 1, 1, 100000);
+    const limit = parseBoundedInt(searchParams.get("limit"), 50, 1, 100);
     const offset = (page - 1) * limit;
     
     const result = db.exec(`
@@ -34,13 +38,19 @@ export async function GET(request: NextRequest) {
         u.display_name as actor_display_name,
         u.avatar_url as actor_avatar_url,
         p.content as post_content,
-        c.content as comment_content
+        c.content as comment_content,
+        c.user_id as comment_user_id
       FROM notifications n
       LEFT JOIN users u ON n.actor_id = u.id
       LEFT JOIN posts p ON n.post_id = p.id
       LEFT JOIN comments c ON n.comment_id = c.id
       WHERE n.user_id = ? AND u.id IS NOT NULL
-      ORDER BY n.created_at DESC
+        AND NOT EXISTS (
+          SELECT 1 FROM user_blocks b
+          WHERE (b.user_id = n.user_id AND b.blocked_user_id = n.actor_id)
+             OR (b.user_id = n.actor_id AND b.blocked_user_id = n.user_id)
+        )
+      ORDER BY n.created_at DESC, n.id DESC
       LIMIT ? OFFSET ?
     `, [parseInt(userId), limit, offset]);
 
@@ -56,6 +66,36 @@ export async function GET(request: NextRequest) {
       });
       return notification;
     });
+
+    // 通知作成後に投稿が非公開化・削除された場合でも本文を残さない。
+    // 通知一覧は投稿本文を JOIN で返すため、現在の可視性をここで再検査する。
+    {
+      const { getPostVisibilityForViewer, canViewUserContent } = await import("@/lib/privacy");
+      const postVisibility = new Map<number, boolean>();
+      for (const notification of notifications) {
+        const postId = notification.post_id;
+        if (postId !== null && postId !== undefined) {
+          const pid = Number(postId);
+          if (Number.isInteger(pid) && pid > 0) {
+            if (!postVisibility.has(pid)) {
+              const visibility = await getPostVisibilityForViewer(authUser.userId, pid);
+              postVisibility.set(pid, visibility.visible);
+            }
+            if (!postVisibility.get(pid)) {
+              notification.post_content = null;
+              notification.comment_content = null;
+            }
+          }
+        }
+        const commentUserId = notification.comment_user_id;
+        if (commentUserId !== null && commentUserId !== undefined) {
+          const cuid = Number(commentUserId);
+          if (Number.isInteger(cuid) && cuid > 0 && !(await canViewUserContent(authUser.userId, cuid))) {
+            notification.comment_content = null;
+          }
+        }
+      }
+    }
 
     // グループ化が有効な場合、同じ投稿への同じタイプの通知をまとめる
     if (grouped) {
@@ -94,7 +134,7 @@ export async function GET(request: NextRequest) {
             existing.grouped_count = (existing.grouped_count as number) + 1;
           }
           // 最新の日時を保持
-          if (new Date(notif.created_at as string) > new Date(existing.created_at as string)) {
+          if (parseDbDate(notif.created_at as string).getTime() > parseDbDate(existing.created_at as string).getTime()) {
             existing.created_at = notif.created_at;
           }
           // 未読があれば未読に
@@ -131,7 +171,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const { notificationId } = await request.json();
+    const { notificationId } = await readJsonSafe(request);
 
     const db = await getDb();
 
@@ -156,6 +196,9 @@ export async function PATCH(request: NextRequest) {
       // 全ての通知を既読に（自分の通知のみ）
       db.run("UPDATE notifications SET is_read = 1 WHERE user_id = ?", [authUser.userId]);
     }
+
+    // 既読化したので未読数キャッシュを破棄する（15秒TTLのバッジ残り防止）
+    invalidateUnreadCache(authUser.userId);
 
     await saveDb();
     return NextResponse.json({ success: true });

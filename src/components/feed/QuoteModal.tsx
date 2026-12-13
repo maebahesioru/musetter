@@ -8,6 +8,11 @@ import Picker from "@emoji-mart/react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { useAuth } from "@/lib/context/AuthContext";
+import {
+  REPLY_SETTING_LABELS,
+  REPLY_SETTING_OPTIONS,
+  type ReplySetting,
+} from "@/lib/replySetting";
 
 interface QuotePost {
   id: number;
@@ -36,6 +41,9 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
   const [mediaType, setMediaType] = useState<"image" | "video" | "audio" | "gif" | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [silentQuote, setSilentQuote] = useState(false);
+  const [replySetting, setReplySetting] = useState<ReplySetting>("everyone");
+  const [showReplySettingMenu, setShowReplySettingMenu] = useState(false);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [theme, setTheme] = useState("light");
   const [mounted, setMounted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -68,16 +76,30 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
     }
   }, [isOpen]);
 
+  // 開いている間のキーボード操作と背面スクロールの制御
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showEmojiPicker) {
+        setShowEmojiPicker(false);
+        return;
+      }
+      if (isPosting || isSavingDraft) return;
+      event.stopPropagation();
+      onClose();
     };
-  }, [isOpen]);
+
+    document.addEventListener("keydown", handleKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen, isPosting, isSavingDraft, showEmojiPicker, onClose]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -140,6 +162,43 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
     removeMedia();
     setShowEmojiPicker(false);
     setSilentQuote(false);
+    setReplySetting("everyone");
+    setShowReplySettingMenu(false);
+  };
+
+  // 下書き保存（本文があれば /api/drafts に積む）
+  const handleSaveDraft = async () => {
+    if (isSavingDraft) return;
+    if (!content.trim()) {
+      alert("本文を入力してください");
+      return;
+    }
+    const userId = user?.id ?? Number(localStorage.getItem("userId") || 0);
+    if (!userId) {
+      alert("ログインしてください");
+      window.location.href = "/";
+      return;
+    }
+    setIsSavingDraft(true);
+    try {
+      const response = await fetch("/api/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ userId, content: content.trim() }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert("下書きの保存に失敗しました: " + (error.message || error.error || response.status));
+        return;
+      }
+      resetForm();
+      onClose();
+    } catch (error) {
+      console.error("Failed to save draft:", error);
+      alert("下書きの保存に失敗しました");
+    } finally {
+      setIsSavingDraft(false);
+    }
   };
 
   const handlePost = async () => {
@@ -178,6 +237,7 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
         imageUrl,
         quotePostId: quotePost.id,
         silentQuote,
+        replySetting,
       };
 
       const response = await fetch("/api/posts", {
@@ -208,8 +268,21 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
 
   const emojiTheme = theme === "light" ? "light" : "dark";
 
+  // createPortal してもReactのイベントは親コンポーネントツリーを伝播するため、
+  // PostCard の <article onClick={() => router.push(`/post/${id}`)}> まで届いて
+  // モーダル内のクリックで投稿詳細へ飛んでしまう。ここで止める。
+  const handleModalClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+  };
+
   const modalContent = (
-    <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-12">
+    <div
+      className="fixed inset-0 z-[9999] flex items-start justify-center pt-12"
+      role="dialog"
+      aria-modal="true"
+      aria-label="引用ポストを作成"
+      onClick={handleModalClick}
+    >
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       
       <div className="relative w-full max-w-[600px] rounded-2xl shadow-xl border border-border dropdown-menu">
@@ -223,8 +296,14 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
           >
             <X className="h-5 w-5 text-foreground" />
           </button>
-          <button type="button" className="text-primary font-bold hover:underline">
-            下書き
+          <button
+            type="button"
+            onClick={handleSaveDraft}
+            disabled={isSavingDraft || content.trim().length === 0}
+            className="text-primary font-bold hover:underline disabled:text-muted-foreground disabled:no-underline disabled:cursor-not-allowed"
+            aria-label="下書きとして保存"
+          >
+            {isSavingDraft ? "保存中..." : "下書き"}
           </button>
         </div>
 
@@ -237,13 +316,42 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
               className="h-10 w-10 flex-shrink-0 rounded-full object-cover"
             />
             <div className="flex-1">
-              <button
-                type="button"
-                className="mb-2 flex items-center gap-1 rounded-full border border-primary px-3 py-0.5 text-sm text-primary hover:bg-primary/10"
-              >
-                全員
-                <ChevronDown className="h-4 w-4" />
-              </button>
+              <div className="relative mb-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReplySettingMenu((prev) => !prev)}
+                  className="flex items-center gap-1 rounded-full border border-primary px-3 py-0.5 text-sm text-primary hover:bg-primary/10"
+                  aria-haspopup="menu"
+                  aria-expanded={showReplySettingMenu}
+                  aria-label={"返信できる範囲: " + REPLY_SETTING_LABELS[replySetting]}
+                >
+                  {REPLY_SETTING_LABELS[replySetting]}
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+                {showReplySettingMenu && (
+                  <div
+                    role="menu"
+                    className="absolute left-0 top-full z-50 mt-1 w-72 rounded-xl border border-border bg-background py-2 shadow-xl"
+                  >
+                    {REPLY_SETTING_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={replySetting === option.value}
+                        onClick={() => {
+                          setReplySetting(option.value);
+                          setShowReplySettingMenu(false);
+                        }}
+                        className="flex w-full flex-col items-start gap-0.5 px-4 py-2 text-left hover:bg-secondary/60"
+                      >
+                        <span className="text-sm font-bold text-foreground">{option.label}</span>
+                        <span className="text-xs text-muted-foreground">{option.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div
                 ref={editorRef}
@@ -310,13 +418,10 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
               )}
 
               <div className="mt-3 flex items-center justify-between">
-                <button
-                  type="button"
-                  className="flex items-center gap-2 text-primary text-sm hover:underline"
-                >
+                <p className="flex items-center gap-2 text-muted-foreground text-sm">
                   <Globe className="h-4 w-4" />
-                  全員が返信できます
-                </button>
+                  {REPLY_SETTING_OPTIONS.find((option) => option.value === replySetting)?.description}
+                </p>
                 <button
                   type="button"
                   onClick={() => setSilentQuote(!silentQuote)}

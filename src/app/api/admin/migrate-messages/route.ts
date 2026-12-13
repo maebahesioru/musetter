@@ -1,8 +1,12 @@
+import { NextRequest } from "next/server";
 import { NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
+import { requireAdmin } from "@/lib/middleware/adminAuth";
 
 // メッセージテーブルを既存DBに追加するマイグレーション
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
     const db = await getDb();
 
@@ -22,11 +26,15 @@ export async function POST() {
         conversation_id INTEGER NOT NULL,
         user_id INTEGER NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        last_read_message_id INTEGER DEFAULT 0,
         UNIQUE(conversation_id, user_id),
         FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )
     `);
+
+    // 既存テーブルにも参加者別の既読位置を追加する
+    try { db.run("ALTER TABLE conversation_participants ADD COLUMN last_read_message_id INTEGER DEFAULT 0"); } catch { /* 既に列がある場合 */ }
 
     // メッセージテーブル
     db.run(`

@@ -4,6 +4,7 @@
 
 import { PostWithUser } from '../models/post';
 import { ALGORITHM_CONFIG } from './config';
+import { parseDbDate } from "@/lib/utils/date";
 
 // エンゲージメントスコア計算（Wilson Score + ベイズ推定）
 export function calculateEngagementScore(post: PostWithUser): number {
@@ -38,7 +39,7 @@ export function calculateEngagementScore(post: PostWithUser): number {
 export function calculateTimeDecay(post: PostWithUser): number {
   const { TIME_DECAY, VIRAL } = ALGORITHM_CONFIG;
   
-  const postTime = new Date(post.created_at).getTime();
+  const postTime = parseDbDate(post.created_at).getTime();
   const now = Date.now();
   const ageMinutes = (now - postTime) / (1000 * 60);
   const ageHours = ageMinutes / 60;
@@ -156,7 +157,7 @@ export function calculateTrustScore(
   }
   
   if (userCreatedAt) {
-    const accountAgeDays = (Date.now() - new Date(userCreatedAt).getTime()) / (1000 * 60 * 60 * 24);
+    const accountAgeDays = (Date.now() - parseDbDate(userCreatedAt).getTime()) / (1000 * 60 * 60 * 24);
     const ageBonus = Math.min(accountAgeDays * TRUST.ACCOUNT_AGE_DAYS, TRUST.MAX_AGE_BONUS);
     score += ageBonus;
     
@@ -192,7 +193,7 @@ export function calculateViralScore(post: PostWithUser): number {
   // 重み付きエンゲージメント
   const totalEngagement = likesCount + commentsCount * 2.5 + retweetsCount * 2;
   
-  const postTime = new Date(post.created_at).getTime();
+  const postTime = parseDbDate(post.created_at).getTime();
   const now = Date.now();
   const ageMinutes = Math.max((now - postTime) / (1000 * 60), 0.5);
   const ageHours = ageMinutes / 60;
@@ -273,7 +274,7 @@ export function calculateExplorationScore(post: PostWithUser, isNewUser: boolean
   
   const totalEngagement = (post.likes_count || 0) + (post.comments_count || 0) + (post.retweets_count || 0);
   if (totalEngagement < 3) {
-    const postAge = (Date.now() - new Date(post.created_at).getTime()) / (1000 * 60);
+    const postAge = (Date.now() - parseDbDate(post.created_at).getTime()) / (1000 * 60);
     if (postAge < 60) {
       score *= EXPLORATION.COLD_START_BOOST;
     }
@@ -416,7 +417,7 @@ export function calculateQualityScore(post: PostWithUser): number {
   
   // 速報性の検出
   if (/速報|breaking|緊急|最新|今|たった今/i.test(content)) {
-    const ageMinutes = (Date.now() - new Date(post.created_at).getTime()) / (1000 * 60);
+    const ageMinutes = (Date.now() - parseDbDate(post.created_at).getTime()) / (1000 * 60);
     if (ageMinutes < 60) {
       score *= CONTENT.BREAKING_NEWS;
     }

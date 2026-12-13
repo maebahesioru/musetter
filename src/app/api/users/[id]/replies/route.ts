@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { getViewerId, isBlockedBetween, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 export async function GET(
   request: NextRequest,
@@ -7,12 +9,33 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const userId = parseInt(id);
+    const userId = parseStrictId(id);
+    if (userId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+
+    // 非公開アカウントの一覧はフォロワー以外に見せない
+    const viewerId = await getViewerId(request);
+    if (!(await canViewUserContent(viewerId, userId))) {
+      return NextResponse.json({ error: "このアカウントは非公開です" }, { status: 403 });
+    }
+
+    // ブロック関係にある相手の返信一覧は見せない
+    if (viewerId !== null && (await isBlockedBetween(viewerId, userId))) {
+      return NextResponse.json({ error: "このアカウントは表示できません" }, { status: 403 });
+    }
 
     const db = await getDb();
 
+    const { searchParams } = new URL(request.url);
+    const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
+
     // ユーザーの返信を取得（親投稿の情報も含む）
-    const result = db.exec(`
+    // 返信先の投稿主が非公開アカウント／ブロック相手なら、返信本文も見せない。
+    // LIMIT 後に捨てるとページ枠を消費するため SQL の WHERE で先に除外する。
+    const viewerKey = viewerId ?? 0;
+    const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
+    let query = `
       SELECT 
         c.id,
         c.post_id,
@@ -20,6 +43,7 @@ export async function GET(
         c.content,
         c.created_at,
         c.likes_count,
+        c.dislikes_count,
         c.retweets_count,
         c.views_count,
         u.username,
@@ -29,6 +53,7 @@ export async function GET(
         p.user_id as parent_user_id,
         p.content as parent_content,
         p.image_url as parent_image_url,
+        p.image_alt as parent_image_alt,
         p.created_at as parent_created_at,
         p.likes_count as parent_likes_count,
         p.comments_count as parent_comments_count,
@@ -42,8 +67,18 @@ export async function GET(
       JOIN posts p ON c.post_id = p.id
       JOIN users pu ON p.user_id = pu.id
       WHERE c.user_id = ?
-      ORDER BY c.created_at DESC
-    `, [userId]);
+        AND (p.is_published = 1 OR p.is_published IS NULL)
+        AND (pu.is_private = 0 OR pu.is_private IS NULL OR pu.id = ? OR EXISTS (
+          SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = pu.id
+        ))`;
+    const sqlParams: number[] = [userId, viewerKey, viewerKey];
+    if (blockedUserIds.length > 0) {
+      query += ` AND pu.id NOT IN (${blockedUserIds.map(() => '?').join(',')})`;
+      sqlParams.push(...blockedUserIds);
+    }
+    query += ' ORDER BY c.created_at DESC LIMIT ?';
+    sqlParams.push(limit);
+    const result = db.exec(query, sqlParams);
 
     if (result.length === 0) {
       return NextResponse.json([]);
@@ -63,6 +98,7 @@ export async function GET(
         content: obj.content,
         created_at: obj.created_at,
         likes_count: obj.likes_count || 0,
+        dislikes_count: obj.dislikes_count || 0,
         retweets_count: obj.retweets_count || 0,
         views_count: obj.views_count || 0,
         username: obj.username,
@@ -73,6 +109,7 @@ export async function GET(
           user_id: obj.parent_user_id,
           content: obj.parent_content,
           image_url: obj.parent_image_url,
+          image_alt: obj.parent_image_alt,
           created_at: obj.parent_created_at,
           likes_count: obj.parent_likes_count || 0,
           comments_count: obj.parent_comments_count || 0,

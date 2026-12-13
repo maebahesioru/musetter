@@ -3,6 +3,12 @@
 import { ArrowLeft, Check, Monitor, Sun, Moon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
+import {
+  applyAccentColor,
+  applyFontSize,
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_FONT_SIZE,
+} from "@/lib/displayPrefs";
 
 const fontSizes = [
   { id: "xs", label: "極小", size: "text-xs" },
@@ -47,6 +53,7 @@ function MirrorPostsToggle() {
     <button
       type="button"
       onClick={handleToggle}
+      aria-pressed={showMirrorPosts}
       className="w-full flex items-center justify-between p-4 rounded-xl border border-border hover:bg-secondary/50 transition-colors"
     >
       <div className="flex flex-col items-start">
@@ -81,8 +88,8 @@ export default function DisplayPage() {
   const [accentColor, setAccentColor] = useState("blue");
 
   useEffect(() => {
-    const savedFontSize = localStorage.getItem("fontSize") || "base";
-    const savedAccentColor = localStorage.getItem("accentColor") || "blue";
+    const savedFontSize = localStorage.getItem("fontSize") || DEFAULT_FONT_SIZE;
+    const savedAccentColor = localStorage.getItem("accentColor") || DEFAULT_ACCENT_COLOR;
     const savedTheme = (localStorage.getItem("background") as Theme) || "light";
     setFontSize(savedFontSize);
     setAccentColor(savedAccentColor);
@@ -92,11 +99,15 @@ export default function DisplayPage() {
   const handleFontSizeChange = (size: string) => {
     setFontSize(size);
     localStorage.setItem("fontSize", size);
+    // 実際の画面に反映する（localStorage に書くだけでは何も変わらない）
+    applyFontSize(size);
   };
 
   const handleAccentColorChange = (color: string) => {
     setAccentColor(color);
     localStorage.setItem("accentColor", color);
+    // --primary / --ring を書き換えて全コンポーネントの配色を反映する
+    applyAccentColor(color);
   };
 
   const handleBackgroundChange = (bg: Theme) => {
@@ -160,6 +171,7 @@ export default function DisplayPage() {
                   type="button"
                   key={size.id}
                   onClick={() => handleFontSizeChange(size.id)}
+                  aria-pressed={fontSize === size.id}
                   className="flex-1 flex items-center justify-center"
                   aria-label={`フォントサイズ: ${size.label}`}
                 >
@@ -183,6 +195,7 @@ export default function DisplayPage() {
                 type="button"
                 key={color.id}
                 onClick={() => handleAccentColorChange(color.id)}
+                aria-pressed={accentColor === color.id}
                 className={`w-10 h-10 rounded-full ${color.color} flex items-center justify-center transition-transform hover:scale-110`}
                 aria-label={`アクセントカラー: ${color.id}`}
               >
@@ -212,6 +225,7 @@ export default function DisplayPage() {
                 type="button"
                 key={bg.id}
                 onClick={() => handleBackgroundChange(bg.id)}
+                aria-pressed={theme === bg.id}
                 className={`p-4 rounded-xl border-2 ${theme === bg.id ? 'border-primary' : 'border-transparent'} ${bg.bg} ${bg.text} transition-colors`}
               >
                 <div className="flex items-center gap-2">

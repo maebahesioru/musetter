@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface QuotedPost {
   id: number;
@@ -41,7 +42,7 @@ export function QuotedPostCard({ quotedPost, showTimestamp = true }: QuotedPostC
           <>
             <span className="text-sm text-muted-foreground">·</span>
             <span className="text-sm text-muted-foreground" suppressHydrationWarning>
-              {formatDistanceToNow(new Date(quotedPost.created_at), { locale: ja })}
+              {formatDistanceToNow(parseDbDate(quotedPost.created_at), { locale: ja })}
             </span>
           </>
         )}

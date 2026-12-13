@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
+import { getDb, saveDbSoon } from "@/lib/db";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { parseStrictId } from "@/lib/queryParams";
 
 // 投稿閲覧を記録
 export async function POST(
@@ -8,14 +9,25 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ success: false });
     }
 
     const { id } = await params;
-    const postId = parseInt(id);
-    if (isNaN(postId)) {
+    const postId = parseStrictId(id);
+    if (postId === null) {
+      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+    }
+    const { getPostVisibility } = await import('@/lib/privacy');
+    const postVisibility = await getPostVisibility(request, postId);
+    if (!postVisibility.exists || !postVisibility.visible) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+    if (postId === null) {
       return NextResponse.json({ success: false });
     }
 
@@ -48,7 +60,7 @@ export async function POST(
       [postId, authUser.userId]
     );
 
-    await saveDb();
+    void saveDbSoon();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Record post view error:", error);
@@ -68,8 +80,8 @@ export async function GET(
     }
 
     const { id } = await params;
-    const postId = parseInt(id);
-    if (isNaN(postId)) {
+    const postId = parseStrictId(id);
+    if (postId === null) {
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
@@ -92,10 +104,15 @@ export async function GET(
        FROM post_views pv
        JOIN users u ON u.id = pv.viewer_user_id
        WHERE pv.post_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.user_id = ? AND b.blocked_user_id = u.id)
+              OR (b.user_id = u.id AND b.blocked_user_id = ?)
+         )
        GROUP BY pv.viewer_user_id
        ORDER BY last_viewed_at DESC
        LIMIT 100`,
-      [postId]
+      [postId, authUser.userId, authUser.userId]
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

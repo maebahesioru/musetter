@@ -5,6 +5,7 @@ import { ArrowLeft, Monitor, Smartphone, Globe, CheckCircle, XCircle } from "luc
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface LoginEntry {
   id: number;
@@ -126,7 +127,7 @@ export default function LoginHistoryPage() {
                     {entry.location && <span> · {entry.location}</span>}
                   </div>
                   <div className="text-xs text-muted-foreground mt-1" suppressHydrationWarning>
-                    {formatDistanceToNow(new Date(entry.created_at), { locale: ja, addSuffix: true })}
+                    {formatDistanceToNow(parseDbDate(entry.created_at), { locale: ja, addSuffix: true })}
                   </div>
                 </div>
               </div>

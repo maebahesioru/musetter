@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { requireSelf } from "@/lib/middleware/selfAuth";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get("userId");
+  { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
   if (!userId) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });

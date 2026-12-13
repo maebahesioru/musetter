@@ -1,4 +1,5 @@
 /**
+ * v5: Cross-Origin-Resource-Policy を cross-origin にしたため、第三者サイトから読み込み可能（2026-11-17）
  * Sikotter Embed Script
  * 投稿を外部サイトに埋め込むためのスクリプト
  * 
@@ -12,6 +13,7 @@
 
   // 許可されたオリジンのリスト（本番環境では適切に設定）
   const ALLOWED_ORIGINS = [
+    'https://sikotter.hikamers.app',
     'https://sikotter.com',
     'https://www.sikotter.com',
   ];
@@ -38,8 +40,8 @@
         }
       }
     }
-    // デフォルトは本番URL
-    return 'https://sikotter.com';
+    // デフォルトは本番URL（スクリプトsrcが許可外でも本番ドメインを読む）
+    return 'https://sikotter.hikamers.app';
   })();
 
   // postIdのバリデーション（数字のみ許可）

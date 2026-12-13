@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { authHeaders } from "@/lib/apiAuth";
 import Link from "next/link";
 import {
   Home, Search, Bell, Mail, User, Bookmark, List, Settings,
@@ -132,7 +133,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include", headers: authHeaders() });
     } catch {}
 
     const userId = localStorage.getItem("userId");
@@ -146,8 +147,15 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     localStorage.removeItem("username");
     localStorage.removeItem("displayName");
     localStorage.removeItem("accessToken");
-    router.push("/");
-    window.location.reload();
+    // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
+    if ("caches" in window) {
+      try {
+        const names = await caches.keys();
+        await Promise.all(names.map((name) => caches.delete(name)));
+      } catch {}
+    }
+    // router.push の直後に reload すると遷移がキャンセルされ、ログアウト後も元URLに留まる
+    window.location.href = "/";
   };
 
   const navItems = [
@@ -157,8 +165,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Bell, label: "通知", href: "/notifications" },
     { icon: Mail, label: "メッセージ", href: "/messages" },
     { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
-    { icon: ShoppingBag, label: "ショップ", href: "/shop" },
-    { icon: Megaphone, label: "広告", href: "/ads" },
     { icon: List, label: "リスト", href: "/lists" },
     { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
     { icon: Settings, label: "設定とプライバシー", href: "/settings" },

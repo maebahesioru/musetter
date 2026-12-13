@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
+import { getClientIp } from "@/lib/middleware/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { deleteOtherUserSessions } from "@/lib/session";
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -18,10 +22,22 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const { userId, currentPassword, newPassword, isSettingNewPassword } = await request.json();
+    // 現在のパスワードの総当たり防止（アカウント単位。15分で10回まで）
+    const rateLimit = checkRateLimit(`password-change:${authUser.userId}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 10,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "試行回数が多すぎます。しばらく待ってから再試行してください" },
+        { status: 429 }
+      );
+    }
+
+    const { userId, currentPassword, newPassword, isSettingNewPassword } = await readJsonSafe(request);
 
     // 認証済みユーザーと一致するか確認
-    if (!userId || userId !== authUser.userId) {
+    if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
@@ -85,17 +101,25 @@ export async function PATCH(request: NextRequest) {
     const hashedPassword = await bcrypt.hash(passwordToHash, 12);
 
     // パスワードを更新
-    db.run("UPDATE users SET password = ? WHERE id = ?", [hashedPassword, userId]);
+    db.run("UPDATE users SET password = ?, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ?", [hashedPassword, userId]);
     await saveDb();
+
+    // パスワードを変更したら、今使っている端末以外のセッションをすべて失効させる。
+    // 盗まれたリフレッシュトークンがパスワード変更後も生き残るのを防ぐ。
+    const currentSessionId = Number(authUser.sid);
+    let revokedSessions = 0;
+    if (Number.isSafeInteger(currentSessionId) && currentSessionId > 0) {
+      revokedSessions = await deleteOtherUserSessions(Number(userId), currentSessionId);
+    }
 
     // 監査ログ
     await logAudit("PASSWORD_CHANGE", {
       userId,
-      ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown",
+      ipAddress: getClientIp(request),
       details: "Password changed successfully",
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, revokedSessions });
   } catch (error) {
     if (process.env.NODE_ENV === "production") {
       console.error("Password change error occurred");

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { X, ThumbsUp, ThumbsDown, Eye, BadgeCheck } from "lucide-react";
 import Link from "next/link";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface User {
   id: number;
@@ -73,7 +74,7 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "";
-    const date = new Date(dateStr);
+    const date = parseDbDate(dateStr);
     const now = new Date();
     const diff = now.getTime() - date.getTime();
     const hours = Math.floor(diff / (1000 * 60 * 60));

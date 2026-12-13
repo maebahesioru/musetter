@@ -1,5 +1,7 @@
 "use client";
 
+import type { Ref } from "react";
+
 interface ReplyInputProps {
   avatarUrl: string | null;
   value: string;
@@ -7,6 +9,8 @@ interface ReplyInputProps {
   onSubmit: () => void;
   isSubmitting: boolean;
   placeholder?: string;
+  /** 外から入力欄へフォーカスするための参照 */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 export function ReplyInput({
@@ -16,6 +20,7 @@ export function ReplyInput({
   onSubmit,
   isSubmitting,
   placeholder = "返信をポスト",
+  inputRef,
 }: ReplyInputProps) {
   return (
     <div className="flex items-center gap-3 py-3 border-b border-border">
@@ -25,6 +30,7 @@ export function ReplyInput({
         className="h-10 w-10 rounded-full object-cover"
       />
       <input
+        ref={inputRef}
         type="text"
         placeholder={placeholder}
         value={value}

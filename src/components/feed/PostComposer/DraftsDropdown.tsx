@@ -1,6 +1,7 @@
 "use client";
 
 import { FileText, Trash2 } from "lucide-react";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Draft { id: number; content: string; image_url: string | null; created_at: string; }
 
@@ -37,7 +38,7 @@ export function DraftsDropdown({ show, setShow, drafts, content, isSaving, onSav
                 <div key={draft.id} className="p-3 border-b border-border hover:bg-secondary/50 cursor-pointer flex items-start gap-2">
                   <div className="flex-1 min-w-0" onClick={() => onLoad(draft)}>
                     <p className="text-sm line-clamp-2">{draft.content}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{new Date(draft.created_at).toLocaleDateString("ja-JP")}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{parseDbDate(draft.created_at).toLocaleDateString("ja-JP")}</p>
                   </div>
                   <button type="button" onClick={(e) => { e.stopPropagation(); onDelete(draft.id); }} className="text-muted-foreground hover:text-destructive p-1" aria-label="下書きを削除">
                     <Trash2 className="h-4 w-4" />

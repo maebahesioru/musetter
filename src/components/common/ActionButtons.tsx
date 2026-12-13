@@ -129,7 +129,8 @@ export function ActionButtons({
             className={`group flex items-center gap-2 transition-colors p-2 ${
               isRetweeted ? "text-green-500" : "text-muted-foreground hover:text-green-500"
             }`}
-            aria-label="リツイート"
+            aria-pressed={isRetweeted}
+            aria-label={isRetweeted ? "リツイートを取り消す" : "リツイート"}
           >
             <Repeat2 className={iconSize} />
             {retweetsCount > 0 && <span className="text-[13px]">{retweetsCount}</span>}
@@ -182,7 +183,8 @@ export function ActionButtons({
           className={`group flex items-center gap-2 transition-colors p-2 ${
             isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"
           }`}
-          aria-label="いいね"
+          aria-pressed={isLiked}
+          aria-label={isLiked ? "いいねを取り消す" : "いいね"}
         >
           <ThumbsUp className={`${iconSize} ${isLiked ? "fill-blue-500" : ""}`} />
           {likesCount > 0 && <span className="text-[13px]">{likesCount}</span>}
@@ -197,7 +199,8 @@ export function ActionButtons({
           className={`group flex items-center gap-2 transition-colors p-2 ${
             isDisliked ? "text-red-500" : "text-muted-foreground hover:text-red-500"
           }`}
-          aria-label="タタナイ"
+          aria-pressed={isDisliked}
+          aria-label={isDisliked ? "タタナイを取り消す" : "タタナイ"}
         >
           <ThumbsDown className={`${iconSize} ${isDisliked ? "fill-red-500" : ""}`} />
           {dislikesCount > 0 && <span className="text-[13px]">{dislikesCount}</span>}
@@ -212,9 +215,34 @@ export function ActionButtons({
           className={`group flex items-center gap-2 transition-colors p-2 ${
             isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
           }`}
-          aria-label="ブックマーク"
+          aria-pressed={isBookmarked}
+          aria-label={isBookmarked ? "ブックマークを解除" : "ブックマーク"}
         >
           <Bookmark className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowTipModal(true);
+          }}
+          className="group flex items-center gap-2 text-muted-foreground hover:text-yellow-500 transition-colors p-2"
+          aria-label="チップ"
+        >
+          <Coins className={iconSize} />
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowBetModal(true);
+          }}
+          className="group flex items-center gap-2 text-muted-foreground hover:text-green-500 transition-colors p-2"
+          aria-label="ベット"
+        >
+          <TrendingUp className={iconSize} />
         </button>
 
         <div className="relative">
@@ -237,13 +265,26 @@ export function ActionButtons({
             position={position}
           />
         </div>
-      </div>
-    );
+      <TipModal
+        isOpen={showTipModal}
+        onClose={() => setShowTipModal(false)}
+        postId={postId}
+        receiverName={postAuthorName}
+      />
+      <BetModal
+        isOpen={showBetModal}
+        onClose={() => setShowBetModal(false)}
+        postId={postId}
+        postAuthor={postAuthorName}
+        currentLikes={likesCount}
+      />
+    </div>
+  );
   }
 
   // Small size (default)
   return (
-    <div className="mt-3 flex items-center -ml-2">
+    <div className="mt-3 flex flex-wrap items-center -ml-2 gap-y-1">
       <button
         type="button"
         onClick={(e) => {
@@ -253,7 +294,7 @@ export function ActionButtons({
         className="group flex items-center text-muted-foreground hover:text-primary transition-colors flex-1"
         aria-label="返信"
       >
-        <div className="rounded-full p-2 group-hover:bg-primary/10">
+        <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-primary/10">
           <MessageCircle className={iconSize} />
         </div>
         <span className="text-[13px]">{formatCount(repliesCount)}</span>
@@ -266,9 +307,10 @@ export function ActionButtons({
           className={`group flex items-center transition-colors ${
             isRetweeted ? "text-green-500" : "text-muted-foreground hover:text-green-500"
           }`}
-          aria-label="リツイート"
+          aria-label={isRetweeted ? "リツイートを取り消す" : "リツイート"}
+          aria-pressed={isRetweeted}
         >
-          <div className="rounded-full p-2 group-hover:bg-[#00ba7c]/10">
+          <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-[#00ba7c]/10">
             <Repeat2 className={iconSize} />
           </div>
           <span className="text-[13px]">{formatCount(retweetsCount)}</span>
@@ -305,9 +347,10 @@ export function ActionButtons({
         className={`group flex items-center transition-colors flex-1 ${
           isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"
         }`}
-        aria-label="いいね"
+        aria-label={isLiked ? "いいねを取り消す" : "いいね"}
+        aria-pressed={isLiked}
       >
-        <div className="rounded-full p-2 group-hover:bg-blue-500/10 transition-colors">
+        <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-blue-500/10 transition-colors">
           <ThumbsUp className={`${iconSize} transition-all ${isLiked ? "fill-blue-500 scale-110" : ""}`} />
         </div>
         <span className="text-[13px]">{formatCount(likesCount)}</span>
@@ -322,24 +365,25 @@ export function ActionButtons({
         className={`group flex items-center transition-colors flex-1 ${
           isDisliked ? "text-red-500" : "text-muted-foreground hover:text-red-500"
         }`}
-        aria-label="タタナイ"
+        aria-label={isDisliked ? "タタナイを取り消す" : "タタナイ"}
+        aria-pressed={isDisliked}
       >
-        <div className="rounded-full p-2 group-hover:bg-red-500/10 transition-colors">
+        <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-red-500/10 transition-colors">
           <ThumbsDown className={`${iconSize} transition-all ${isDisliked ? "fill-red-500 scale-110" : ""}`} />
         </div>
         <span className="text-[13px]">{formatCount(dislikesCount)}</span>
       </button>
 
-      <button
-        type="button"
-        className="group flex items-center text-muted-foreground hover:text-primary transition-colors flex-1"
-        aria-label="表示"
+      <div
+        className="group flex items-center text-muted-foreground flex-1"
+        aria-label={`表示回数: ${formatCount(viewsCount)}`}
+        title={`表示回数: ${formatCount(viewsCount)}`}
       >
-        <div className="rounded-full p-2 group-hover:bg-primary/10">
+        <div className="rounded-full p-1.5 sm:p-2">
           <BarChart2 className={iconSize} />
         </div>
         <span className="text-[13px]">{formatCount(viewsCount)}</span>
-      </button>
+      </div>
 
       <div className="flex items-center ml-auto">
         <button
@@ -348,10 +392,11 @@ export function ActionButtons({
             e.stopPropagation();
             onBookmark();
           }}
-          className={`group rounded-full p-2 transition-colors ${
+          className={`group rounded-full p-1.5 sm:p-2 transition-colors ${
             isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
           } hover:bg-primary/10`}
-          aria-label="ブックマーク"
+          aria-label={isBookmarked ? "ブックマークを解除" : "ブックマーク"}
+          aria-pressed={isBookmarked}
         >
           <Bookmark className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
         </button>
@@ -361,7 +406,7 @@ export function ActionButtons({
             e.stopPropagation();
             setShowTipModal(true);
           }}
-          className="group rounded-full p-2 text-muted-foreground hover:text-yellow-500 hover:bg-yellow-500/10 transition-colors"
+          className="group rounded-full p-1.5 sm:p-2 text-muted-foreground hover:text-yellow-500 hover:bg-yellow-500/10 transition-colors"
           aria-label="チップ"
         >
           <Coins className={iconSize} />
@@ -372,7 +417,7 @@ export function ActionButtons({
             e.stopPropagation();
             setShowBetModal(true);
           }}
-          className="group rounded-full p-2 text-muted-foreground hover:text-green-500 hover:bg-green-500/10 transition-colors"
+          className="group rounded-full p-1.5 sm:p-2 text-muted-foreground hover:text-green-500 hover:bg-green-500/10 transition-colors"
           aria-label="ベット"
         >
           <TrendingUp className={iconSize} />
@@ -384,7 +429,7 @@ export function ActionButtons({
               e.stopPropagation();
               setShowShareMenu(!showShareMenu);
             }}
-            className="group rounded-full p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+            className="group rounded-full p-1.5 sm:p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
             aria-label="共有"
           >
             <Upload className={iconSize} />

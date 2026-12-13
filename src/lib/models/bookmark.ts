@@ -7,24 +7,6 @@ export interface Bookmark {
   created_at: string;
 }
 
-export async function getBookmarksByUserId(userId: number): Promise<Bookmark[]> {
-  const db = await getDb();
-  const result = db.exec(
-    'SELECT * FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC',
-    [userId]
-  );
-  
-  if (result.length === 0) return [];
-  
-  const columns = result[0].columns;
-  return result[0].values.map(row => {
-    const bookmark: any = {};
-    columns.forEach((col, idx) => {
-      bookmark[col] = row[idx];
-    });
-    return bookmark as Bookmark;
-  });
-}
 
 export async function addBookmark(userId: number, postId: number): Promise<boolean> {
   const db = await getDb();

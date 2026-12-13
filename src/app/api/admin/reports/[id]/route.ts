@@ -1,40 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { parseStrictId } from "@/lib/queryParams";
+import { logAdminActivity } from "@/lib/adminActivityLog";
 
 // 管理者トークン検証
-function verifyAdminToken(token: string): boolean {
-  const validId = process.env.ADMIN_DASHBOARD_ID;
-  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
-
-  try {
-    const decoded = Buffer.from(token, "base64").toString("utf-8");
-    const [id, password] = decoded.split(":");
-    return id === validId && password === validPassword;
-  } catch {
-    return false;
-  }
-}
-
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
+
   try {
-    // 管理者トークンで認証
-    const token = request.headers.get("X-Admin-Token");
-    if (!token || !verifyAdminToken(token)) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
     const { id } = await params;
-    const reportId = parseInt(id);
+    const reportId = parseStrictId(id);
 
-    if (isNaN(reportId)) {
+    if (reportId === null) {
       return NextResponse.json({ error: "Invalid report ID" }, { status: 400 });
     }
 
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { action } = body;
 
     if (!action || !["resolve", "dismiss"].includes(action)) {
@@ -57,6 +45,7 @@ export async function PATCH(
     await logAudit("ADMIN_ACTION", {
       details: `Report ${reportId} ${newStatus}`,
     });
+    await logAdminActivity("REPORT_" + action.toUpperCase(), "report", reportId, newStatus);
 
     return NextResponse.json({ success: true, status: newStatus });
   } catch (error) {

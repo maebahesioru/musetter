@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Mail, Check, X, Trash2, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/Toast";
 import { useAdmin } from "../context";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Contact {
   id: number;
@@ -86,7 +87,7 @@ export default function ContactsPage() {
                   <span className={`px-2 py-0.5 text-xs rounded-full ${contact.category === 'bug' ? 'bg-red-500/20 text-red-400' : contact.category === 'feature' ? 'bg-blue-500/20 text-blue-400' : contact.category === 'account' ? 'bg-purple-500/20 text-purple-400' : contact.category === 'abuse' ? 'bg-orange-500/20 text-orange-400' : 'bg-gray-500/20 text-gray-400'}`}>
                     {getCategoryLabel(contact.category)}
                   </span>
-                  <span className="text-xs text-muted-foreground">{new Date(contact.created_at).toLocaleString('ja-JP')}</span>
+                  <span className="text-xs text-muted-foreground">{parseDbDate(contact.created_at).toLocaleString('ja-JP')}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {contact.status === 'pending' && (

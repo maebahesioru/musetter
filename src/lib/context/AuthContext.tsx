@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import { installAuthFetchInterceptor, refreshSessionTokens, AUTH_TOKEN_REFRESHED_EVENT } from "@/lib/authFetchInterceptor";
+import { detachDevicePushSubscription } from "@/lib/pushClient";
 
 interface User {
   id: number;
@@ -37,47 +39,70 @@ function isTokenExpired(token: string): boolean {
   }
 }
 
+// CacheStorage はオリジン単位でユーザーと無関係に共有される。
+// ログアウト後に前ユーザーのページや API 応答が残らないよう削除する。
+async function clearClientCaches(): Promise<void> {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    const names = await caches.keys();
+    await Promise.all(names.map((name) => caches.delete(name)));
+  } catch {
+    // キャッシュ削除の失敗でログアウトを止めない
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const refreshingRef = useRef(false);
+
+  // 期限切れ accessToken で 401 になった画面が空のまま残る問題を、fetch 側で
+  // 「1回だけ refresh して再試行」させる。ここでそのラッパを導入し、
+  // リフレッシュ結果を accessToken state に反映する。
+  useEffect(() => {
+    installAuthFetchInterceptor();
+    const handleRefreshed = (event: Event) => {
+      const token = (event as CustomEvent<string>).detail;
+      if (token) setAccessToken(token);
+    };
+    window.addEventListener(AUTH_TOKEN_REFRESHED_EVENT, handleRefreshed);
+    return () => window.removeEventListener(AUTH_TOKEN_REFRESHED_EVENT, handleRefreshed);
+  }, []);
 
   const refreshAccessToken = useCallback(async (): Promise<string | null> => {
-    if (refreshingRef.current) {
-      // 既にリフレッシュ中の場合は待機
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      return accessToken;
+    // リフレッシュは authFetchInterceptor の単一フライト実装に集約する。
+    // 別経路で同時に POST /api/auth/refresh すると、サーバ側のローテーションが
+    // 先着1本だけを成功させるため、後発の401で誤ログアウトしていた。
+    const result = await refreshSessionTokens();
+
+    if (result.ok && result.accessToken) {
+      setAccessToken(result.accessToken);
+      return result.accessToken;
     }
 
-    refreshingRef.current = true;
-    try {
-      const res = await fetch("/api/auth/refresh", {
-        method: "POST",
-        credentials: "include",
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setAccessToken(data.accessToken);
-        localStorage.setItem("accessToken", data.accessToken);
-        return data.accessToken;
-      } else {
-        // リフレッシュ失敗 - アクセストークンのみクリア（ログアウトはしない）
-        // localStorageのユーザー情報は保持して、UIは表示し続ける
-        setAccessToken(null);
-        localStorage.removeItem("accessToken");
-        console.log("Token refresh failed, but keeping user session");
-        return null;
-      }
-    } catch (error) {
-      console.error("Token refresh error:", error);
+    if (result.status === 401) {
+      // セッションはもう復活できない（期限切れ・失効済み）。
+      // localStorage のユーザー情報だけが残ると「ログイン済みに見えるのに認証APIは全部401」という
+      // 無言の壊れ方をするので、ここで確実にログアウト状態へ戻す。
+      // （ネットワーク断など 401 以外は、一時的な失敗と区別してログアウトしない）
+      setAccessToken(null);
+      setUser(null);
+      await clearClientCaches();
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("userId");
+      localStorage.removeItem("username");
+      localStorage.removeItem("displayName");
+      localStorage.removeItem("avatarUrl");
+      console.log("Session expired (401). Signed out locally.");
       return null;
-    } finally {
-      refreshingRef.current = false;
     }
-  }, [accessToken]);
 
+    // 401以外（5xx・ネットワーク等）は一時的な失敗として扱い、ログイン状態は維持する
+    setAccessToken(null);
+    localStorage.removeItem("accessToken");
+    console.log("Token refresh failed transiently, keeping user session");
+    return null;
+  }, []);
   const refreshUser = useCallback(async () => {
     const userId = localStorage.getItem("userId");
     const storedToken = localStorage.getItem("accessToken");
@@ -209,39 +234,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshUser();
   }, [refreshUser, refreshAccessToken]);
 
+  // CSRF ヘッダを Cookie から組み立てる（ログアウトは verifyCSRFToken 必須のため）
+  const buildLogoutHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    const token = localStorage.getItem("accessToken");
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const csrfToken = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("csrfToken="))
+      ?.split("=")[1];
+    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    return headers;
+  }, []);
+
   const logout = useCallback(async () => {
+    // 共有端末で前ユーザー宛の通知が届き続けないよう、先に購読行を外す
+    await detachDevicePushSubscription();
     try {
       await fetch("/api/auth/logout", {
         method: "POST",
         credentials: "include",
+        headers: buildLogoutHeaders(),
       });
     } catch {
       // エラーでもローカルはクリア
     }
+    await clearClientCaches();
     localStorage.removeItem("userId");
     localStorage.removeItem("username");
     localStorage.removeItem("displayName");
     localStorage.removeItem("accessToken");
     setUser(null);
     setAccessToken(null);
-  }, []);
+  }, [buildLogoutHeaders]);
 
   const logoutAll = useCallback(async () => {
+    await detachDevicePushSubscription();
     try {
       await fetch("/api/auth/logout", {
         method: "DELETE",
         credentials: "include",
+        headers: buildLogoutHeaders(),
       });
     } catch {
       // エラーでもローカルはクリア
     }
+    await clearClientCaches();
     localStorage.removeItem("userId");
     localStorage.removeItem("username");
     localStorage.removeItem("displayName");
     localStorage.removeItem("accessToken");
     setUser(null);
     setAccessToken(null);
-  }, []);
+  }, [buildLogoutHeaders]);
 
   const updateUser = useCallback((updates: Partial<User>) => {
     setUser((prev) => (prev ? { ...prev, ...updates } : null));

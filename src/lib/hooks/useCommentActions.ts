@@ -3,6 +3,11 @@
 import { useCallback } from "react";
 import { useAuth } from "@/lib/context/AuthContext";
 
+/**
+ * コメントのいいね/タタナイ/リポスト/ブックマーク。
+ * 投稿側（usePostActions）と同じく楽観的更新: 先にUIを反転し、失敗時だけ元へ戻す。
+ * onSuccess は「あるべき状態」を受け取る実装なので、巻き戻しにもそのまま使える。
+ */
 export function useCommentActions() {
   const { user, getAuthHeaders } = useAuth();
 
@@ -14,93 +19,68 @@ export function useCommentActions() {
     return user.id;
   }, [user]);
 
-  const handleCommentLike = useCallback(async (
+  const toggle = useCallback(
+    async (
+      endpoint: string,
+      currently: boolean,
+      apply: (next: boolean) => void
+    ) => {
+      const userId = getUserId();
+      if (!userId) return;
+
+      const next = !currently;
+      // 先にUIへ反映（クリック直後に反応させる）
+      apply(next);
+
+      try {
+        const res = await fetch(endpoint, {
+          method: next ? "POST" : "DELETE",
+          headers: getAuthHeaders(),
+          keepalive: true,
+        });
+        if (!res.ok && res.status !== 400 && res.status !== 404) {
+          // 受け付けられなかったので元に戻す（400/404 はすでにその状態＝確定扱い）
+          apply(currently);
+        }
+      } catch (e) {
+        console.error("Comment action error:", e);
+        apply(currently);
+      }
+    },
+    [getUserId, getAuthHeaders]
+  );
+
+  const handleCommentLike = useCallback((
     commentId: number,
     currentlyLiked: boolean,
     onSuccess: (commentId: number, newLiked: boolean, removedDislike?: boolean) => void
   ) => {
-    const userId = getUserId();
-    if (!userId) return;
+    void toggle(`/api/comments/${commentId}/like`, currentlyLiked, (next) => onSuccess(commentId, next));
+  }, [toggle]);
 
-    try {
-      const method = currentlyLiked ? "DELETE" : "POST";
-      const res = await fetch(`/api/comments/${commentId}/like`, {
-        method,
-        headers: getAuthHeaders(),
-      });
-      if (res.ok) {
-        onSuccess(commentId, !currentlyLiked);
-      }
-    } catch (e) {
-      console.error("Comment like error:", e);
-    }
-  }, [getUserId, getAuthHeaders]);
-
-  const handleCommentDislike = useCallback(async (
+  const handleCommentDislike = useCallback((
     commentId: number,
     currentlyDisliked: boolean,
     onSuccess: (commentId: number, newDisliked: boolean, removedLike?: boolean) => void
   ) => {
-    const userId = getUserId();
-    if (!userId) return;
+    void toggle(`/api/comments/${commentId}/dislike`, currentlyDisliked, (next) => onSuccess(commentId, next));
+  }, [toggle]);
 
-    try {
-      const method = currentlyDisliked ? "DELETE" : "POST";
-      const res = await fetch(`/api/comments/${commentId}/dislike`, {
-        method,
-        headers: getAuthHeaders(),
-      });
-      if (res.ok) {
-        onSuccess(commentId, !currentlyDisliked);
-      }
-    } catch (e) {
-      console.error("Comment dislike error:", e);
-    }
-  }, [getUserId, getAuthHeaders]);
-
-  const handleCommentRetweet = useCallback(async (
+  const handleCommentRetweet = useCallback((
     commentId: number,
     currentlyRetweeted: boolean,
     onSuccess: (commentId: number, newRetweeted: boolean) => void
   ) => {
-    const userId = getUserId();
-    if (!userId) return;
+    void toggle(`/api/comments/${commentId}/retweet`, currentlyRetweeted, (next) => onSuccess(commentId, next));
+  }, [toggle]);
 
-    try {
-      const method = currentlyRetweeted ? "DELETE" : "POST";
-      const res = await fetch(`/api/comments/${commentId}/retweet`, {
-        method,
-        headers: getAuthHeaders(),
-      });
-      if (res.ok) {
-        onSuccess(commentId, !currentlyRetweeted);
-      }
-    } catch (e) {
-      console.error("Comment retweet error:", e);
-    }
-  }, [getUserId, getAuthHeaders]);
-
-  const handleCommentBookmark = useCallback(async (
+  const handleCommentBookmark = useCallback((
     commentId: number,
     currentlyBookmarked: boolean,
     onSuccess: (commentId: number, newBookmarked: boolean) => void
   ) => {
-    const userId = getUserId();
-    if (!userId) return;
-
-    try {
-      const method = currentlyBookmarked ? "DELETE" : "POST";
-      const res = await fetch(`/api/comments/${commentId}/bookmark`, {
-        method,
-        headers: getAuthHeaders(),
-      });
-      if (res.ok) {
-        onSuccess(commentId, !currentlyBookmarked);
-      }
-    } catch (e) {
-      console.error("Comment bookmark error:", e);
-    }
-  }, [getUserId, getAuthHeaders]);
+    void toggle(`/api/comments/${commentId}/bookmark`, currentlyBookmarked, (next) => onSuccess(commentId, next));
+  }, [toggle]);
 
   return {
     handleCommentLike,

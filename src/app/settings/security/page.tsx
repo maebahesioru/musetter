@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ChevronRight, Key, Smartphone, Shield, History, Loader2, Copy, Check, ArrowLeft } from "lucide-react";
+import { ChevronRight, Key, Smartphone, Shield, History, Loader2, Copy, Check, ArrowLeft, FileKey } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/components/common/Toast";
+import { copyToClipboard } from "@/lib/clipboard";
 
 export default function SecurityPage() {
   const { success, error: showError } = useToast();
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showSetup2FA, setShowSetup2FA] = useState(false);
+  const [showSetupPassword, setShowSetupPassword] = useState(false);
+  const [setupPassword, setSetupPassword] = useState("");
   const [showDisable2FA, setShowDisable2FA] = useState(false);
   const [setupData, setSetupData] = useState<{
     secret: string;
@@ -60,13 +63,16 @@ export default function SecurityPage() {
     try {
       const res = await fetch("/api/auth/2fa/setup", {
         method: "POST",
-        headers: getAuthHeaders(),
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify({ password: setupPassword }),
       });
       if (res.ok) {
         const data = await res.json();
         setSetupData(data);
         setShowSetup2FA(true);
+        setShowSetupPassword(false);
+        setSetupPassword("");
       } else {
         const data = await res.json();
         showError(data.error || "セットアップに失敗しました");
@@ -143,9 +149,10 @@ export default function SecurityPage() {
 
   const copySecret = async () => {
     if (setupData?.secret) {
-      await navigator.clipboard.writeText(setupData.secret);
-      setCopiedSecret(true);
-      setTimeout(() => setCopiedSecret(false), 2000);
+      const ok = await copyToClipboard(setupData.secret);
+      setCopiedSecret(ok);
+      if (ok) setTimeout(() => setCopiedSecret(false), 2000);
+      else showError("コピーできませんでした。手動で選択してコピーしてください");
     }
   };
 
@@ -200,7 +207,7 @@ export default function SecurityPage() {
               if (twoFactorEnabled) {
                 setShowDisable2FA(true);
               } else {
-                handleStart2FASetup();
+                setShowSetupPassword(true);
               }
             }}
             disabled={isSubmitting}
@@ -228,6 +235,19 @@ export default function SecurityPage() {
           <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
         </div>
 
+        {/* ログインキー */}
+        <Link
+          href="/settings/security/login-key"
+          className="flex items-center gap-4 px-4 py-4 hover:bg-secondary/50 transition-colors"
+        >
+          <FileKey className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="font-medium">ログインキー</p>
+            <p className="text-sm text-muted-foreground">ファイルをアップロードするだけでログインできます。</p>
+          </div>
+          <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+        </Link>
+
         {/* ログイン履歴 */}
         <Link
           href="/settings/security/login-history"
@@ -241,6 +261,53 @@ export default function SecurityPage() {
           <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
         </Link>
       </div>
+
+      {/* 2FAセットアップ前の本人確認モーダル */}
+      {showSetupPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-background rounded-2xl w-full max-w-md mx-4 p-6">
+            <h3 className="text-xl font-bold mb-4">2要素認証を有効にする</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              本人確認のため、現在のパスワードを入力してください。
+            </p>
+            <div>
+              <label htmlFor="setup-password" className="block text-sm font-medium mb-1">パスワード</label>
+              <input
+                id="setup-password"
+                type="password"
+                value={setupPassword}
+                onChange={(e) => setSetupPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && setupPassword && !isSubmitting) handleStart2FASetup();
+                }}
+                placeholder="パスワードを入力"
+                autoComplete="current-password"
+                className="w-full rounded-lg border border-border px-4 py-2 outline-none focus:border-primary"
+              />
+            </div>
+            <div className="flex gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSetupPassword(false);
+                  setSetupPassword("");
+                }}
+                className="flex-1 py-2 rounded-full border border-border hover:bg-secondary/50 font-bold"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={handleStart2FASetup}
+                disabled={!setupPassword || isSubmitting}
+                className="flex-1 py-2 rounded-full bg-primary text-primary-foreground font-bold hover:bg-primary/90 disabled:opacity-50"
+              >
+                {isSubmitting ? "確認中..." : "次へ"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2FAセットアップモーダル */}
       {showSetup2FA && setupData && (
@@ -334,9 +401,10 @@ export default function SecurityPage() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(backupCodes.join("\n"));
-                success("バックアップコードをコピーしました");
+              onClick={async () => {
+                const ok = await copyToClipboard(backupCodes.join("\n"));
+                if (ok) success("バックアップコードをコピーしました");
+                else showError("コピーできませんでした。手動で選択してコピーしてください");
               }}
               className="w-full mt-4 py-2 rounded-full border border-border hover:bg-secondary/50 font-bold"
             >
@@ -359,7 +427,7 @@ export default function SecurityPage() {
           <div className="bg-background rounded-2xl w-full max-w-md mx-4 p-6">
             <h3 className="text-xl font-bold mb-4">2要素認証を無効にする</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              2要素認証を無効にすると、アカウントのセキュリティが低下します。続行するにはパスワードを入力してください。
+              2要素認証を無効にすると、アカウントのセキュリティが低下します。続行するにはパスワードと認証コード（またはバックアップコード）を入力してください。
             </p>
             <div className="space-y-4">
               <div>
@@ -374,15 +442,15 @@ export default function SecurityPage() {
                 />
               </div>
               <div>
-                <label htmlFor="disable-code" className="block text-sm font-medium mb-1">認証コード（任意）</label>
+                <label htmlFor="disable-code" className="block text-sm font-medium mb-1">認証コード / バックアップコード</label>
                 <input
                   id="disable-code"
                   type="text"
                   value={disableCode}
-                  onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="000000"
+                  onChange={(e) => setDisableCode(e.target.value.toUpperCase().replace(/[^0-9A-Z-]/g, "").slice(0, 9))}
+                  placeholder="000000 または XXXX-XXXX"
                   className="w-full rounded-lg border border-border px-4 py-2 outline-none focus:border-primary"
-                  maxLength={6}
+                  maxLength={9}
                 />
               </div>
             </div>
@@ -401,7 +469,7 @@ export default function SecurityPage() {
               <button
                 type="button"
                 onClick={handleDisable2FA}
-                disabled={!disablePassword || isSubmitting}
+                disabled={!disablePassword || !disableCode || isSubmitting}
                 className="flex-1 py-2 rounded-full bg-destructive text-white font-bold hover:bg-destructive/90 disabled:opacity-50"
               >
                 {isSubmitting ? "処理中..." : "無効にする"}

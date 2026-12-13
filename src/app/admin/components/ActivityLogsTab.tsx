@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Loader2, Trash2, History, RefreshCw } from "lucide-react";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface ActivityLog {
   id: number;
@@ -52,9 +53,12 @@ export function ActivityLogsTab() {
       });
       if (res.ok) {
         fetchLogs();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || "ログの削除に失敗しました");
       }
     } catch {
-      /* ignore */
+      alert("ログの削除に失敗しました");
     }
   };
 
@@ -133,7 +137,7 @@ export function ActivityLogsTab() {
                   )}
                 </div>
                 <span className="text-xs text-muted-foreground whitespace-nowrap">
-                  {new Date(log.created_at).toLocaleString("ja-JP")}
+                  {parseDbDate(log.created_at).toLocaleString("ja-JP")}
                 </span>
               </div>
             </div>

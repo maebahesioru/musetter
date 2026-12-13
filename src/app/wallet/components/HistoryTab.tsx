@@ -1,5 +1,7 @@
 'use client';
 
+import { parseDbDate } from "@/lib/utils/date";
+
 interface Transaction {
   id: number;
   type: string;
@@ -35,6 +37,10 @@ const TRANSACTION_LABELS: Record<string, string> = {
   bet_placed: '🎰 ベット',
   bet_won: '🎉 ベット勝利',
   bet_lost: '😢 ベット敗北',
+  bet_refund: '↩️ ベット返金',
+  admin_grant: '🛠️ 管理者付与',
+  admin_confiscate: '🛠️ 管理者没収',
+  ad_purchase: '📣 広告掲載',
 };
 
 interface HistoryTabProps {
@@ -54,7 +60,7 @@ export function HistoryTab({ transactions }: HistoryTabProps) {
             <p className="font-medium">{TRANSACTION_LABELS[tx.type] || tx.type}</p>
             <p className="text-sm text-muted-foreground">{tx.description}</p>
             <p className="text-xs text-muted-foreground">
-              {new Date(tx.created_at).toLocaleString('ja-JP')}
+              {parseDbDate(tx.created_at).toLocaleString('ja-JP')}
             </p>
           </div>
           <div className="text-right">

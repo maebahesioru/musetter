@@ -45,7 +45,7 @@ export interface WalletRanking extends Wallet {
 }
 
 export interface BetWithDetails extends Bet {
-  post_content: string;
-  post_likes: number;
-  username: string;
+  post_content: string | null;
+  post_likes: number | null;
+  username: string | null;
 }

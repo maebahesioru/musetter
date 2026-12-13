@@ -152,6 +152,7 @@ export function createMessageTables(db: SqlJsDatabase) {
       conversation_id INTEGER NOT NULL,
       user_id INTEGER NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      last_read_message_id INTEGER DEFAULT 0,
       UNIQUE(conversation_id, user_id),
       FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -430,6 +431,8 @@ export function createIndexes(db: SqlJsDatabase) {
   try {
     // 投稿関連（フィード取得の高速化）
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id)");
+    // 下書き（ユーザー別件数上限チェックの高速化）
+    db.run("CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at DESC)");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_scheduled ON posts(scheduled_at) WHERE is_published = 0");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_published_created ON posts(is_published, created_at DESC)");

@@ -1,0 +1,37 @@
+/**
+ * クエリ文字列の整数パラメータを安全に解釈する。
+ *
+ * parseInt("abc") は NaN になり、sql.js に LIMIT ?/OFFSET ? として渡すと
+ * 例外を投げて 500 になる（例: /api/notifications?page=abc）。
+ * NaN・範囲外はフォールバックまたは境界値に丸める。
+ */
+export function parseBoundedInt(
+  raw: string | null | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (raw === null || raw === undefined || raw.trim() === "") return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(Math.max(n, min), max);
+}
+
+/**
+ * 厳格な数値 ID の解釈。
+ *
+ * parseInt("1.5") は 1 に切り捨てられるため、そのまま WHERE id = ? に渡すと
+ * 別レコードを操作してしまう（管理APIで実データを誤削除した実例あり）。
+ * 数字のみ・1 以上・安全な整数のときだけ数値を返し、それ以外は null を返す。
+ * 呼び出し側は null を 400 として扱うこと。
+ */
+export function parseStrictId(raw: string | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  // trim しない: " 1" や "1 " を 1 として受理すると、
+  // 表記ゆれの入力を実データ操作のトリガーにしてしまう。
+  // 先頭 0 も拒否する: "01" は parseInt で 1 になり、別レコードを操作してしまう。
+  if (!/^[1-9][0-9]*$/.test(raw)) return null;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  return n;
+}

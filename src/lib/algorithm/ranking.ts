@@ -24,6 +24,7 @@ import {
   clearProfileCache,
 } from './profile';
 import { applyMMRDiversity } from './diversity';
+import { parseDbDate } from "@/lib/utils/date";
 import {
   calculateSentimentBoost,
   calculateInfluenceBoost,
@@ -44,7 +45,7 @@ async function rankPostsFast(
   const now = Date.now();
   
   const rankedPosts: RankedPost[] = posts.map(post => {
-    const ageHours = Math.max((now - new Date(post.created_at).getTime()) / (1000 * 60 * 60), 0.1);
+    const ageHours = Math.max((now - parseDbDate(post.created_at).getTime()) / (1000 * 60 * 60), 0.1);
     const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0) * 1.5;
     const timeDecay = Math.pow(0.5, ageHours / 24);
     
@@ -80,12 +81,12 @@ function getTrendingPostsFast(posts: PostWithUser[], limit: number): RankedPost[
   const cutoff = now - 24 * 60 * 60 * 1000;
   
   const recentPosts = posts.filter(p => 
-    new Date(p.created_at).getTime() > cutoff && 
+    parseDbDate(p.created_at).getTime() > cutoff && 
     !p.username?.startsWith('x_')
   );
   
   const scored = recentPosts.map(post => {
-    const ageHours = Math.max((now - new Date(post.created_at).getTime()) / (1000 * 60 * 60), 0.1);
+    const ageHours = Math.max((now - parseDbDate(post.created_at).getTime()) / (1000 * 60 * 60), 0.1);
     const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2;
     const velocity = engagement / ageHours;
     
@@ -106,12 +107,12 @@ function detectRisingPostsFast(posts: PostWithUser[], limit: number): RankedPost
   const cutoff = now - 2 * 60 * 60 * 1000; // 2時間以内
   
   const recentPosts = posts.filter(p => 
-    new Date(p.created_at).getTime() > cutoff &&
+    parseDbDate(p.created_at).getTime() > cutoff &&
     !p.username?.startsWith('x_')
   );
   
   const scored = recentPosts.map(post => {
-    const ageMinutes = Math.max((now - new Date(post.created_at).getTime()) / (1000 * 60), 1);
+    const ageMinutes = Math.max((now - parseDbDate(post.created_at).getTime()) / (1000 * 60), 1);
     const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2;
     const velocity = engagement / (ageMinutes / 60);
     
@@ -172,7 +173,7 @@ export async function rankPosts(
         const id = row[0] as number;
         const createdAt = row[1] as string;
         userCreatedAtMap.set(id, createdAt);
-        if (now - new Date(createdAt).getTime() < 7 * 24 * 60 * 60 * 1000) {
+        if (now - parseDbDate(createdAt).getTime() < 7 * 24 * 60 * 60 * 1000) {
           newUserIds.add(id);
         }
       });
@@ -248,7 +249,7 @@ export async function rankPosts(
       }
     } else {
       // オリジナル投稿は新鮮さに応じてブースト
-      const ageMinutes = (Date.now() - new Date(post.created_at).getTime()) / (1000 * 60);
+      const ageMinutes = (Date.now() - parseDbDate(post.created_at).getTime()) / (1000 * 60);
       if (ageMinutes < 30) {
         // 30分以内の新鮮なオリジナル投稿を大幅ブースト
         mirrorPenalty = ALGORITHM_CONFIG.MIRROR.FRESH_ORIGINAL_BOOST;
@@ -287,7 +288,7 @@ export async function rankPosts(
       exploration * contextScore * topicSimilarity * quality * pollBoost * 
       seenPenalty * mirrorPenalty * conversationBoost * retweetBoost * advancedBoost;
     
-    const ageHours = Math.max((Date.now() - new Date(post.created_at).getTime()) / (1000 * 60 * 60), 0.1);
+    const ageHours = Math.max((Date.now() - parseDbDate(post.created_at).getTime()) / (1000 * 60 * 60), 0.1);
     const engagementVelocity = ((post.likes_count || 0) + (post.comments_count || 0) * 2) / ageHours;
     
     const rankedPost: RankedPost = {
@@ -344,7 +345,7 @@ export async function getTrendingPosts(
   
   // ミラー投稿を除外してトレンドを取得
   const recentPosts = posts.filter(p => 
-    new Date(p.created_at).getTime() > cutoff && 
+    parseDbDate(p.created_at).getTime() > cutoff && 
     !p.username?.startsWith('x_')
   );
   
@@ -352,7 +353,7 @@ export async function getTrendingPosts(
     const engagement = calculateEngagementScore(post);
     const viral = calculateViralScore(post);
     const content = calculateContentScore(post);
-    const ageHours = (now - new Date(post.created_at).getTime()) / (1000 * 60 * 60);
+    const ageHours = (now - parseDbDate(post.created_at).getTime()) / (1000 * 60 * 60);
     const timeDecay = Math.pow(0.5, ageHours / 36);
     const velocity = ((post.likes_count || 0) + (post.comments_count || 0) * 2) / Math.max(ageHours, 0.1);
     const velocityBoost = 1 + Math.log1p(velocity) * 0.3;
@@ -763,8 +764,8 @@ export async function getUnifiedFeed(
     const bIsMirror = b.username?.startsWith('x_');
     
     // オリジナル投稿の新鮮さブースト
-    const aAgeMinutes = (now - new Date(a.created_at).getTime()) / (1000 * 60);
-    const bAgeMinutes = (now - new Date(b.created_at).getTime()) / (1000 * 60);
+    const aAgeMinutes = (now - parseDbDate(a.created_at).getTime()) / (1000 * 60);
+    const bAgeMinutes = (now - parseDbDate(b.created_at).getTime()) / (1000 * 60);
     
     let aMultiplier = 1.0;
     let bMultiplier = 1.0;
@@ -803,12 +804,12 @@ export async function detectRisingPosts(
   
   // ミラー投稿を除外して急上昇を検出
   const recentPosts = posts.filter(p => 
-    new Date(p.created_at).getTime() > cutoff &&
+    parseDbDate(p.created_at).getTime() > cutoff &&
     !p.username?.startsWith('x_')
   );
   
   const risingPosts = recentPosts.map(post => {
-    const ageMinutes = Math.max((now - new Date(post.created_at).getTime()) / (1000 * 60), 1);
+    const ageMinutes = Math.max((now - parseDbDate(post.created_at).getTime()) / (1000 * 60), 1);
     const totalEngagement = (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0) * 1.5;
     const velocity = totalEngagement / (ageMinutes / 60);
     
@@ -834,7 +835,7 @@ export async function detectHotTopics(
   const topicMap = new Map<string, { count: number; posts: PostWithUser[]; totalEngagement: number }>();
   
   posts.forEach(post => {
-    if (new Date(post.created_at).getTime() < cutoff) return;
+    if (parseDbDate(post.created_at).getTime() < cutoff) return;
     const hashtags = (post.content || '').match(/#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]+/g) || [];
     const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2;
     

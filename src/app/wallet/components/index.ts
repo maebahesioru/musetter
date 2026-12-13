@@ -7,3 +7,5 @@ export { BetsTab } from './BetsTab';
 export { RankingTab } from './RankingTab';
 export { TransferTab } from './TransferTab';
 export { InviteTab } from './InviteTab';
+export { ShopContent } from '@/app/shop/ShopContent';
+export { AdsContent } from '@/app/ads/AdsContent';

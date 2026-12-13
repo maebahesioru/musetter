@@ -1,46 +1,21 @@
-import { NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
+import { NextResponse, NextRequest } from "next/server";
+import { getDb } from "@/lib/db";
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { publishDueScheduledPosts } from "@/lib/models/post";
 
 // 予約投稿を公開するエンドポイント（cronジョブから呼び出し）
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
-    const db = await getDb();
-    const now = new Date().toISOString();
-
-    // 公開すべき予約投稿を取得
-    const result = db.exec(
-      `SELECT id, user_id, content, image_url, quote_post_id, scheduled_at
-       FROM posts 
-       WHERE is_published = 0 
-       AND scheduled_at IS NOT NULL 
-       AND scheduled_at <= ?
-       ORDER BY scheduled_at ASC`,
-      [now]
-    );
-
-    if (result.length === 0 || result[0].values.length === 0) {
+    const publishedIds = await publishDueScheduledPosts();
+    if (publishedIds.length === 0) {
       return NextResponse.json({ message: "No posts to publish", count: 0 });
     }
 
-    let publishedCount = 0;
-
-    for (const row of result[0].values) {
-      const postId = row[0] as number;
-
-      // 投稿を公開状態に更新
-      db.run(
-        `UPDATE posts SET is_published = 1, created_at = ? WHERE id = ?`,
-        [now, postId]
-      );
-
-      publishedCount++;
-    }
-
-    await saveDb();
-
     return NextResponse.json({
-      message: `Published ${publishedCount} scheduled posts`,
-      count: publishedCount,
+      message: `Published ${publishedIds.length} scheduled posts`,
+      count: publishedIds.length,
     });
   } catch (error) {
     console.error("Publish scheduled posts error:", error);
@@ -52,7 +27,9 @@ export async function POST() {
 }
 
 // 予約投稿の状態を確認（デバッグ用）
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
   try {
     const db = await getDb();
     const now = new Date().toISOString();
@@ -63,8 +40,7 @@ export async function GET() {
     const pendingCount = pendingResult[0]?.values[0]?.[0] as number || 0;
 
     const dueResult = db.exec(
-      `SELECT COUNT(*) FROM posts WHERE is_published = 0 AND scheduled_at IS NOT NULL AND scheduled_at <= ?`,
-      [now]
+      `SELECT COUNT(*) FROM posts WHERE is_published = 0 AND scheduled_at IS NOT NULL AND datetime(scheduled_at) <= datetime('now')`
     );
     const dueCount = dueResult[0]?.values[0]?.[0] as number || 0;
 

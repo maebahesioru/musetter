@@ -1,7 +1,8 @@
 ﻿import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { ToastProvider, KeyboardShortcuts, DebugConsole, MaintenanceCheck } from "@/components/common";
+import { ToastProvider, KeyboardShortcuts, MaintenanceCheck } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
 
 const geistSans = Geist({
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
   creator: "Sikotter",
   publisher: "Sikotter",
   manifest: "/manifest.json",
-  metadataBase: new URL("https://hikakinmaniasns.hikamer.f5.si"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "https://sikotter.hikamers.app"),
   robots: {
     index: true,
     follow: true,
@@ -49,7 +50,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ja_JP",
-    url: "https://hikakinmaniasns.hikamer.f5.si",
+    url: process.env.NEXT_PUBLIC_BASE_URL || "https://sikotter.hikamers.app",
     siteName: "Sikotter",
     title: "Sikotter - ソーシャルネットワーク",
     description: "友達や世界中の人々とつながるソーシャルネットワーク",
@@ -83,15 +84,17 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="ja" suppressHydrationWarning>
       <head>
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
@@ -101,17 +104,43 @@ export default function RootLayout({
                   if (theme !== 'light') {
                     document.documentElement.classList.add('dark');
                   }
+                  // フォントサイズ（ルートの font-size を拡縮）
+                  var fontSizes = { xs: '87.5%', sm: '93.75%', base: '100%', lg: '112.5%', xl: '125%' };
+                  var fontSize = localStorage.getItem('fontSize');
+                  if (!Object.prototype.hasOwnProperty.call(fontSizes, fontSize)) {
+                    fontSize = 'base';
+                  }
+                  document.documentElement.setAttribute('data-font-size', fontSize);
+                  document.documentElement.style.fontSize = fontSizes[fontSize];
+                  // アクセントカラー（--primary / --ring を上書き）
+                  var accents = {
+                    blue: ['221.2 83.2% 53.3%', '210 40% 98%'],
+                    yellow: ['47.9 95.8% 53.1%', '222.2 47.4% 11.2%'],
+                    pink: ['330.4 81.2% 60.4%', '210 40% 98%'],
+                    purple: ['270.7 91% 65.1%', '210 40% 98%'],
+                    orange: ['24.6 95% 53.1%', '222.2 47.4% 11.2%'],
+                    green: ['142.1 70.6% 45.3%', '222.2 47.4% 11.2%']
+                  };
+                  var accentColor = localStorage.getItem('accentColor');
+                  if (!Object.prototype.hasOwnProperty.call(accents, accentColor)) {
+                    accentColor = 'blue';
+                  }
+                  document.documentElement.setAttribute('data-accent-color', accentColor);
+                  document.documentElement.style.setProperty('--primary', accents[accentColor][0]);
+                  document.documentElement.style.setProperty('--ring', accents[accentColor][0]);
+                  document.documentElement.style.setProperty('--primary-foreground', accents[accentColor][1]);
                 } catch (e) {}
               })();
             `,
           }}
         />
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').then(function(registration) {
+                  navigator.serviceWorker.register('/sw.js?v=4').then(function(registration) {
                     console.log('SW registered:', registration.scope);
                   }).catch(function(error) {
                     console.log('SW registration failed:', error);
@@ -130,7 +159,6 @@ export default function RootLayout({
             <MaintenanceCheck>
               <KeyboardShortcuts />
               {children}
-              <DebugConsole />
             </MaintenanceCheck>
           </ToastProvider>
         </AuthProvider>

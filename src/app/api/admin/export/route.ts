@@ -1,25 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-
-// 管理者認証チェック
-function verifyAdmin(request: NextRequest): boolean {
-  const token = request.headers.get("X-Admin-Token");
-  if (!token) return false;
-  
-  try {
-    const decoded = atob(token);
-    const [id, password] = decoded.split(":");
-    return id === process.env.ADMIN_DASHBOARD_ID && password === process.env.ADMIN_DASHBOARD_PASSWORD;
-  } catch {
-    return false;
-  }
-}
+import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { COIN_REWARDS } from "@/lib/db/schema-economy";
 
 // データエクスポート
 export async function GET(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const __deny = await requireAdmin(request);
+  if (__deny) return __deny;
 
   try {
     const db = await getDb();
@@ -34,11 +21,11 @@ export async function GET(request: NextRequest) {
       case "users": {
         const result = db.exec(`
           SELECT u.id, u.username, u.display_name, u.email, u.bio, u.created_at, u.is_verified, u.is_private,
-                 COALESCE(w.balance, 0) as balance
+                 COALESCE(w.balance, ?) as balance
           FROM users u
           LEFT JOIN wallets w ON u.id = w.user_id
           ORDER BY u.created_at DESC
-        `);
+        `, [COIN_REWARDS.SIGNUP_BONUS]);
         if (result.length > 0) {
           data = result[0].values.map((row) => ({
             id: row[0],
@@ -153,8 +140,13 @@ export async function GET(request: NextRequest) {
           headers.map((h) => {
             const val = row[h];
             if (val === null || val === undefined) return "";
-            const str = String(val).replace(/"/g, '""');
-            return str.includes(",") || str.includes('"') || str.includes("\n")
+            let str = String(val);
+            // 数式インジェクション対策: 文字列セルが = + - @ タブ CR で始まる場合は無害化する
+            if (typeof val === "string" && /^[=+\-@\t\r]/.test(str)) {
+              str = "'" + str;
+            }
+            str = str.replace(/"/g, '""');
+            return str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")
               ? `"${str}"`
               : str;
           }).join(",")

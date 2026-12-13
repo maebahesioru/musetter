@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from '@/lib/db';
-import { sanitizeContent } from '@/lib/sanitize';
+import { sanitizeContent, isValidEmail } from '@/lib/sanitize';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { getClientIp } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   try {
     // レート制限（1時間に5回まで）
-    const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown";
+    const clientIp = getClientIp(request);
     const rateLimit = checkRateLimit(`contact:${clientIp}`, { windowMs: 60 * 60 * 1000, maxRequests: 5 });
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -15,7 +17,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email, category, subject, message } = await request.json();
+    const { email, category, subject, message } = await readJsonSafe(request);
 
     // 入力検証
     if (!email || !category || !subject || !message) {
@@ -25,11 +27,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // メール形式の検証
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    // 型とメール形式の検証（長さ上限も isValidEmail 内で 254 文字に制限）
+    if (typeof email !== 'string' || !isValidEmail(email)) {
       return NextResponse.json(
         { error: '有効なメールアドレスを入力してください' },
+        { status: 400 }
+      );
+    }
+    if (typeof subject !== 'string' || typeof message !== 'string') {
+      return NextResponse.json(
+        { error: '件名と本文は文字列で入力してください' },
         { status: 400 }
       );
     }

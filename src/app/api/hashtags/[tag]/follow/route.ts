@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { requireCSRF } from "@/lib/middleware/auth";
+import { safeDecodeURIComponent } from "@/lib/utils/decode";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 
 // ハッシュタグのフォロー状態を取得
 export async function GET(
@@ -10,13 +14,14 @@ export async function GET(
     const { tag } = await params;
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId) {
       return NextResponse.json({ isFollowing: false });
     }
 
     const db = await getDb();
-    const decodedTag = decodeURIComponent(tag).toLowerCase();
+    const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
 
     const result = db.exec(
       "SELECT id FROM hashtag_follows WHERE user_id = ? AND hashtag = ?",
@@ -41,9 +46,12 @@ export async function POST(
   { params }: { params: Promise<{ tag: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
     const { tag } = await params;
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { userId } = body;
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId) {
       return NextResponse.json(
@@ -53,7 +61,7 @@ export async function POST(
     }
 
     const db = await getDb();
-    const decodedTag = decodeURIComponent(tag).toLowerCase();
+    const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
 
     // 既にフォローしているか確認
     const existing = db.exec(
@@ -94,9 +102,12 @@ export async function DELETE(
   { params }: { params: Promise<{ tag: string }> }
 ) {
   try {
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
     const { tag } = await params;
-    const body = await request.json();
+    const body = await readJsonSafe(request);
     const { userId } = body;
+    { const deny = await requireSelf(request, userId); if (deny) return deny; }
 
     if (!userId) {
       return NextResponse.json(
@@ -106,7 +117,7 @@ export async function DELETE(
     }
 
     const db = await getDb();
-    const decodedTag = decodeURIComponent(tag).toLowerCase();
+    const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
 
     db.run(
       "DELETE FROM hashtag_follows WHERE user_id = ? AND hashtag = ?",

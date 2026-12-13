@@ -17,18 +17,14 @@ interface FileStats {
   totalFiles: number;
   totalSize: number;
   totalSizeFormatted: string;
-  byType: {
-    avatar: number;
-    header: number;
-    post: number;
-  };
+  byType: Record<string, number>;
 }
 
 export function FilesTab() {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [stats, setStats] = useState<FileStats | null>(null);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState<"all" | "avatar" | "header" | "post">("all");
+  const [filter, setFilter] = useState<"all" | "avatar" | "header" | "post" | "message" | "list" | "ad">("all");
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
 
   const getAdminToken = () => localStorage.getItem("adminToken");
@@ -75,9 +71,12 @@ export function FilesTab() {
           next.delete(filePath);
           return next;
         });
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || "ファイルの削除に失敗しました");
       }
     } catch {
-      /* ignore */
+      alert("ファイルの削除に失敗しました");
     }
   };
 
@@ -88,19 +87,22 @@ export function FilesTab() {
     const token = getAdminToken();
     if (!token) return;
 
+    let failed = 0;
     for (const filePath of selectedFiles) {
       try {
-        await fetch(`/api/admin/files?path=${encodeURIComponent(filePath)}`, {
+        const res = await fetch(`/api/admin/files?path=${encodeURIComponent(filePath)}`, {
           method: "DELETE",
           headers: { "X-Admin-Token": token },
         });
+        if (!res.ok) failed++;
       } catch {
-        /* ignore */
+        failed++;
       }
     }
 
     setSelectedFiles(new Set());
     fetchFiles();
+    if (failed > 0) alert(`${failed}件のファイル削除に失敗しました`);
   };
 
   const toggleSelect = (path: string) => {
@@ -125,6 +127,9 @@ export function FilesTab() {
       case "avatar": return "bg-blue-500/20 text-blue-400";
       case "header": return "bg-purple-500/20 text-purple-400";
       case "post": return "bg-green-500/20 text-green-400";
+      case "message": return "bg-yellow-500/20 text-yellow-400";
+      case "list": return "bg-pink-500/20 text-pink-400";
+      case "ad": return "bg-orange-500/20 text-orange-400";
       default: return "bg-gray-500/20 text-gray-400";
     }
   };
@@ -153,22 +158,34 @@ export function FilesTab() {
           </div>
           <div className="p-3 bg-secondary/30 rounded-lg border border-border">
             <div className="text-muted-foreground text-sm">アバター</div>
-            <div className="text-xl font-bold text-blue-400">{stats.byType.avatar}</div>
+            <div className="text-xl font-bold text-blue-400">{stats.byType.avatar ?? 0}</div>
           </div>
           <div className="p-3 bg-secondary/30 rounded-lg border border-border">
             <div className="text-muted-foreground text-sm">ヘッダー</div>
-            <div className="text-xl font-bold text-purple-400">{stats.byType.header}</div>
+            <div className="text-xl font-bold text-purple-400">{stats.byType.header ?? 0}</div>
           </div>
           <div className="p-3 bg-secondary/30 rounded-lg border border-border">
             <div className="text-muted-foreground text-sm">投稿画像</div>
-            <div className="text-xl font-bold text-green-400">{stats.byType.post}</div>
+            <div className="text-xl font-bold text-green-400">{stats.byType.post ?? 0}</div>
+          </div>
+          <div className="p-3 bg-secondary/30 rounded-lg border border-border">
+            <div className="text-muted-foreground text-sm">メッセージ</div>
+            <div className="text-xl font-bold text-yellow-400">{stats.byType.message ?? 0}</div>
+          </div>
+          <div className="p-3 bg-secondary/30 rounded-lg border border-border">
+            <div className="text-muted-foreground text-sm">リスト</div>
+            <div className="text-xl font-bold text-pink-400">{stats.byType.list ?? 0}</div>
+          </div>
+          <div className="p-3 bg-secondary/30 rounded-lg border border-border">
+            <div className="text-muted-foreground text-sm">広告</div>
+            <div className="text-xl font-bold text-orange-400">{stats.byType.ad ?? 0}</div>
           </div>
         </div>
       )}
 
       {/* フィルター */}
       <div className="flex items-center gap-2 mb-4">
-        {(["all", "avatar", "header", "post"] as const).map((type) => (
+        {(["all", "avatar", "header", "post", "message", "list", "ad"] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilter(type)}
@@ -178,7 +195,7 @@ export function FilesTab() {
                 : "bg-secondary/50 hover:bg-secondary"
             }`}
           >
-            {type === "all" ? "すべて" : type === "avatar" ? "アバター" : type === "header" ? "ヘッダー" : "投稿"}
+            {type === "all" ? "すべて" : type === "avatar" ? "アバター" : type === "header" ? "ヘッダー" : type === "post" ? "投稿" : type === "message" ? "メッセージ" : type === "list" ? "リスト" : "広告"}
           </button>
         ))}
 

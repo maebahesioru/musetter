@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
 
 // おすすめユーザーキャッシュ（10分間有効）- おすすめは頻繁に変わらないため長めに
 let recommendedCache: { data: any[]; timestamp: number } | null = null;
@@ -9,15 +10,26 @@ const CACHE_TTL = 10 * 60 * 1000;
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const currentUserId = searchParams.get('userId');
-    const limit = Math.min(parseInt(searchParams.get('limit') || '3'), 10);
+    // 閲覧者はトークンから解決する。クエリの userId を信じると、他人のIDを渡して
+    // 「その人がフォロー済みの相手」を推薦から消させ、フォロー関係を推測できてしまう。
+    const viewerId = await getViewerId(request);
+    // 右サイドバーの「おすすめユーザー」はページ送りで巡回するため多めに返す
+    const parsedLimit = parseInt(searchParams.get('limit') || '3', 10);
+    // 負数・NaN をそのまま LIMIT に渡すと全件返るため 1..30 に丸める
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 30) : 3;
+
+    // 個人化された推薦結果を共有キャッシュに載せない。匿名時のみ public を許可する。
+    // 認証は Authorization と accessToken Cookie の両方を受け付けるため Vary も両方指定する。
+    const cacheHeaders = viewerId
+      ? { 'Cache-Control': 'private, no-store, max-age=0', Vary: 'Authorization, Cookie' }
+      : { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300', Vary: 'Authorization, Cookie' };
 
     const db = await getDb();
     const now = Date.now();
 
     // ログインしていないユーザーにはキャッシュを返す
-    if (!currentUserId && recommendedCache && now - recommendedCache.timestamp < CACHE_TTL) {
-      return NextResponse.json(recommendedCache.data.slice(0, limit));
+    if (!viewerId && recommendedCache && now - recommendedCache.timestamp < CACHE_TTL) {
+      return NextResponse.json(recommendedCache.data.slice(0, limit), { headers: cacheHeaders });
     }
 
     // 認証バッジユーザーを優先して取得
@@ -27,20 +39,29 @@ export async function GET(request: NextRequest) {
     `;
     const params: (string | number)[] = [];
 
-    if (currentUserId) {
-      // 自分とすでにフォローしているユーザーを除外
+    // 非公開アカウントはおすすめに出さない（フォロー申請の導線は /users/search 等に任せる）
+    query += ' WHERE (is_private = 0 OR is_private IS NULL)';
+
+    if (viewerId) {
+      // 自分・すでにフォローしている相手・ブロック関係の相手を除外
       query += `
-        WHERE id != ?
+        AND id != ?
         AND id NOT IN (
           SELECT following_id FROM follows WHERE follower_id = ?
         )
       `;
-      params.push(parseInt(currentUserId), parseInt(currentUserId));
+      params.push(viewerId, viewerId);
+
+      const blockedIds = await getBlockRelatedUserIds(viewerId);
+      if (blockedIds.length > 0) {
+        query += ` AND id NOT IN (${blockedIds.map(() => '?').join(',')})`;
+        params.push(...blockedIds);
+      }
     }
 
     // 認証バッジユーザーを優先、その後ランダム
     query += ' ORDER BY is_verified DESC, RANDOM() LIMIT ?';
-    params.push(10); // キャッシュ用に多めに取得
+    params.push(40); // キャッシュ用に多めに取得
 
     const result = db.exec(query, params);
 
@@ -58,13 +79,11 @@ export async function GET(request: NextRequest) {
     });
 
     // ログインしていない場合はキャッシュを更新
-    if (!currentUserId) {
+    if (!viewerId) {
       recommendedCache = { data: users, timestamp: now };
     }
 
-    return NextResponse.json(users.slice(0, limit), {
-      headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
-    });
+    return NextResponse.json(users.slice(0, limit), { headers: cacheHeaders });
   } catch (error) {
     console.error('Get recommended users error:', error);
     return NextResponse.json({ error: 'Failed to get users' }, { status: 500 });

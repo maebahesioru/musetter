@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Copy, Check, Users, Gift } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
+import { copyToClipboard } from '@/lib/clipboard';
 
 export function InviteTab() {
   const { getAuthHeaders } = useAuth();
@@ -30,20 +31,22 @@ export function InviteTab() {
     }
   };
 
-  const copyInviteLink = () => {
+  const copyInviteLink = async () => {
     if (!inviteCode) return;
     const baseUrl = window.location.origin;
     const inviteLink = `${baseUrl}/?ref=${inviteCode}`;
-    navigator.clipboard.writeText(inviteLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(inviteLink);
+    setCopied(ok);
+    if (ok) setTimeout(() => setCopied(false), 2000);
+    else alert("コピーできませんでした。手動で選択してコピーしてください");
   };
 
-  const copyInviteCode = () => {
+  const copyInviteCode = async () => {
     if (!inviteCode) return;
-    navigator.clipboard.writeText(inviteCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(inviteCode);
+    setCopied(ok);
+    if (ok) setTimeout(() => setCopied(false), 2000);
+    else alert("コピーできませんでした。手動で選択してコピーしてください");
   };
 
   if (loading) {

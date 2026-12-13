@@ -31,10 +31,12 @@ export interface TokenPayload extends JWTPayload {
   userId: number;
   username: string;
   type: "access" | "refresh";
+  /** アクセストークンを発行したセッションID（ログアウトで失効させるため） */
+  sid?: number;
 }
 
-export async function generateAccessToken(userId: number, username: string): Promise<string> {
-  return new SignJWT({ userId, username, type: "access" })
+export async function generateAccessToken(userId: number, username: string, sessionId?: number): Promise<string> {
+  return new SignJWT({ userId, username, type: "access", ...(sessionId === undefined ? {} : { sid: sessionId }) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(ACCESS_TOKEN_EXPIRY)
@@ -42,7 +44,7 @@ export async function generateAccessToken(userId: number, username: string): Pro
 }
 
 export async function generateRefreshToken(userId: number, username: string): Promise<string> {
-  return new SignJWT({ userId, username, type: "refresh" })
+  return new SignJWT({ userId, username, type: "refresh", jti: crypto.randomUUID() })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(REFRESH_TOKEN_EXPIRY)
@@ -58,13 +60,6 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
   }
 }
 
-export async function generateTokenPair(userId: number, username: string) {
-  const [accessToken, refreshToken] = await Promise.all([
-    generateAccessToken(userId, username),
-    generateRefreshToken(userId, username),
-  ]);
-  return { accessToken, refreshToken };
-}
 
 // CSRFトークン生成
 export function generateCSRFToken(): string {

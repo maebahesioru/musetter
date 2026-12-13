@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { publicEmail } from "@/lib/models/user";
+import { parseStrictId } from "@/lib/queryParams";
 
 export async function GET(
   request: NextRequest,
@@ -14,9 +16,9 @@ export async function GET(
     }
 
     const { id } = await params;
-    const userId = parseInt(id);
+    const userId = parseStrictId(id);
 
-    if (isNaN(userId)) {
+    if (userId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
@@ -61,7 +63,8 @@ export async function GET(
           oauthProvider,
           user: {
             username: row[0],
-            email: row[1],
+            // 内部表現（encrypted_xxx / acct_xxx@sikotter.local）を UI に出さない
+            email: publicEmail({ email: row[1] as string | null }),
             created_at: row[2],
             oauth_provider: oauthProvider,
           },
