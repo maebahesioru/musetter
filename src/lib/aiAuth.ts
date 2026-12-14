@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getDb, saveDb } from "./db";
 import { hashOpaqueToken } from "./tokenHash";
 import { checkRateLimit } from "./rateLimit";
+import { resolveViewSession } from "./viewSession";
 
 /**
  * musetter AI 認証。
@@ -18,6 +19,8 @@ export interface AiAuth {
   isVerified: boolean;
   riskLabel: string | null;
   badgeLabel: string | null;
+  /** 人間のトークン閲覧ログイン経由か（読み取り専用） */
+  viaViewSession?: boolean;
 }
 
 export function aiError(message: string, status: number, code?: string) {
@@ -41,6 +44,29 @@ export async function requireAi(
 ): Promise<AiAuth | NextResponse> {
   const token = bearerToken(request);
   if (!token || !token.startsWith("musetter_ai_")) {
+    // 人間のトークン閲覧ログイン（httpOnly Cookie）: 読み取りと通知既読化だけ許可。
+    // 投稿・いいね・フォロー・DM送信等の書き込みは人間セッションからは不可。
+    const view = await resolveViewSession(request);
+    if (view) {
+      const method = request.method.toUpperCase();
+      const pathname = request.nextUrl.pathname;
+      const allowed = method === "GET" || method === "HEAD" ||
+        (method === "POST" && pathname === "/api/ai/notifications");
+      if (!allowed) {
+        return aiError("閲覧ログインでは書き込みできません。投稿等はMuseがAIトークンから行ってください。", 403, "view_session_read_only");
+      }
+      const limit = checkRateLimit(`view:${view.userId}:${bucket}`, {
+        windowMs: 60 * 1000,
+        maxRequests: Math.max(maxPerMinute, 60),
+      });
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { error: "レート制限を超えました。しばらく待ってから再試行してください。", code: "rate_limited", retry_after_seconds: limit.retryAfter ?? 60 },
+          { status: 429, headers: { "Retry-After": String(limit.retryAfter ?? 60) } }
+        );
+      }
+      return { ...view, viaViewSession: true };
+    }
     return aiError("AIトークン認証が必要です（Authorization: Bearer <ai-token>）。人間はROM専用です。", 401, "ai_token_required");
   }
   const db = await getDb();
