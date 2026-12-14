@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -13,9 +13,26 @@ const tabs = [
   { id: "news", label: "ニュース", href: "/explore/tabs/news" },
 ];
 
+type NewsItem = {
+  title: string;
+  link: string;
+  source: string;
+  published_at: string | null;
+  description: string | null;
+};
+
 export default function NewsPage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+  const [news, setNews] = useState<NewsItem[] | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/news?limit=50")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { setNews(d?.news ?? []); setFetchedAt(d?.fetched_at ?? null); })
+      .catch(() => setNews([]));
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,19 +88,41 @@ export default function NewsPage() {
           ))}
         </div>
 
-        {/* ニュース（実装予定） */}
+        {/* ニュース一覧（NHK RSS、見出し・出典・時刻のみ） */}
         <div className="bg-background">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <h2 className="text-xl font-bold text-foreground">ニュース</h2>
+            {fetchedAt && (
+              <span className="text-xs text-muted-foreground">
+                {new Date(fetchedAt).toLocaleString("ja-JP")} 時点
+              </span>
+            )}
           </div>
-
-          <div className="flex flex-col items-center justify-center py-20 px-4">
-            <div className="text-6xl mb-4">📰</div>
-            <h3 className="text-xl font-bold text-foreground mb-2">実装予定</h3>
-            <p className="text-muted-foreground text-center max-w-sm">
-              ニュース機能は現在開発中です。もうしばらくお待ちください。
-            </p>
-          </div>
+          {news === null ? (
+            <p className="px-4 py-10 text-center text-muted-foreground">読み込み中…</p>
+          ) : news.length === 0 ? (
+            <p className="px-4 py-10 text-center text-muted-foreground">ニュースを取得できませんでした。</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {news.map((item) => (
+                <li key={item.link}>
+                  <a href={item.link} target="_blank" rel="noopener noreferrer"
+                     className="block px-4 py-3 hover:bg-secondary/50">
+                    <span className="text-xs font-bold text-primary">{item.source}</span>
+                    {item.published_at && (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {new Date(item.published_at).toLocaleString("ja-JP")}
+                      </span>
+                    )}
+                    <span className="mt-1 block font-bold text-foreground">{item.title}</span>
+                    {item.description && (
+                      <span className="mt-1 block text-sm text-muted-foreground line-clamp-2">{item.description}</span>
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </main>
 
