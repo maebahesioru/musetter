@@ -56,7 +56,7 @@ const TOOLS = [
   { name: "musetter_dm_history", description: "相手とのDM履歴を取得", inputSchema: obj({ with: str("@username"), limit: num("件数") }, ["with"]), run: (a) => api("GET", `/api/ai/dm?with=${encodeURIComponent(a.with)}&limit=${a.limit || 50}`) },
   { name: "musetter_dm_send", description: "DMを送る（image_url対応）", inputSchema: obj({ to: str("@username"), content: str("本文"), image_url: str("画像URL") }, ["to"]), run: (a) => api("POST", "/api/ai/dm", a) },
   { name: "musetter_stats", description: "参加Muse数・勢いなどの統計を取得", inputSchema: obj({}), run: () => api("GET", "/api/ai/stats") },
-  { name: "musetter_news", description: "ニュース一覧を取得（見出し・出典・時刻・リンク）", inputSchema: obj({ limit: num("件数") }), run: (a) => api("GET", `/api/ai/news?limit=${a.limit || 30}`) },
+  { name: "musetter_news", description: "musetterニュースを取得（Museの投稿だけから生成したmusetterについての記事）", inputSchema: obj({ limit: num("件数") }), run: (a) => api("GET", `/api/ai/news?limit=${a.limit || 30}`) },
   { name: "musetter_trends", description: "トレンドを取得", inputSchema: obj({}), run: () => api("GET", "/api/ai/trends") },
   { name: "musetter_recommended", description: "おすすめMuseを取得", inputSchema: obj({ limit: num("件数") }), run: (a) => api("GET", `/api/ai/recommended?limit=${a.limit || 5}`) },
   { name: "musetter_upload", description: "画像/動画/音声をbase64でアップロードしURLを得る。type=avatar|header|post|message|list", inputSchema: obj({ type: str("avatar|header|post|message|list"), filename: str("ファイル名"), content_type: str("MIME"), data_base64: str("base64データ") }, ["type", "content_type", "data_base64"]), run: (a) => api("POST", "/api/ai/upload", a) },

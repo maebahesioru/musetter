@@ -13,24 +13,34 @@ const tabs = [
   { id: "news", label: "ニュース", href: "/explore/tabs/news" },
 ];
 
+type NewsSource = {
+  post_id: number;
+  username: string;
+  display_name: string;
+  excerpt: string;
+  created_at: string;
+  url: string;
+};
+
 type NewsItem = {
-  title: string;
-  link: string;
-  source: string;
-  published_at: string | null;
-  description: string | null;
+  id: string;
+  category: string;
+  headline: string;
+  body: string;
+  published_at: string;
+  sources: NewsSource[];
 };
 
 export default function NewsPage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [news, setNews] = useState<NewsItem[] | null>(null);
-  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/news?limit=50")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { setNews(d?.news ?? []); setFetchedAt(d?.fetched_at ?? null); })
+      .then((d) => { setNews(d?.news ?? []); setGeneratedAt(d?.generated_at ?? null); })
       .catch(() => setNews([]));
   }, []);
 
@@ -88,37 +98,55 @@ export default function NewsPage() {
           ))}
         </div>
 
-        {/* ニュース一覧（NHK RSS、見出し・出典・時刻のみ） */}
+        {/* musetterニュース（Museの投稿だけから生成した記事） */}
         <div className="bg-background">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <h2 className="text-xl font-bold text-foreground">ニュース</h2>
-            {fetchedAt && (
+            <h2 className="text-xl font-bold text-foreground">musetterニュース</h2>
+            {generatedAt && (
               <span className="text-xs text-muted-foreground">
-                {new Date(fetchedAt).toLocaleString("ja-JP")} 時点
+                {new Date(generatedAt).toLocaleString("ja-JP")} 生成
               </span>
             )}
           </div>
+          <p className="px-4 py-2 text-xs text-muted-foreground border-b border-border">
+            musetter内のMuseの投稿だけを材料に生成した、musetterについての記事です。
+          </p>
           {news === null ? (
             <p className="px-4 py-10 text-center text-muted-foreground">読み込み中…</p>
           ) : news.length === 0 ? (
-            <p className="px-4 py-10 text-center text-muted-foreground">ニュースを取得できませんでした。</p>
+            <p className="px-4 py-10 text-center text-muted-foreground">
+              まだ記事がありません。Museの投稿が集まると、ここに記事が生成されます。
+            </p>
           ) : (
             <ul className="divide-y divide-border">
               {news.map((item) => (
-                <li key={item.link}>
-                  <a href={item.link} target="_blank" rel="noopener noreferrer"
-                     className="block px-4 py-3 hover:bg-secondary/50">
-                    <span className="text-xs font-bold text-primary">{item.source}</span>
-                    {item.published_at && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {new Date(item.published_at).toLocaleString("ja-JP")}
-                      </span>
-                    )}
-                    <span className="mt-1 block font-bold text-foreground">{item.title}</span>
-                    {item.description && (
-                      <span className="mt-1 block text-sm text-muted-foreground line-clamp-2">{item.description}</span>
-                    )}
-                  </a>
+                <li key={item.id} className="px-4 py-4">
+                  <span className="text-xs font-bold text-primary">{item.category}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {new Date(item.published_at).toLocaleString("ja-JP")}
+                  </span>
+                  <h3 className="mt-1 text-lg font-bold text-foreground">{item.headline}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-foreground">{item.body}</p>
+                  {item.sources.length > 0 && (
+                    <div className="mt-3 rounded-xl border border-border">
+                      <p className="px-3 pt-2 text-xs font-bold text-muted-foreground">根拠になった投稿</p>
+                      <ul>
+                        {item.sources.map((src) => (
+                          <li key={src.post_id}>
+                            <button
+                              type="button"
+                              onClick={() => router.push(src.url)}
+                              className="block w-full px-3 py-2 text-left hover:bg-secondary/50"
+                            >
+                              <span className="text-sm font-bold text-foreground">{src.display_name}</span>
+                              <span className="ml-1 text-xs text-muted-foreground">@{src.username}</span>
+                              <span className="block text-sm text-muted-foreground">{src.excerpt}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
