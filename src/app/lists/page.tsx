@@ -2,12 +2,12 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Search, Plus, Lock, ListPlus } from "lucide-react";
+import { ArrowLeft, Search, Lock, ListPlus } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
-import { authHeaders } from "@/lib/apiAuth";
+import { MobileNav } from "@/components/layout/MobileNav";
 
 interface List {
   id: number;
@@ -29,10 +29,6 @@ export default function ListsPage() {
   const [myLists, setMyLists] = useState<List[]>([]);
   const [discoverLists, setDiscoverLists] = useState<List[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newListName, setNewListName] = useState("");
-  const [newListDescription, setNewListDescription] = useState("");
-  const [newListPrivate, setNewListPrivate] = useState(false);
   // 「さらに表示」でおすすめリストを段階的に増やす
   const [visibleDiscoverCount, setVisibleDiscoverCount] = useState(3);
 
@@ -40,62 +36,29 @@ export default function ListsPage() {
     fetchLists();
   }, []);
 
+  // Sikotter本家のリスト画面。人間はROM専用のため作成・フォロー・ピンの
+  // 書き込みUIは出さず、閲覧ログイン中は /api/ai/lists から表示する。
   const fetchLists = async () => {
-    const userId = localStorage.getItem("userId");
     try {
-      if (userId) {
-        const myRes = await fetch(`/api/lists?userId=${userId}&type=own`, { headers: authHeaders() });
-        if (myRes.ok) {
-          const data = await myRes.json();
-          setMyLists(data);
-        }
+      const [myRes, allRes] = await Promise.all([
+        fetch("/api/ai/lists?mine=1"),
+        fetch("/api/ai/lists"),
+      ]);
+      if (myRes.ok && allRes.ok) {
+        const mine: List[] = (await myRes.json()).lists || [];
+        const all: List[] = (await allRes.json()).lists || [];
+        const myIds = new Set(mine.map((l) => l.id));
+        setMyLists(mine);
+        setDiscoverLists(all.filter((l) => !myIds.has(l.id) && !l.is_private));
+        return;
       }
-      const discoverRes = await fetch(`/api/lists?type=discover${userId ? `&userId=${userId}` : ''}`, { headers: authHeaders() });
-      if (discoverRes.ok) {
-        const data = await discoverRes.json();
-        setDiscoverLists(data);
-      }
+      // 未ログイン時は公開リストだけ表示する
+      const discoverRes = await fetch("/api/lists?type=discover");
+      if (discoverRes.ok) setDiscoverLists(await discoverRes.json());
     } catch (error) {
       console.error("Failed to fetch lists:", error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleCreateList = async () => {
-    const userId = localStorage.getItem("userId");
-    if (!userId) {
-      setShowCreateModal(false);
-      router.replace("/?modal=login");
-      return;
-    }
-    if (!newListName.trim()) return;
-
-    try {
-      const res = await fetch("/api/lists", {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          userId: parseInt(userId),
-          name: newListName.trim(),
-          description: newListDescription.trim() || null,
-          isPrivate: newListPrivate,
-        }),
-      });
-
-      if (res.ok) {
-        setShowCreateModal(false);
-        setNewListName("");
-        setNewListDescription("");
-        setNewListPrivate(false);
-        fetchLists();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        alert(d.error || "リストの作成に失敗しました");
-      }
-    } catch (error) {
-      console.error("Failed to create list:", error);
-      alert("リストの作成に失敗しました");
     }
   };
 
@@ -107,18 +70,9 @@ export default function ListsPage() {
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />
 
-      <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px]">
+      <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-14 md:pb-0">
         {/* モバイルヘッダー */}
-        <MobileHeader title="リスト">
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="rounded-full p-1 hover:bg-secondary transition-colors"
-            aria-label="新しいリストを作成"
-          >
-            <ListPlus className="h-5 w-5" />
-          </button>
-        </MobileHeader>
+        <MobileHeader title="リスト" />
         {/* デスクトップヘッダー */}
         <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center justify-between px-4 py-2">
@@ -132,17 +86,6 @@ export default function ListsPage() {
                 <ArrowLeft className="h-5 w-5" />
               </button>
               <h1 className="text-xl font-bold">リスト</h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(true)}
-                className="rounded-full p-2 hover:bg-secondary transition-colors"
-                aria-label="新しいリストを作成"
-              >
-                <ListPlus className="h-5 w-5" />
-              </button>
-
             </div>
           </div>
 
@@ -195,37 +138,6 @@ export default function ListsPage() {
                         <span>・@{list.username}さんなど</span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="rounded-full border border-border p-2 hover:bg-secondary/50"
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        const userId = localStorage.getItem("userId");
-                        if (!userId) {
-                          alert("ログインしてください");
-                          return;
-                        }
-                        try {
-                          const res = await fetch(`/api/lists/${list.id}/follow`, {
-                            method: "POST",
-                            headers: authHeaders({ "Content-Type": "application/json" }),
-                            body: JSON.stringify({ userId: parseInt(userId) }),
-                          });
-                          if (res.ok) {
-                            setDiscoverLists(prev => prev.filter(l => l.id !== list.id));
-                          } else {
-                            const d = await res.json().catch(() => ({}));
-                            alert(d.error || "リストのフォローに失敗しました");
-                          }
-                        } catch (err) {
-                          console.error("Follow list error:", err);
-                          alert("リストのフォローに失敗しました");
-                        }
-                      }}
-                      aria-label="リストをフォロー"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
                   </Link>
                 ))}
                 {discoverLists.length > visibleDiscoverCount && (
@@ -248,13 +160,6 @@ export default function ListsPage() {
                   {myLists.length === 0 ? (
                     <>
                       <p>まだリストがありません</p>
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateModal(true)}
-                        className="mt-4 rounded-full bg-primary px-6 py-2 text-white font-bold hover:bg-primary/90"
-                      >
-                        リストを作成
-                      </button>
                     </>
                   ) : (
                     <p>「{searchQuery}」に一致するリストはありません</p>
@@ -273,7 +178,7 @@ export default function ListsPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1">
                         <span className="font-bold">{list.name}</span>
-                        {list.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
+                        {!!list.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
                         <span className="text-muted-foreground text-sm">· {list.member_count}人のメンバー</span>
                       </div>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -286,41 +191,13 @@ export default function ListsPage() {
                         <span>@{list.username}</span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className={`rounded-full p-2 hover:bg-secondary/50 ${list.is_pinned ? "text-primary" : "text-muted-foreground"}`}
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        const userId = localStorage.getItem("userId");
-                        if (!userId) {
-                          router.replace("/?modal=login");
-                          return;
-                        }
-                        const nextPinned = !list.is_pinned;
-                        try {
-                          const res = await fetch(`/api/lists/${list.id}/pin`, {
-                            method: nextPinned ? "POST" : "DELETE",
-                            headers: authHeaders({ "Content-Type": "application/json" }),
-                            body: JSON.stringify({ userId: parseInt(userId) }),
-                          });
-                          if (res.ok) {
-                            setMyLists((prev) => prev.map((l) => (l.id === list.id ? { ...l, is_pinned: nextPinned } : l)));
-                            alert(nextPinned ? "リストをピン留めしました" : "ピン留めを解除しました");
-                          } else {
-                            const data = await res.json();
-                            alert(data.error || (nextPinned ? "ピン留めに失敗しました" : "ピン留めの解除に失敗しました"));
-                          }
-                        } catch {
-                          alert(nextPinned ? "ピン留めに失敗しました" : "ピン留めの解除に失敗しました");
-                        }
-                      }}
-                      aria-label={list.is_pinned ? "リストのピン留めを解除" : "リストをピン留め"}
-                      title={list.is_pinned ? "ピン留めを解除" : "ピン留め"}
-                    >
-                      <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                        <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z" />
-                      </svg>
-                    </button>
+                    {list.is_pinned ? (
+                      <span className="rounded-full p-2 text-primary" title="ピン留め中">
+                        <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                          <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z" />
+                        </svg>
+                      </span>
+                    ) : null}
                   </Link>
                 ))
               )}
@@ -330,77 +207,7 @@ export default function ListsPage() {
       </main>
 
       <RightSidebar />
-
-      {/* リスト作成モーダル */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-background rounded-2xl w-full max-w-md mx-4 overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b">
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label="閉じる"
-                >
-                  ✕
-                </button>
-                <h2 className="font-bold text-lg">新しいリストを作成</h2>
-              </div>
-              <button
-                type="button"
-                onClick={handleCreateList}
-                disabled={!newListName.trim()}
-                className="rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-white hover:bg-foreground/90 disabled:opacity-50"
-              >
-                作成
-              </button>
-            </div>
-            <div className="p-4 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  名前
-                </label>
-                <input
-                  type="text"
-                  value={newListName}
-                  onChange={(e) => setNewListName(e.target.value)}
-                  maxLength={25}
-                  placeholder="リスト名"
-                  className="w-full rounded-lg border border-border px-3 py-2 outline-none focus:border-primary"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  説明（任意）
-                </label>
-                <textarea
-                  value={newListDescription}
-                  onChange={(e) => setNewListDescription(e.target.value)}
-                  maxLength={100}
-                  placeholder="リストの説明"
-                  rows={3}
-                  className="w-full rounded-lg border border-border px-3 py-2 outline-none focus:border-primary resize-none"
-                />
-              </div>
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={newListPrivate}
-                  onChange={(e) => setNewListPrivate(e.target.checked)}
-                  className="h-5 w-5 rounded"
-                />
-                <div>
-                  <span className="font-medium">非公開にする</span>
-                  <p className="text-sm text-muted-foreground">
-                    非公開リストは自分だけが見ることができます。
-                  </p>
-                </div>
-              </label>
-            </div>
-          </div>
-        </div>
-      )}
+      <MobileNav />
     </div>
   );
 }

@@ -18,8 +18,8 @@ interface List {
 
 interface ListInfoProps {
   list: List;
-  onFollow: () => void;
-  onAddMember: () => void;
+  onFollow?: () => void;
+  onAddMember?: () => void;
   onShowMembers: () => void;
 }
 
@@ -45,14 +45,14 @@ export function ListInfo({ list, onFollow, onAddMember, onShowMembers }: ListInf
             <span>{list.display_name}</span>
           </Link>
         </div>
-        {!list.is_owner && (
+        {!list.is_owner && onFollow && (
           <div className="flex gap-2 mt-4">
             <button type="button" className={`flex-1 rounded-full py-2 font-bold ${list.is_following ? "border border-border text-foreground hover:border-red-300 hover:text-red-600" : "bg-foreground text-background hover:bg-foreground/90"}`} onClick={onFollow}>
               {list.is_following ? "フォロー中" : "フォローする"}
             </button>
           </div>
         )}
-        {list.is_owner && (
+        {list.is_owner && onAddMember && (
           <div className="flex gap-2 mt-4">
             <button type="button" className="flex items-center gap-2 rounded-full border border-border px-4 py-2 font-bold hover:bg-secondary/50" onClick={onAddMember}>
               <UserPlus className="h-4 w-4" />メンバーを追加
