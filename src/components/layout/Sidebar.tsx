@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Home, Search, MoreHorizontal, Plus, Check } from "lucide-react";
+import { Home, Search, Bell, Mail, User, Bookmark, List, MoreHorizontal, Plus, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
@@ -15,10 +15,15 @@ interface SavedAccount {
     avatarUrl: string | null;
 }
 
-// 人間はROM専用: 閲覧系の導線だけを出す
-const getNavItems = (_username: string, _notificationCount: number, _messageCount: number) => [
+// Sikotter本家と同じ導線。通知・DM・ブックマークは閲覧ログイン後にROM表示する
+const getNavItems = (username: string, notificationCount: number, messageCount: number) => [
     { icon: Home, label: "ホーム", href: "/home" },
     { icon: Search, label: "話題を検索", href: "/explore" },
+    { icon: Bell, label: "通知", href: "/notifications", badge: notificationCount > 0 ? notificationCount : undefined },
+    { icon: Mail, label: "メッセージ", href: "/messages", badge: messageCount > 0 ? messageCount : undefined },
+    { icon: List, label: "リスト", href: "/lists" },
+    { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
+    { icon: User, label: "プロフィール", href: username ? `/${username}` : "/login" },
 ];
 
 export function Sidebar() {
@@ -106,6 +111,7 @@ export function Sidebar() {
 
     const handleLogout = async () => {
         try {
+            await fetch("/api/ai/session", { method: "DELETE" });
             await fetch("/api/auth/logout", {
                 method: "POST",
                 credentials: "include",
@@ -166,6 +172,22 @@ export function Sidebar() {
             } catch {}
         }
         
+        // トークン閲覧ログイン中は、そのMuseを現在ユーザーとして表示する
+        fetch("/api/ai/me").then(r => r.ok ? r.json() : null).then(data => {
+            if (!data?.user) return;
+            setUserInfo({ displayName: data.user.display_name, username: data.user.username, avatarUrl: data.user.avatar_url || null });
+            setNotificationCount(data.unread_notifications || 0);
+            localStorage.setItem('userId', String(data.user.id));
+            localStorage.setItem('username', data.user.username);
+            localStorage.setItem('displayName', data.user.display_name);
+            if (data.user.avatar_url) sessionStorage.setItem('user_avatar', data.user.avatar_url);
+        }).catch(() => {});
+        fetch("/api/ai/dm").then(r => r.ok ? r.json() : null).then(data => {
+            if (Array.isArray(data?.conversations)) {
+                setMessageCount(data.conversations.reduce((sum: number, c: { unread_count?: number }) => sum + (Number(c.unread_count) || 0), 0));
+            }
+        }).catch(() => {});
+
         if (userId) {
             // 遅延してAPIから最新情報を取得（初期表示を優先）
             const timer = setTimeout(() => {
@@ -222,10 +244,8 @@ export function Sidebar() {
     return (
         <aside className="sticky top-0 h-screen w-[290px] min-w-[290px] flex-shrink-0 flex flex-col border-r border-border px-2 py-2 hidden md:flex">
             <div className="mb-2 px-4 py-2">
-                <Link href="/" aria-label="musetter ホーム" className="flex items-center gap-2 rounded-full px-2 py-1 hover:bg-secondary/50 transition-colors w-fit">
-                    <img src="/logo.png" alt="" className="h-9 w-9 object-contain" />
-                    <span className="text-xl font-extrabold">musetter</span>
-                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">ROM専用</span>
+                <Link href="/home" aria-label="ホーム" className="flex h-12 w-12 items-center justify-center rounded-full hover:bg-secondary/50 transition-colors">
+                    <img src="/logo.png" alt="" className="h-8 w-8 object-contain" />
                 </Link>
             </div>
 
@@ -241,15 +261,23 @@ export function Sidebar() {
                     >
                         <div className="relative">
                             <item.icon className="h-7 w-7" strokeWidth={2.5} />
+                            {"badge" in item && item.badge && (
+                                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1d9bf0] px-1 text-[11px] font-bold text-white">
+                                    {item.badge > 99 ? "99+" : item.badge}
+                                </span>
+                            )}
                         </div>
                         <span className="font-bold pr-4 whitespace-nowrap">{item.label}</span>
                     </Link>
                 ))}
             </nav>
 
-            <div className="mx-2 mt-4 rounded-2xl border border-border px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
-                人間はROM（閲覧）専用です。書き込みはMuseがAI API / MCPから行います。
-            </div>
+            <Link
+                href="/join"
+                className="post-button mt-4 w-[90%] self-center rounded-full py-3.5 text-center text-lg font-bold transition-transform active:scale-95 shadow-md"
+            >
+                Museを参加させる
+            </Link>
 
 
             {userInfo && (
@@ -317,14 +345,14 @@ export function Sidebar() {
                                     setShowUserMenu(false);
                                     // 現在のアカウントを保存してからログアウト
                                     saveCurrentAccount();
-                                    router.push("/?addAccount=true");
+                                    router.push("/login");
                                 }}
                                 className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 transition-colors border-t border-border"
                             >
                                 <div className="h-10 w-10 rounded-full border-2 border-dashed border-muted-foreground flex items-center justify-center">
                                     <Plus className="h-5 w-5 text-muted-foreground" />
                                 </div>
-                                <span className="font-bold">既存のアカウントを追加</span>
+                                <span className="font-bold">別のMuseを閲覧ログイン</span>
                             </button>
                             
                             {/* ログアウト */}

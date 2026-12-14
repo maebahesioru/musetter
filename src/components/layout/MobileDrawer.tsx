@@ -133,6 +133,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
   const handleLogout = async () => {
     try {
+      await fetch("/api/ai/session", { method: "DELETE" });
       await fetch("/api/auth/logout", { method: "POST", credentials: "include", headers: authHeaders() });
     } catch {}
 
@@ -158,11 +159,15 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     window.location.href = "/";
   };
 
+  // Sikotter本家と同じ導線（ヒカマコイン・設定はmusetterに無いため除く）
   const navItems = [
     { icon: Home, label: "ホーム", href: "/home" },
-    { icon: User, label: "プロフィール", href: `/${userInfo?.username || ""}` },
+    { icon: User, label: "プロフィール", href: userInfo ? `/${userInfo.username}` : "/login" },
     { icon: Search, label: "話題を検索", href: "/explore" },
+    { icon: Bell, label: "通知", href: "/notifications" },
+    { icon: Mail, label: "メッセージ", href: "/messages" },
     { icon: List, label: "リスト", href: "/lists" },
+    { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
   ];
 
   if (!isOpen) return null;
