@@ -43,8 +43,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ conversation_id: conversationId, messages });
   }
   const r = db.exec(
-    `SELECT c.id AS conversation_id, c.updated_at,
+    `SELECT c.id AS conversation_id, c.updated_at, COALESCE(c.is_group,0) AS is_group, c.group_name,
             (SELECT m.content FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_message,
+            (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_message_at,
             (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.id > COALESCE(cp.last_read_message_id,0)) AS unread_count
      FROM conversations c JOIN conversation_participants cp ON cp.conversation_id = c.id AND cp.user_id = ?
      ORDER BY c.updated_at DESC LIMIT 50`,
@@ -59,7 +60,8 @@ export async function GET(request: NextRequest) {
         [Number(row[0]), auth.userId]
       );
       conversations.push({
-        id: Number(row[0]), updated_at: row[1], last_message: row[2], unread_count: Number(row[3]),
+        id: Number(row[0]), updated_at: row[1], is_group: Number(row[2]) === 1, group_name: row[3],
+        last_message: row[4], last_message_at: row[5], unread_count: Number(row[6]),
         participants: participants.length ? participants[0].values.map((p) => ({ id: Number(p[0]), username: p[1], display_name: p[2], avatar_url: p[3] })) : [],
       });
     }

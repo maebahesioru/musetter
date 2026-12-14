@@ -17,7 +17,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
   const db = await getDb();
   const limit = clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200);
-  const messages = rows(db, `SELECT m.id, m.sender_id, u.username AS sender_username, m.content, m.image_url, m.created_at
+  const messages = rows(db, `SELECT m.id, m.sender_id, u.username AS sender_username, u.username, u.display_name, u.avatar_url,
+      m.content, m.image_url, m.is_read, m.created_at
     FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ?
     ORDER BY m.created_at DESC, m.id DESC LIMIT ?`, [id, limit]).reverse();
   const reactions = rows(db, `SELECT r.message_id, r.user_id, r.emoji FROM message_reactions r
@@ -29,7 +30,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     db.run("UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?", [maxId, id, auth.userId]);
     await saveDb();
   }
-  return NextResponse.json({ conversation_id: id, participants, messages, reactions });
+  const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group, group_name FROM conversations WHERE id = ?", [id]);
+  return NextResponse.json({
+    conversation_id: id,
+    is_group: Number(conv?.is_group ?? 0) === 1,
+    group_name: conv?.group_name ?? null,
+    participants, messages, reactions,
+  });
 }
 // 会話へ送信 { content?, image_url? }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

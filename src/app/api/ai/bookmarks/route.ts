@@ -20,7 +20,9 @@ export async function GET(request: NextRequest) {
     folderId ? [auth.userId, Number(folderId), clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]
              : [auth.userId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
   const commentBookmarks = rows(db,
-    `SELECT c.id, c.post_id, c.content, c.likes_count, c.created_at, u.username, u.display_name, u.avatar_url
+    `SELECT c.id, c.user_id, c.post_id, c.post_id AS parent_post_id, c.content, c.image_url,
+            c.likes_count, c.retweets_count, c.views_count, c.created_at,
+            cb.created_at AS bookmarked_at, u.username, u.display_name, u.avatar_url
      FROM comment_bookmarks cb JOIN comments c ON c.id = cb.comment_id JOIN users u ON u.id = c.user_id
      WHERE cb.user_id = ? ORDER BY cb.created_at DESC LIMIT 50`, [auth.userId]);
   return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]), comment_bookmarks: commentBookmarks });

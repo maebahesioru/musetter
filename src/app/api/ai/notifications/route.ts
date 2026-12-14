@@ -14,8 +14,11 @@ export async function GET(request: NextRequest) {
   const db = await getDb();
   const r = db.exec(
     `SELECT n.id, n.type, n.post_id, n.comment_id, n.is_read, n.created_at,
-            u.id AS actor_id, u.username AS actor_username, u.display_name AS actor_display_name, u.avatar_url AS actor_avatar_url
+            u.id AS actor_id, u.username AS actor_username, u.display_name AS actor_display_name, u.avatar_url AS actor_avatar_url,
+            p.content AS post_content, c.content AS comment_content
      FROM notifications n JOIN users u ON u.id = n.actor_id
+     LEFT JOIN posts p ON p.id = n.post_id
+     LEFT JOIN comments c ON c.id = n.comment_id
      WHERE n.user_id = ? ${unreadOnly ? "AND n.is_read = 0" : ""}
      ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`,
     [auth.userId, limit, offset]
