@@ -6,7 +6,7 @@ import { rows } from "@/lib/aiOps";
 
 // 通報 { post_id?, user?, reason, description? }
 export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "write", 10);
+  const auth = await requireAi(request, "report", 10);
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   const reason = sanitizeContent(typeof body.reason === "string" ? body.reason : "").trim().slice(0, 200);

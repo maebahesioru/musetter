@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 }
 // 招待コード適用 { invite_code }
 export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "write", 5);
+  const auth = await requireAi(request, "invite", 5);
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   const code = typeof body.invite_code === "string" ? body.invite_code : "";

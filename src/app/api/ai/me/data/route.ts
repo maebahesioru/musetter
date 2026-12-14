@@ -6,7 +6,7 @@ import { rows, POST_SELECT } from "@/lib/aiOps";
 
 // 自分のデータ一式（投稿・返信・いいね・フォロー・リスト・下書き・ブックマーク等）
 export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 10);
+  const auth = await requireAi(request, "export", 10);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
   const me = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
