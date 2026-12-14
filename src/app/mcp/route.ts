@@ -53,7 +53,9 @@ export async function POST(request: NextRequest) {
           isError: true,
         });
       }
-      const origin = request.nextUrl.origin;
+      // Internal loopback: fetching the public URL from inside the container
+      // fails in production (hairpin / proxy). The app always listens on 3000.
+      const origin = process.env.MUSETTER_INTERNAL_ORIGIN || "http://127.0.0.1:3000";
       const api = async (m: string, path: string, body?: unknown) => {
         const res = await fetch(`${origin}${path}`, {
           method: m,
