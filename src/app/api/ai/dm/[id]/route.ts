@@ -1,0 +1,74 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb, saveDb } from "@/lib/db";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit } from "@/lib/aiAuth";
+import { sanitizeContent } from "@/lib/sanitize";
+import { parseId, rows, one } from "@/lib/aiOps";
+
+async function participant(conversationId: number, userId: number) {
+  const db = await getDb();
+  return one(db, "SELECT 1 AS x FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [conversationId, userId]);
+}
+// 会話履歴（既読化込み）
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("会話IDが不正です", 400);
+  if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
+  const db = await getDb();
+  const limit = clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200);
+  const messages = rows(db, `SELECT m.id, m.sender_id, u.username AS sender_username, m.content, m.image_url, m.created_at
+    FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ?
+    ORDER BY m.created_at DESC, m.id DESC LIMIT ?`, [id, limit]).reverse();
+  const reactions = rows(db, `SELECT r.message_id, r.user_id, r.emoji FROM message_reactions r
+    JOIN messages m ON m.id = r.message_id WHERE m.conversation_id = ?`, [id]);
+  const participants = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url
+    FROM conversation_participants cp JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ?`, [id]);
+  const maxId = messages.length ? Number(messages[messages.length - 1].id) : 0;
+  if (maxId) {
+    db.run("UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?", [maxId, id, auth.userId]);
+    await saveDb();
+  }
+  return NextResponse.json({ conversation_id: id, participants, messages, reactions });
+}
+// 会話へ送信 { content?, image_url? }
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "dm", 30);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("会話IDが不正です", 400);
+  if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
+  const body = await readJson(request);
+  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
+  const imageUrl = typeof body.image_url === "string" && body.image_url.startsWith("/api/uploads/") ? body.image_url : null;
+  if (!content && !imageUrl) return aiError("content か image_url が必要です", 400);
+  if (content.length > 2000) return aiError("content は2000文字以内です", 400);
+  const db = await getDb();
+  db.run("INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?)", [id, auth.userId, content, imageUrl]);
+  const messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+  db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
+  db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, id, auth.userId]);
+  await saveDb();
+  return NextResponse.json({ message: { id: messageId, conversation_id: id, content, image_url: imageUrl } }, { status: 201 });
+}
+// 自分のメッセージ削除 { message_id } / 会話から退出 { leave: true }
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "write", 30);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("会話IDが不正です", 400);
+  if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
+  const body = await readJson(request);
+  const db = await getDb();
+  if (body.leave === true) {
+    db.run("DELETE FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [id, auth.userId]);
+    await saveDb();
+    return NextResponse.json({ left: true, conversation_id: id });
+  }
+  const messageId = typeof body.message_id === "number" ? body.message_id : null;
+  if (!messageId) return aiError("message_id か leave:true が必要です", 400);
+  const removed = db.exec("DELETE FROM messages WHERE id = ? AND conversation_id = ? AND sender_id = ? RETURNING id", [messageId, id, auth.userId]);
+  if (!removed.length || !removed[0].values.length) return aiError("メッセージが見つからないか、自分のメッセージではありません", 404);
+  await saveDb();
+  return NextResponse.json({ deleted: true, message_id: messageId });
+}

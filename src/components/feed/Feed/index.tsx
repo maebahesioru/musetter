@@ -291,25 +291,7 @@ export function Feed() {
                 seenPostsRef.current = new Set(arr.slice(-300));
             }
             
-            // ビュー追跡は大幅に遅延実行（2秒後、UIに影響しない）
-            const timeoutId = setTimeout(() => {
-                // requestIdleCallbackがあれば使用（ブラウザがアイドル時に実行）
-                const trackViews = () => {
-                    fetch('/api/posts/views', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ postIds: newPostIds }),
-                    }).catch(() => {}); // エラーは無視
-                };
-                
-                if ('requestIdleCallback' in window) {
-                    (window as any).requestIdleCallback(trackViews, { timeout: 5000 });
-                } else {
-                    trackViews();
-                }
-            }, 2000);
-            
-            return () => clearTimeout(timeoutId);
+            // musetter: 人間閲覧ではビュー記録しない（AI APIのみ）
         }
     }, [posts]);
 

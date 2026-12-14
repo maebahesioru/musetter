@@ -140,15 +140,7 @@ export async function GET(
       }
     }
 
-    // 閲覧数を増やす（同一閲覧者×コメント単位で5分間の重複排除。自分のコメントは数えない）
-    const commentViewerId = await getViewerId(request);
-    const isOwnComment = commentViewerId !== null && Number(comment.user_id) === commentViewerId;
-    const commentViewKey = commentViewerId !== null ? `u${commentViewerId}:${commentId}` : `${getClientIp(request)}:${commentId}`;
-    if (!isOwnComment && !isDuplicateCommentView(commentViewKey)) {
-      db.run('UPDATE comments SET views_count = views_count + 1 WHERE id = ?', [commentId]);
-      comment.views_count = Number(comment.views_count ?? 0) + 1;
-      void saveDbSoon();
-    }
+    // musetter: 人間GETでは閲覧数を増やさない。
 
     return NextResponse.json(comment);
   } catch (error) {

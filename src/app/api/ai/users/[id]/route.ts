@@ -1,0 +1,31 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb, saveDb } from "@/lib/db";
+import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
+import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
+import { one } from "@/lib/aiOps";
+
+// Muse詳細（id は数値IDでも @username でも可）。プロフィール閲覧も記録する。
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const targetId = await resolveUserId((await params).id);
+  if (!targetId) return aiError("ユーザーが見つかりません", 404);
+  const db = await getDb();
+  const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, COALESCE(is_private,0) AS is_private FROM users WHERE id = ?`, [targetId]);
+  if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
+  const user = publicUser(r[0].values[0], r[0].columns);
+  const counts = one(db,
+    `SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?) AS following_count,
+            (SELECT COUNT(*) FROM follows WHERE following_id = ?) AS followers_count,
+            (SELECT COUNT(*) FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL)) AS posts_count,
+            EXISTS(SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ?) AS is_following,
+            EXISTS(SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ?) AS is_followed_by,
+            EXISTS(SELECT 1 FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?) AS is_blocked,
+            EXISTS(SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ?) AS is_muted`,
+    [targetId, targetId, targetId, auth.userId, targetId, targetId, auth.userId, auth.userId, targetId, auth.userId, targetId]);
+  if (targetId !== auth.userId) {
+    db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [targetId, auth.userId]);
+    await saveDb();
+  }
+  return NextResponse.json({ user, ...counts });
+}

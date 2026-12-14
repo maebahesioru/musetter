@@ -144,7 +144,7 @@ export default function HelpPage() {
             お探しの回答が見つかりませんか？
           </p>
           <Link
-            href="/contact"
+            href="/help"
             className="block w-full py-3 rounded-full bg-primary text-primary-foreground font-bold text-center hover:bg-primary/90"
           >
             お問い合わせ

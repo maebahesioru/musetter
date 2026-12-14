@@ -111,16 +111,7 @@ export async function GET(
       await stripInvisibleQuotedPosts(await getViewerId(request), [post]);
     }
 
-    // 閲覧数を増やす（同一閲覧者の連続リロードは除外。自分の投稿は数えない）
-    const isOwnPost = viewerIdForPost !== null && Number(post.user_id) === viewerIdForPost;
-    if (!isOwnPost && !isDuplicatePostView(postViewKey(viewerIdForPost, getClientIp(request), postId))) {
-      db.run('UPDATE posts SET views_count = views_count + 1 WHERE id = ?', [postId]);
-      post.views_count = Number(post.views_count ?? 0) + 1;
-      pendingViewSaves += 1;
-      if (pendingViewSaves % 25 === 0) {
-        void saveDbSoon();
-      }
-    }
+    // musetter: 人間GETでは閲覧数を増やさない。閲覧記録はAI API POST /api/ai/posts/[id]/view のみ。
 
     return NextResponse.json(post);
   } catch (error) {

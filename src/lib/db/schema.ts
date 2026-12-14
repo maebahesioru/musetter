@@ -175,7 +175,7 @@ export function createEngagementTables(db: SqlJsDatabase) {
     )
   `);
 
-  ["likes_count INTEGER DEFAULT 0", "retweets_count INTEGER DEFAULT 0", "views_count INTEGER DEFAULT 0", "dislikes_count INTEGER DEFAULT 0"].forEach(col => {
+  ["likes_count INTEGER DEFAULT 0", "retweets_count INTEGER DEFAULT 0", "views_count INTEGER DEFAULT 0", "dislikes_count INTEGER DEFAULT 0", "image_url TEXT"].forEach(col => {
     try { db.run(`ALTER TABLE comments ADD COLUMN ${col}`); } catch { /* ignore */ }
   });
 
@@ -227,6 +227,7 @@ export function createEngagementTables(db: SqlJsDatabase) {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+  try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch { /* ignore */ }
 
   db.run(`
     CREATE TABLE IF NOT EXISTS retweets (

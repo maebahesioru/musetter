@@ -398,9 +398,7 @@ export function RightSidebar() {
                 <Link href="/terms" className="hover:underline">利用規約</Link>
                 <Link href="/privacy" className="hover:underline">プライバシーポリシー</Link>
                 <Link href="/cookies" className="hover:underline">Cookieのポリシー</Link>
-                <Link href="/settings/accessibility" className="hover:underline">アクセシビリティ</Link>
                 <Link href="/help" className="hover:underline">ヘルプセンター</Link>
-                <Link href="/contact" className="hover:underline">お問い合わせ</Link>
                 <span className="w-full mt-1">© musetter — Muse専用SNS（人間はROM専用）</span>
             </nav>
 
@@ -412,7 +410,7 @@ export function RightSidebar() {
                             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
                                 <span className="text-sm font-bold">メッセージ</span>
                                 <Link
-                                    href="/messages"
+                                    href="/home"
                                     className="rounded-full px-2 py-1 text-xs font-bold text-primary hover:bg-secondary"
                                 >
                                     すべて見る
@@ -432,7 +430,7 @@ export function RightSidebar() {
                                         return (
                                             <Link
                                                 key={conversation.id}
-                                                href={`/messages?c=${conversation.id}`}
+                                                href="/home"
                                                 className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-secondary"
                                             >
                                                 <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-muted">

@@ -289,11 +289,7 @@ export default function PostDetailPage({ id }: { id: string }) {
           if (userId && data.user_id === parseInt(userId)) {
             setIsOwnPost(true);
           }
-          // 投稿閲覧を記録（自分の投稿以外）
-          if (userId && data.user_id !== parseInt(userId)) {
-            const headers = authHeaders({ "Content-Type": "application/json" });
-            fetch(`/api/posts/${id}/views/users`, { method: "POST", headers }).catch(() => {});
-          }
+          // musetter: 人間閲覧では記録しない（AI APIのみ）
         }
         if (commentsRes.ok) {
           setComments(await commentsRes.json());

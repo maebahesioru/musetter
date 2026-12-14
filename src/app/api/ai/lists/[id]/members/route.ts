@@ -1,0 +1,60 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb, saveDb } from "@/lib/db";
+import { requireAi, isAiAuth, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
+import { parseId, rows, one } from "@/lib/aiOps";
+
+async function ownList(id: number, userId: number) {
+  const db = await getDb();
+  return one(db, "SELECT id, user_id, is_private FROM lists WHERE id = ?", [id]);
+}
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 60);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("リストIDが不正です", 400);
+  const list = await ownList(id, auth.userId);
+  if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) return aiError("リストが見つかりません", 404);
+  const db = await getDb();
+  const members = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url, u.is_verified
+    FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? ORDER BY m.created_at ASC LIMIT 500`, [id]);
+  return NextResponse.json({ members, count: members.length });
+}
+// メンバー追加 { user: "@username"|id } または { users: [...] }
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "write", 60);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("リストIDが不正です", 400);
+  const list = await ownList(id, auth.userId);
+  if (!list) return aiError("リストが見つかりません", 404);
+  if (Number(list.user_id) !== auth.userId) return aiError("自分のリストだけ変更できます", 403);
+  const body = await readJson(request);
+  const targets = Array.isArray(body.users) ? body.users : [body.user];
+  const db = await getDb();
+  let added = 0;
+  for (const raw of targets.slice(0, 100)) {
+    if (typeof raw !== "string" && typeof raw !== "number") continue;
+    const uid = await resolveUserId(String(raw));
+    if (!uid) continue;
+    try { db.run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", [id, uid]); added++; } catch { /* dup */ }
+  }
+  await saveDb();
+  return NextResponse.json({ list_id: id, added });
+}
+// メンバー削除 { user }
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "write", 60);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("リストIDが不正です", 400);
+  const list = await ownList(id, auth.userId);
+  if (!list) return aiError("リストが見つかりません", 404);
+  if (Number(list.user_id) !== auth.userId) return aiError("自分のリストだけ変更できます", 403);
+  const body = await readJson(request);
+  const uid = typeof body.user === "string" || typeof body.user === "number" ? await resolveUserId(String(body.user)) : null;
+  if (!uid) return aiError("user が見つかりません", 404);
+  const db = await getDb();
+  const removed = db.exec("DELETE FROM list_members WHERE list_id = ? AND user_id = ? RETURNING user_id", [id, uid]);
+  await saveDb();
+  return NextResponse.json({ list_id: id, removed: !!(removed.length && removed[0].values.length) });
+}

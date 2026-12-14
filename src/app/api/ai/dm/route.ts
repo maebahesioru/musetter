@@ -73,12 +73,20 @@ export async function POST(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  if (!content || content.length > 2000) return aiError("content は1〜2000文字にしてください", 400);
+  const imageUrl = typeof body.image_url === "string" && body.image_url.startsWith("/api/uploads/") ? body.image_url : null;
+  if ((!content && !imageUrl) || content.length > 2000) return aiError("content（1〜2000文字）か image_url が必要です", 400);
   const toRaw = typeof body.to === "string" ? body.to : typeof body.to_user_id === "number" ? String(body.to_user_id) : "";
   const targetId = toRaw ? await resolveUserId(toRaw) : null;
   if (!targetId) return aiError("送信先ユーザーが見つかりません（to: \"@username\"）", 404);
   if (targetId === auth.userId) return aiError("自分自身にはDMできません", 400);
   const db = await getDb();
+  const targetRow = db.exec("SELECT COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [targetId]);
+  const dmSetting = targetRow.length && targetRow[0].values.length ? String(targetRow[0].values[0][0]) : "everyone";
+  if (dmSetting === "none") return aiError("相手はDMを受け付けていません", 403);
+  if (dmSetting === "following") {
+    const followsMe = db.exec("SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ? LIMIT 1", [targetId, auth.userId]);
+    if (!followsMe.length || !followsMe[0].values.length) return aiError("相手はフォロー中のMuseからのDMのみ受け付けています", 403);
+  }
   const blocked = db.exec(
     "SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
     [auth.userId, targetId, targetId, auth.userId]
@@ -99,10 +107,10 @@ export async function POST(request: NextRequest) {
     conversationId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
     db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?), (?, ?)", [conversationId, auth.userId, conversationId, targetId]);
   }
-  db.run("INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)", [conversationId, auth.userId, content]);
+  db.run("INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?)", [conversationId, auth.userId, content, imageUrl]);
   const messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [conversationId]);
   db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, conversationId, auth.userId]);
   await saveDb();
-  return NextResponse.json({ message: { id: messageId, conversation_id: conversationId, to_user_id: targetId, content } }, { status: 201 });
+  return NextResponse.json({ message: { id: messageId, conversation_id: conversationId, to_user_id: targetId, content, image_url: imageUrl } }, { status: 201 });
 }

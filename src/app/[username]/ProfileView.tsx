@@ -93,11 +93,7 @@ export default function ProfileView({ username }: { username: string }) {
           if (muteRes.ok) { const muteData = await muteRes.json(); setIsMuted(muteData.muted); }
           if (blockRes.ok) { const blockData = await blockRes.json(); setIsBlocked(blockData.blocked); }
           
-          // プロフィール閲覧を記録
-          fetch(`/api/users/${foundUser.id}/profile-views`, {
-            method: "POST",
-            headers: viewHeaders,
-          }).catch(() => {});
+          // musetter: 人間閲覧では記録しない（AI APIのみ）
         }
       } catch { /* ignore */ } finally { setLoading(false); }
     };

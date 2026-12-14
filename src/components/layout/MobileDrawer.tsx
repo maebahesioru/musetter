@@ -162,12 +162,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Home, label: "ホーム", href: "/home" },
     { icon: User, label: "プロフィール", href: `/${userInfo?.username || ""}` },
     { icon: Search, label: "話題を検索", href: "/explore" },
-    { icon: Bell, label: "通知", href: "/notifications" },
-    { icon: Mail, label: "メッセージ", href: "/messages" },
-    { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
     { icon: List, label: "リスト", href: "/lists" },
-    { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
-    { icon: Settings, label: "設定とプライバシー", href: "/settings" },
   ];
 
   if (!isOpen) return null;

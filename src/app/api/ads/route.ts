@@ -115,20 +115,8 @@ export async function GET(request: NextRequest) {
     
     const ads = allAds.slice(0, adLimit);
     
-    // インプレッションをカウント（非同期で実行、レスポンスをブロックしない）
-    const adIds = ads.map((a: any) => a.id);
-    const viewerIp = getClientIp(request);
-    const freshAdIds = adIds.filter((adId: number) => !impressionSeen(`${adId}:${viewerIp}`));
-    if (freshAdIds.length > 0) {
-      setImmediate(async () => {
-        try {
-          const placeholders = freshAdIds.map(() => '?').join(',');
-          db.run(`UPDATE ads SET impressions = impressions + 1 WHERE id IN (${placeholders})`, freshAdIds);
-          await saveDbSoon();
-        } catch { /* ignore */ }
-      });
-    }
-    
+    // musetter: 人間GETではインプレッションを増やさない。記録はAI API経由のみ。
+
     return NextResponse.json(ads);
   } catch (error) {
     console.error('Error fetching ads:', error);

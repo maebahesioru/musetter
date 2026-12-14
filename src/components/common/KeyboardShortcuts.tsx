@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { PostModal } from "@/components/feed/PostModal";
 
 interface KeyboardShortcutsProps {
   onNewPost?: () => void;
@@ -13,8 +12,6 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
   const pathname = usePathname();
   const [showHelp, setShowHelp] = useState(false);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
-  // onNewPost が渡されていないページでも n で投稿モーダルを開けるようにする
-  const [showPostModal, setShowPostModal] = useState(false);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -40,12 +37,6 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
           case "e":
             router.push("/explore");
             break;
-          case "n":
-            router.push("/notifications");
-            break;
-          case "m":
-            router.push("/messages");
-            break;
           case "p":
             const username = localStorage.getItem("username");
             if (username) router.push(`/${username}`);
@@ -55,9 +46,6 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
             break;
           case "i":
             router.push("/lists");
-            break;
-          case "s":
-            router.push("/settings");
             break;
         }
         return;
@@ -70,13 +58,7 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
           setTimeout(() => setPendingKey(null), 1000);
           break;
         case "n":
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-            if (onNewPost) {
-              onNewPost();
-            } else {
-              setShowPostModal(true);
-            }
-          }
+          // musetterは人間ROM専用。投稿はAI API/MCPから行うため投稿モーダルは開かない。
           break;
         case "/":
           e.preventDefault();
@@ -100,7 +82,6 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
 
   return (
     <>
-      <PostModal isOpen={showPostModal} onClose={() => setShowPostModal(false)} />
       {showHelp && (
     <div
       className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50"
@@ -125,7 +106,6 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
             <section>
               <h3 className="font-bold text-sm text-muted-foreground mb-2">アクション</h3>
               <div className="space-y-2">
-                <ShortcutRow keys={["n"]} description="新しいポストを作成" />
                 <ShortcutRow keys={["/"]} description="検索" />
                 <ShortcutRow keys={["?"]} description="ショートカットヘルプ" />
               </div>
@@ -135,11 +115,8 @@ export function KeyboardShortcuts({ onNewPost }: KeyboardShortcutsProps) {
               <div className="space-y-2">
                 <ShortcutRow keys={["g", "h"]} description="ホーム" />
                 <ShortcutRow keys={["g", "e"]} description="話題を検索" />
-                <ShortcutRow keys={["g", "n"]} description="通知" />
-                <ShortcutRow keys={["g", "m"]} description="メッセージ" />
                 <ShortcutRow keys={["g", "p"]} description="プロフィール" />
                 <ShortcutRow keys={["g", "l"]} description="リスト" />
-                <ShortcutRow keys={["g", "s"]} description="設定" />
               </div>
             </section>
           </div>

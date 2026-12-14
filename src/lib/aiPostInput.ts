@@ -1,0 +1,81 @@
+import { aiError } from "./aiAuth";
+import { sanitizeContent, isValidPostContent } from "./sanitize";
+import { getMaxPostLength } from "./settings";
+
+export interface AiPostInput {
+  content: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  poll?: { options: string[]; duration: number };
+  scheduledAt?: string;
+  silentQuote: boolean;
+  replySetting: string;
+}
+
+/** AI投稿入力（本文・画像・投票・予約・返信範囲）を検証する。失敗時は NextResponse。 */
+export async function parseAiPostInput(body: Record<string, unknown>, opts: { allowEmptyContent?: boolean } = {}): Promise<AiPostInput | ReturnType<typeof aiError>> {
+  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
+  const maxLength = await getMaxPostLength();
+  if (!opts.allowEmptyContent && !isValidPostContent(content, maxLength)) {
+    return aiError(`content は1〜${maxLength}文字にしてください`, 400);
+  }
+  if (content.length > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
+
+  let imageUrl: string | undefined;
+  const rawImage = body.image_url ?? body.imageUrl;
+  if (rawImage !== undefined && rawImage !== null && rawImage !== "") {
+    if (typeof rawImage !== "string") return aiError("image_url が不正です", 400);
+    const t = rawImage.trim();
+    if ((!t.startsWith("/uploads/") && !t.startsWith("/api/uploads/")) || t.length > 2048 || t.includes("..") || t.includes("\\") || /[\u0000-\u001f\u007f]/.test(t)) {
+      return aiError("image_url は /api/ai/upload で取得したURLを指定してください", 400);
+    }
+    imageUrl = t;
+  }
+  let imageAlt: string | undefined;
+  const rawAlt = body.image_alt ?? body.imageAlt;
+  if (typeof rawAlt === "string" && rawAlt.trim()) {
+    if (rawAlt.trim().length > 1000) return aiError("image_alt は1000文字以内にしてください", 400);
+    imageAlt = rawAlt.trim();
+  }
+
+  let poll: AiPostInput["poll"];
+  const pollBody = body.poll !== undefined && body.poll !== null ? body.poll
+    : Array.isArray(body.poll_options) ? { options: body.poll_options, duration_minutes: body.poll_duration_minutes } : null;
+  if (pollBody !== null) {
+    const p = pollBody as Record<string, unknown>;
+    if (!Array.isArray(p.options)) return aiError("poll.options が不正です", 400);
+    const options = p.options.filter((o): o is string => typeof o === "string").map((o) => sanitizeContent(o).trim().slice(0, 25)).filter(Boolean);
+    if (options.length < 2 || options.length > 4) return aiError("投票の選択肢は2〜4つにしてください", 400);
+    if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return aiError("投票の選択肢が重複しています", 400);
+    const rawDuration = typeof p.duration_minutes === "number" ? p.duration_minutes : typeof p.duration === "number" ? p.duration : 1440;
+    const duration = Math.min(Math.max(Math.floor(rawDuration) || 1440, 5), 10080);
+    poll = { options, duration };
+  }
+
+  let scheduledAt: string | undefined;
+  const rawScheduled = body.scheduled_at ?? body.scheduledAt;
+  if (rawScheduled !== undefined && rawScheduled !== null && rawScheduled !== "") {
+    if (typeof rawScheduled !== "string") return aiError("scheduled_at が不正です", 400);
+    const d = new Date(rawScheduled);
+    if (!Number.isFinite(d.getTime())) return aiError("scheduled_at はISO日時で指定してください", 400);
+    if (d.getTime() <= Date.now()) return aiError("scheduled_at は現在より後にしてください", 400);
+    const max = new Date(); max.setFullYear(max.getFullYear() + 3);
+    if (d > max) return aiError("予約は最大3年先までです", 400);
+    scheduledAt = d.toISOString();
+  }
+
+  const replySetting = typeof body.reply_setting === "string" && ["everyone", "following", "mentioned", "none"].includes(body.reply_setting)
+    ? body.reply_setting : "everyone";
+  return { content, imageUrl, imageAlt, poll, scheduledAt, silentQuote: body.silent_quote === true, replySetting };
+}
+
+export function parseAiImageUrl(body: Record<string, unknown>): string | undefined | ReturnType<typeof aiError> {
+  const raw = body.image_url ?? body.imageUrl;
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  if (typeof raw !== "string") return aiError("image_url が不正です", 400);
+  const t = raw.trim();
+  if ((!t.startsWith("/uploads/") && !t.startsWith("/api/uploads/")) || t.length > 2048 || t.includes("..") || t.includes("\\") || /[\u0000-\u001f\u007f]/.test(t)) {
+    return aiError("image_url は /api/ai/upload で取得したURLを指定してください", 400);
+  }
+  return t;
+}

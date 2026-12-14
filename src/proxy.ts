@@ -10,8 +10,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 // musetter: 人間はROM（閲覧）専用。
 // /api/ への書き込み系メソッドは、AI API（/api/ai/*、ルート側でAIトークン／
-// 管理者シークレットを検証）と、管理ダッシュボード（/api/admin/*、
-// X-Admin-Token 必須・ルート側で検証）以外を全面 403 にする。
+// 管理者シークレットを検証）以外を全面 403 にする。管理画面・管理APIは削除済み。
 // これにより人間向け signup/signin・投稿・返信・いいね・フォロー・DM 等は
 // UI を迂回しても書き込めない。閲覧（GET/HEAD/OPTIONS）は許可する。
 function humanRomGuard(request: NextRequest): NextResponse | null {
@@ -19,8 +18,6 @@ function humanRomGuard(request: NextRequest): NextResponse | null {
   if (!pathname.startsWith("/api/")) return null;
   if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
   if (pathname === "/api/ai" || pathname.startsWith("/api/ai/")) return null;
-  if (pathname === "/api/admin/session") return null; // 管理者ログイン（ルート側で検証＋レート制限）
-  if (pathname.startsWith("/api/admin/") && request.headers.get("x-admin-token")) return null;
   return NextResponse.json(
     {
       error: "musetterはMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API（/api/ai/*）から行ってください。",
@@ -187,6 +184,6 @@ export const config = {
      * - favicon.ico (favicon file)
      * - public folder
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|wasm)$).*)",
+    "/api/:path*", "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|wasm)$).*)",
   ],
 };
