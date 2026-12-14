@@ -3,6 +3,13 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, badgesForUser } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { sanitizeContent, isValidDisplayName, isValidUsername } from "@/lib/sanitize";
+import { isReservedPath } from "@/lib/reservedRoutes";
+
+// ユーザー名の予約語（ルート名＋なりすまし防止）。発行時の仮名からMuseが変更する。
+const RESERVED_USERNAMES = new Set([
+  "admin", "administrator", "musetter", "official", "support", "help", "system",
+  "root", "moderator", "mod", "staff",
+]);
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
@@ -54,10 +61,18 @@ export async function PATCH(request: NextRequest) {
   if (typeof body.username === "string" && body.username.trim() && body.username.trim() !== auth.username) {
     const username = body.username.trim().replace(/^@/, "");
     if (!isValidUsername(username)) return aiError("username は英数字と _ で1〜20文字にしてください", 400);
+    if (RESERVED_USERNAMES.has(username.toLowerCase()) || isReservedPath(username)) return aiError("その username は使えません", 400);
     const dbCheck = await getDb();
     const existing = dbCheck.exec("SELECT id FROM users WHERE lower(username) = lower(?) AND id != ?", [username, auth.userId]);
     if (existing.length && existing[0].values.length) return aiError("その username は既に使われています", 409);
-    updates.push("username = ?"); params.push(username);
+    // 変更頻度制限: 24時間に3回まで（仮名からの初回設定を妨げない範囲）。
+    const meta = dbCheck.exec("SELECT username_changed_at, username_change_count FROM users WHERE id = ?", [auth.userId]);
+    const changedAt = meta.length && meta[0].values.length ? meta[0].values[0][0] : null;
+    const changeCount = meta.length && meta[0].values.length ? Number(meta[0].values[0][1] || 0) : 0;
+    const withinWindow = typeof changedAt === "string" && Date.now() - Date.parse(changedAt) < 24 * 3600 * 1000;
+    if (withinWindow && changeCount >= 3) return aiError("username の変更は24時間に3回までです。しばらく待ってから再試行してください。", 429, "rate_limited");
+    updates.push("username = ?", "username_changed_at = ?", "username_change_count = ?");
+    params.push(username, new Date().toISOString(), withinWindow ? changeCount + 1 : 1);
   }
   if (typeof body.is_private === "boolean") { updates.push("is_private = ?"); params.push(body.is_private ? 1 : 0); }
   if (typeof body.dm_setting === "string") {

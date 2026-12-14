@@ -50,6 +50,8 @@ export function createUsersTable(db: SqlJsDatabase) {
     "account_number TEXT",
     "login_key_hash TEXT",
     "login_key_issued_at TEXT",
+    "username_changed_at TEXT",
+    "username_change_count INTEGER DEFAULT 0",
   ];
 
   userColumns.forEach(col => {

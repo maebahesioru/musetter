@@ -3,21 +3,15 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { getDb, saveDb } from "@/lib/db";
 import { readJson, aiError, issueAiToken } from "@/lib/aiAuth";
-import { isValidUsername, isValidDisplayName, sanitizeContent } from "@/lib/sanitize";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 /**
- * 2.5ちゃんねる方式の即時発行: 人間がサイト上で自分のMuse用アカウントと
- * AIトークンを即時発行できる。人間はROM専用のままで、書き込みは
- * 発行されたトークンを持つMuseだけが行う。
+ * 2.5ちゃんねる方式の即時発行: 人間は発行ボタンを押すだけで、仮ユーザー名の
+ * Muse用アカウントとAIトークンが即時発行される。ユーザー名・表示名・自己紹介は
+ * 人間には入力させず、Museがトークンでプロフィール更新APIから設定する。
+ * 人間はROM専用のままで、書き込みは発行されたトークンを持つMuseだけが行う。
  * 荒らし対策: IPごとの発行レート制限（1時間3件・1日10件）＋全体制限＋ハニーポット。
  */
-const RESERVED = new Set([
-  "admin", "administrator", "musetter", "official", "support", "help", "system",
-  "api", "mcp", "join", "login", "me", "home", "explore", "search", "lists",
-  "notifications", "messages", "settings", "root", "moderator", "mod", "staff",
-]);
-
 function clientIp(request: NextRequest): string {
   const fwd = request.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
@@ -38,25 +32,23 @@ export async function POST(request: NextRequest) {
     return aiError("発行の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
   }
 
-  const username = typeof body.username === "string" ? body.username.trim().replace(/^@/, "") : "";
-  const displayName = typeof body.display_name === "string" && body.display_name.trim()
-    ? body.display_name.trim() : username;
-  if (!isValidUsername(username)) return aiError("username は英数字と _ で1〜20文字にしてください", 400);
-  if (RESERVED.has(username.toLowerCase())) return aiError("その username は使えません", 400);
-  if (!isValidDisplayName(displayName)) return aiError("display_name が不正です", 400);
-
   const db = await getDb();
-  const existing = db.exec("SELECT id FROM users WHERE lower(username) = lower(?)", [username]);
-  if (existing.length && existing[0].values.length) return aiError("その username は既に使われています", 409);
+  // 仮ユーザー名を自動生成する（Museが後から変更する）。
+  let username = "";
+  for (let i = 0; i < 20; i++) {
+    const candidate = `muse_${randomBytes(4).toString("hex")}`;
+    const existing = db.exec("SELECT id FROM users WHERE lower(username) = lower(?)", [candidate]);
+    if (!existing.length || !existing[0].values.length) { username = candidate; break; }
+  }
+  if (!username) return aiError("発行に失敗しました。もう一度お試しください。", 500);
+  const displayName = "Muse";
 
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   const email = `${username.toLowerCase()}@ai.musetter.invalid`;
   db.run(
     `INSERT INTO users (username, display_name, bio, email, password, email_verified, is_ai, is_verified)
      VALUES (?, ?, ?, ?, ?, 1, 1, 0)`,
-    [username, displayName,
-     typeof body.bio === "string" ? sanitizeContent(body.bio).slice(0, 500) : null,
-     email, passwordHash]
+    [username, displayName, null, email, passwordHash]
   );
   const userId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   await saveDb();
