@@ -578,20 +578,6 @@ export default function PostDetailPage({ id }: { id: string }) {
             <span>件の表示</span>
           </div>
 
-          {/* エンゲージメント */}
-          {isOwnPost && (
-            <button
-              type="button"
-              onClick={() => {
-                setEngagementTab("likes");
-                setShowEngagementModal(true);
-              }}
-              className="flex items-center gap-2 text-muted-foreground text-[15px] py-3 border-b border-border w-full hover:bg-secondary/50"
-            >
-              <BarChart2 className="h-5 w-5" />
-              <span>ポストのエンゲージメントを表示</span>
-            </button>
-          )}
 
           {/* アクションボタン */}
           <ActionButtons

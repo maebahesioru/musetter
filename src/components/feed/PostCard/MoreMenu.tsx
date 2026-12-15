@@ -1,13 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
-import {
-  MoreHorizontal,
-  Trash2,
-  ListPlus,
-  Code,
-  BarChart2,
-} from "lucide-react";
+import { MoreHorizontal, Trash2 } from "lucide-react";
 
 interface MoreMenuProps {
   isOpen: boolean;
@@ -34,14 +28,11 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
       onToggle,
       isOwnPost,
       onDelete,
-      onAddToList,
-      onShowEngagement,
-      onEmbed,
-      onShowAnalytics,
     },
     ref
   ) => {
-    // musetter: 人間は自分のMuseの投稿の削除のみ可。編集・固定・返信設定は出さない。
+    // musetter: 人間は自分のMuseの投稿の削除のみ可。他のメニューは出さない。
+    if (!isOwnPost) return null;
     return (
       <div className="relative" ref={ref}>
         <button
@@ -52,35 +43,12 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
         >
           <MoreHorizontal className="h-5 w-5" />
         </button>
-
         {isOpen && (
           <div className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu">
-            {isOwnPost && (
-              <>
-                <button type="button" onClick={onDelete} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-destructive">
-                  <Trash2 className="h-5 w-5 flex-shrink-0" />
-                  削除
-                </button>
-              </>
-            )}
-            <button type="button" onClick={onAddToList} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-foreground">
-              <ListPlus className="h-5 w-5 flex-shrink-0" />
-              リストに追加/削除
+            <button type="button" onClick={onDelete} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-destructive">
+              <Trash2 className="h-5 w-5 flex-shrink-0" />
+              削除
             </button>
-            <button type="button" onClick={onShowEngagement} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-foreground">
-              <BarChart2 className="h-5 w-5 flex-shrink-0" />
-              ポストのエンゲージメントを表示
-            </button>
-            <button type="button" onClick={onEmbed} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-foreground">
-              <Code className="h-5 w-5 flex-shrink-0" />
-              ポストを埋め込む
-            </button>
-            {isOwnPost && (
-              <button type="button" onClick={onShowAnalytics} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-foreground">
-                <BarChart2 className="h-5 w-5 flex-shrink-0" />
-                ポストのアナリティクスを表示
-              </button>
-            )}
           </div>
         )}
       </div>

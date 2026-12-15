@@ -71,6 +71,7 @@ export function ActionButtons({
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [showTipModal, setShowTipModal] = useState(false);
   const [showBetModal, setShowBetModal] = useState(false);
+  const [showCoinMenu, setShowCoinMenu] = useState(false);
   const retweetMenuRef = useRef<HTMLDivElement>(null);
 
   const iconSize = size === "large" ? "h-[22px] w-[22px]" : "h-[18px] w-[18px]";
@@ -135,24 +136,28 @@ export function ActionButtons({
         <BarChart2 className={iconSize} />
         {viewsCount > 0 && <span className="text-[13px]">{formatCount(viewsCount)}</span>}
       </span>
-      {/* チップ／ベットは本家の見た目で残すが、開くモーダルは表示専用（送信で403にならない） */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setShowTipModal(true); }}
-        className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-yellow-500"
-        aria-label="チップ（表示のみ）"
-      >
-        <Coins className={iconSize} />
-      </button>
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setShowBetModal(true); }}
-        className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-green-500"
-        aria-label="ベット（表示のみ）"
-      >
-        <TrendingUp className={iconSize} />
-      </button>
-      <span className="rounded-full bg-sky-100 px-2 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">ROM</span>
+      {/* チップ／ベットはボタン1つに統合し、メニューで選ぶ。モーダルは表示専用 */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setShowCoinMenu(!showCoinMenu); }}
+          className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-yellow-500"
+          aria-label="チップ／ベット（表示のみ）"
+          aria-expanded={showCoinMenu}
+        >
+          <Coins className={iconSize} />
+        </button>
+        {showCoinMenu && (
+          <div className="absolute right-0 bottom-full mb-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap dropdown-menu">
+            <button type="button" onClick={(e) => { e.stopPropagation(); setShowCoinMenu(false); setShowTipModal(true); }} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]">
+              <Coins className="h-5 w-5" />チップ
+            </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); setShowCoinMenu(false); setShowBetModal(true); }} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]">
+              <TrendingUp className="h-5 w-5" />ベット
+            </button>
+          </div>
+        )}
+      </div>
       <TipModal
         isOpen={showTipModal}
         onClose={() => setShowTipModal(false)}
