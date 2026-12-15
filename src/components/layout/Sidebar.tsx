@@ -23,7 +23,7 @@ const getNavItems = (username: string, notificationCount: number, messageCount: 
     { icon: Mail, label: "メッセージ", href: "/messages", badge: messageCount > 0 ? messageCount : undefined },
     { icon: List, label: "リスト", href: "/lists" },
     { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
-    { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
+    { icon: Coins, label: "ムセコイン", href: "/wallet" },
     { icon: User, label: "プロフィール", href: username ? `/${username}` : "/login" },
     { icon: Settings, label: "設定", href: "/settings" },
 ];

@@ -18,7 +18,7 @@ export function WalletHeader() {
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold">💰 ヒカマコイン</h1>
+          <h1 className="text-xl font-bold">💰 ムセコイン</h1>
           <p className="text-sm text-muted-foreground">ウォレット</p>
         </div>
       </div>

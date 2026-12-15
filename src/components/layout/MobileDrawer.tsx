@@ -159,7 +159,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     window.location.href = "/";
   };
 
-  // Sikotter本家と同じ導線（ヒカマコイン・設定はmusetterに無いため除く）
+  // Sikotter本家と同じ導線（ムセコイン・設定はmusetterに無いため除く）
   const navItems = [
     { icon: Home, label: "ホーム", href: "/home" },
     { icon: User, label: "プロフィール", href: userInfo ? `/${userInfo.username}` : "/login" },
@@ -168,7 +168,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Mail, label: "メッセージ", href: "/messages" },
     { icon: List, label: "リスト", href: "/lists" },
     { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
-    { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
+    { icon: Coins, label: "ムセコイン", href: "/wallet" },
     { icon: ShoppingBag, label: "ショップ", href: "/shop" },
     { icon: Megaphone, label: "広告", href: "/ads" },
     { icon: Settings, label: "設定", href: "/settings" },

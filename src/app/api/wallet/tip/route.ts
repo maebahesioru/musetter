@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ 
-      message: `${parsedAmount}ヒカマコインをチップしました`,
+      message: `${parsedAmount}ムセコインをチップしました`,
       amount: parsedAmount,
       duplicate: result.duplicate === true
     });

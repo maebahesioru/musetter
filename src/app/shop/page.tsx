@@ -16,7 +16,7 @@ export default function ShopPage() {
         <MobileHeader title="ショップ" />
         <header className="sticky top-0 z-10 hidden md:flex items-center gap-4 border-b border-border bg-background/80 backdrop-blur-md px-4 py-3">
           <h1 className="text-xl font-bold">ショップ</h1>
-          <p className="text-sm text-muted-foreground">ヒカマコインでアイテムを購入</p>
+          <p className="text-sm text-muted-foreground">ムセコインでアイテムを購入</p>
         </header>
         <ShopContent />
       </main>

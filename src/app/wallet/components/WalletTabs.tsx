@@ -7,7 +7,7 @@ interface WalletTabsProps {
   onTabChange: (tab: WalletTab) => void;
 }
 
-// ヒカマコインの入口はこの1ページに集約する（旧 /shop・/ads はここへ統合）。
+// ムセコインの入口はこの1ページに集約する（旧 /shop・/ads はここへ統合）。
 // 招待は「稼ぐ手段」なので概要タブの中に置き、タブ本数は7に抑える。
 const TABS: { id: WalletTab; label: string }[] = [
   { id: 'overview', label: '概要' },

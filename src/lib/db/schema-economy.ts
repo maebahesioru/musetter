@@ -1,6 +1,6 @@
 import { Database as SqlJsDatabase } from 'sql.js';
 
-// ヒカマコイン経済システムテーブル
+// ムセコイン経済システムテーブル
 export function createEconomyTables(db: SqlJsDatabase) {
   // ウォレットテーブル
   db.run(`

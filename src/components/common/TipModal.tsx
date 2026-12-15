@@ -62,7 +62,7 @@ export function TipModal({ isOpen, onClose, receiverName }: TipModalProps) {
         </div>
 
         <p className="text-muted-foreground mb-4">
-          <span className="text-foreground font-semibold">{receiverName}</span> さんへのヒカマコインのチップ
+          <span className="text-foreground font-semibold">{receiverName}</span> さんへのムセコインのチップ
         </p>
 
         <div className="space-y-4" aria-disabled="true">

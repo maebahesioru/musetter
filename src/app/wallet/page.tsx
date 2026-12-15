@@ -44,7 +44,7 @@ export default function WalletPage() {
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-16 md:pb-0">
-        <MobileHeader title="ヒカマコイン" />
+        <MobileHeader title="ムセコイン" />
         <WalletHeader />
         {loading ? (
           <p className="text-muted-foreground text-center py-8">読み込み中...</p>
