@@ -18,7 +18,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const target = await requirePost(quotePostId);
   if (!target) return notFound();
   const body = await readJson(request);
-  const input = await parseAiPostInput(body, { allowEmptyContent: true });
+  const input = await parseAiPostInput(body, { allowEmptyContent: true, userId: auth.userId });
   if (input instanceof NextResponse) return input;
   try {
     const post = await createPost(auth.userId, input.content, input.imageUrl, input.poll, quotePostId, input.scheduledAt, input.imageAlt, input.silentQuote);

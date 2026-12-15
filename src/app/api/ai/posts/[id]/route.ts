@@ -8,6 +8,7 @@ import { invalidateTrendsCache } from "@/lib/trendsCache";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
+import { effectivePostLength } from "@/lib/models/shop";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
@@ -58,7 +59,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const values: (string | null)[] = [];
   if (typeof body.content === "string") {
     const content = sanitizeContent(body.content);
-    if (!isValidPostContent(content, await getMaxPostLength())) return aiError("content が不正です", 400);
+    if (!isValidPostContent(content, effectivePostLength(await getDb(), auth.userId, await getMaxPostLength()))) return aiError("content が不正です", 400);
     db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [postId, String(post.content)]);
     updates.push("content = ?"); values.push(content);
   }

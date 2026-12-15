@@ -90,10 +90,11 @@ export async function POST(request: NextRequest) {
     try {
 
     // 既存のサブスクリプションを確認
+    const subType = (item as any).subscription_type ?? itemId;
     const existingResult = db.exec(`
       SELECT * FROM subscriptions 
       WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now')
-    `, [auth.userId, itemId]);
+    `, [auth.userId, subType]);
 
     const existingExpiresAt = existingResult.length > 0 && existingResult[0].values.length > 0
       ? String(existingResult[0].values[0][existingResult[0].columns.indexOf('expires_at')])
@@ -127,10 +128,10 @@ export async function POST(request: NextRequest) {
       db.run(`
         INSERT INTO subscriptions (user_id, type, expires_at)
         VALUES (?, ?, ?)
-      `, [auth.userId, itemId, expiresAt.toISOString()]);
+      `, [auth.userId, subType, expiresAt.toISOString()]);
 
-      // 青バッジ／プレミアムの場合、ユーザーテーブルも更新
-      if (itemId === 'blue_badge' || itemId === 'premium') {
+      // バッジ系／プレミアムの場合、ユーザーテーブルも更新
+      if (['blue_badge', 'badge_gold', 'badge_gray', 'premium'].includes(subType)) {
         db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
       }
 

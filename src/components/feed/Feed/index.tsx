@@ -336,6 +336,9 @@ export function Feed() {
                                     verified={post.is_verified === 1}
                                     nameColor={post.name_color}
                                     avatarFrame={post.avatar_frame}
+                                    badgeColor={post.badge_color}
+                                    title={post.title}
+                                    postCard={post.post_card}
                                     boosted={!!post.boosted_until && new Date(post.boosted_until).getTime() > Date.now()}
                                     isLiked={post.isLiked}
                                     isDisliked={post.isDisliked}

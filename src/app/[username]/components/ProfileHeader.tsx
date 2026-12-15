@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatJoinDate } from "@/lib/utils/format";
 
-interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; name_color?: string | null; avatar_frame?: string | null; gifts?: { item_id: string; count: number }[]; created_at: string; }
+interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; name_color?: string | null; avatar_frame?: string | null; badge_color?: string | null; title?: string | null; profile_theme?: string | null; gifts?: { item_id: string; count: number }[]; created_at: string; }
 interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
 
 interface ProfileHeaderProps {
@@ -38,12 +38,12 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
           <div><h1 className="text-xl font-bold">{user.display_name}</h1><p className="text-sm text-muted-foreground">{postsCount} 件のポスト</p></div>
         </div>
       </div>
-      <div className="h-48 bg-gradient-to-r from-gray-300 to-gray-400 relative overflow-hidden">
+      <div className={`h-48 relative overflow-hidden ${{ sunset: 'bg-gradient-to-r from-orange-400 via-pink-500 to-purple-600', ocean: 'bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-700' }[user.profile_theme ?? ''] ?? 'bg-gradient-to-r from-gray-300 to-gray-400'}`}>
         {user.header_url && (user.header_url.startsWith("/uploads/") || user.header_url.startsWith("http")) && <img src={user.header_url} alt="ヘッダー画像" className="absolute inset-0 w-full h-full object-cover" />}
       </div>
       <div className="px-4 pb-4">
         <div className="flex justify-between items-start -mt-16 mb-4">
-          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar-v3.png"} alt={user.display_name} className={`h-32 w-32 rounded-full border-4 border-background object-cover relative z-10 ${user.avatar_frame === 'rainbow' ? 'ring-4 ring-fuchsia-400' : ''}`} />
+          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar-v3.png"} alt={user.display_name} className={`h-32 w-32 rounded-full border-4 border-background object-cover relative z-10 ${{ rainbow: 'ring-4 ring-fuchsia-400', gold: 'ring-4 ring-yellow-500', sakura: 'ring-4 ring-pink-300', snow: 'ring-4 ring-sky-200' }[user.avatar_frame ?? ''] ?? ''}`} />
           <div className="flex gap-2 mt-20">
             <div className="relative">
               <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
@@ -69,7 +69,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
           </div>
         </div>
         <div className="mb-3">
-          <h2 className={`text-xl font-bold flex items-center gap-1 ${user.name_color === 'gold' ? 'text-yellow-500' : ''}`}>{user.display_name}{user.is_verified === 1 && <BadgeCheck className="h-5 w-5 text-[#1d9bf0] fill-[#1d9bf0]" />}</h2>
+          <h2 className={`text-xl font-bold flex items-center gap-1 ${{ gold: 'text-yellow-500', blue: 'text-sky-500', pink: 'text-pink-500', purple: 'text-purple-500' }[user.name_color ?? ''] ?? ''}`}>{user.display_name}{user.is_verified === 1 && <BadgeCheck className={`h-5 w-5 ${{ gold: 'text-yellow-500 fill-yellow-500', gray: 'text-gray-400 fill-gray-400' }[user.badge_color ?? ''] ?? 'text-[#1d9bf0] fill-[#1d9bf0]'}`} />}{user.title && <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700 dark:bg-purple-900 dark:text-purple-200">{user.title}</span>}</h2>
           <div className="flex items-center gap-2">
             <p className="text-muted-foreground">@{user.username}</p>
             {!isOwnProfile && followStats.isFollowedBy && (
@@ -82,7 +82,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
         {user.bio && <p className="mb-3 text-foreground">{user.bio}</p>}
         {user.gifts && user.gifts.length > 0 && (
           <p className="mb-3 text-sm text-muted-foreground">
-            受け取ったギフト: {user.gifts.map((g) => `${{ gift_flower: '花束', gift_cake: 'ケーキ', gift_crown: '王冠' }[g.item_id] ?? g.item_id} ×${g.count}`).join('、')}
+            受け取ったギフト: {user.gifts.map((g) => `${{ gift_flower: '花束', gift_cake: 'ケーキ', gift_crown: '王冠', gift_coffee: 'コーヒー', gift_star: '星', gift_diamond: 'ダイヤモンド' }[g.item_id] ?? g.item_id} ×${g.count}`).join('、')}
           </p>
         )}
         <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">

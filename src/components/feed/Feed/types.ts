@@ -37,6 +37,9 @@ export interface Post {
     is_verified?: number;
   name_color?: string | null;
   avatar_frame?: string | null;
+  badge_color?: string | null;
+  title?: string | null;
+  post_card?: string | null;
   boosted_until?: string | null;
     content: string;
     image_url: string | null; image_alt?: string | null;

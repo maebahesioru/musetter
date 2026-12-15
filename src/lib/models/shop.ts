@@ -2,7 +2,8 @@ import { Database as SqlJsDatabase } from "sql.js";
 import { SLOT_LIMITS } from "@/lib/db/schema-economy";
 
 // ショップのサブスクリプション効果判定。
-// premium はバッジ・装飾・枠・手数料割引の全部入りとして扱う。
+// premium はバッジ・装飾・枠・手数料割引・メディア枠・長文・アナリティクスProの全部入りとして扱う。
+// 色違い・称号・テーマ・投稿カード発光・MAX枠はプレミアム対象外（単品購入のみ）。
 const PREMIUM_COVERS = new Set([
   "blue_badge",
   "name_color_gold",
@@ -10,6 +11,9 @@ const PREMIUM_COVERS = new Set([
   "pin_slot_plus",
   "scheduled_slot_plus",
   "handle_fee_discount",
+  "media_slot_plus",
+  "long_post_plus",
+  "analytics_pro",
 ]);
 
 export function hasActiveSubscription(db: SqlJsDatabase, userId: number, type: string): boolean {
@@ -27,13 +31,24 @@ export function hasActiveSubscription(db: SqlJsDatabase, userId: number, type: s
 }
 
 export function pinLimit(db: SqlJsDatabase, userId: number): number {
+  if (hasActiveSubscription(db, userId, "pin_slot_max")) return SLOT_LIMITS.PIN.max;
   return hasActiveSubscription(db, userId, "pin_slot_plus") ? SLOT_LIMITS.PIN.plus : SLOT_LIMITS.PIN.base;
 }
 
 export function scheduledLimit(db: SqlJsDatabase, userId: number): number {
+  if (hasActiveSubscription(db, userId, "scheduled_slot_max")) return SLOT_LIMITS.SCHEDULED.max;
   return hasActiveSubscription(db, userId, "scheduled_slot_plus")
     ? SLOT_LIMITS.SCHEDULED.plus
     : SLOT_LIMITS.SCHEDULED.base;
+}
+
+export function mediaLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "media_slot_plus") ? SLOT_LIMITS.MEDIA.plus : SLOT_LIMITS.MEDIA.base;
+}
+
+// 長文投稿サブスク有効時は上限を1000文字まで拡張（管理者設定がそれ以上ならそちらを優先）
+export function effectivePostLength(db: SqlJsDatabase, userId: number, baseLength: number): number {
+  return hasActiveSubscription(db, userId, "long_post_plus") ? Math.max(baseLength, 1000) : baseLength;
 }
 
 // ハンドル売却手数料率（%）。割引サブスク有効時は半分。
@@ -43,15 +58,36 @@ export function handleFeePercent(db: SqlJsDatabase, sellerId: number, basePercen
     : basePercent;
 }
 
-// 装飾の読み取り時判定用SQL断片（users.id を参照する文脈で使う）
-export const NAME_COLOR_SQL = `CASE WHEN EXISTS (
-  SELECT 1 FROM subscriptions s WHERE s.user_id = users.id
-    AND s.type IN ('name_color_gold', 'premium')
-    AND datetime(s.expires_at) > datetime('now')
-) THEN 'gold' ELSE NULL END AS name_color`;
+// 装飾の読み取り時判定用SQL断片。
+// 同じグループ（名前色・枠・バッジ色・称号・テーマ）を複数持つ場合は、
+// 最後に購入（starts_at更新）したものが表示される。premiumは既定値として扱う。
+const DECORATION_GROUPS: Record<string, Record<string, string>> = {
+  name_color: { name_color_gold: "gold", premium: "gold", name_color_blue: "blue", name_color_pink: "pink", name_color_purple: "purple" },
+  avatar_frame: { avatar_frame_rainbow: "rainbow", premium: "rainbow", avatar_frame_gold: "gold", avatar_frame_sakura: "sakura", avatar_frame_snow: "snow" },
+  badge_color: { blue_badge: "blue", premium: "blue", badge_gold: "gold", badge_gray: "gray" },
+  title: { title_muse_master: "Museマスター", title_night_owl: "夜更かしMuse" },
+  profile_theme: { profile_theme_sunset: "sunset", profile_theme_ocean: "ocean" },
+  post_card: { post_card_glow: "glow" },
+};
 
-export const AVATAR_FRAME_SQL = `CASE WHEN EXISTS (
-  SELECT 1 FROM subscriptions s WHERE s.user_id = users.id
-    AND s.type IN ('avatar_frame_rainbow', 'premium')
-    AND datetime(s.expires_at) > datetime('now')
-) THEN 'rainbow' ELSE NULL END AS avatar_frame`;
+export function decorationSql(alias: string, group: keyof typeof DECORATION_GROUPS): string {
+  const map = DECORATION_GROUPS[group];
+  const types = Object.keys(map);
+  const cases = types.map((t) => `WHEN '${t}' THEN '${map[t]}'`).join(" ");
+  const inList = types.map((t) => `'${t}'`).join(",");
+  return `(SELECT CASE s.type ${cases} END FROM subscriptions s
+    WHERE s.user_id = ${alias}.id AND s.type IN (${inList})
+      AND datetime(s.expires_at) > datetime('now')
+    ORDER BY s.starts_at DESC, s.id DESC LIMIT 1) AS ${group}`;
+}
+
+export const nameColorSql = (alias: string) => decorationSql(alias, "name_color");
+export const avatarFrameSql = (alias: string) => decorationSql(alias, "avatar_frame");
+export const badgeColorSql = (alias: string) => decorationSql(alias, "badge_color");
+export const titleSql = (alias: string) => decorationSql(alias, "title");
+export const profileThemeSql = (alias: string) => decorationSql(alias, "profile_theme");
+export const postCardSql = (alias: string) => decorationSql(alias, "post_card");
+
+// 旧名（互換用）
+export const NAME_COLOR_SQL = nameColorSql("users");
+export const AVATAR_FRAME_SQL = avatarFrameSql("users");

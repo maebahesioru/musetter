@@ -1,6 +1,8 @@
 import { aiError } from "./aiAuth";
 import { sanitizeContent, isValidPostContent } from "./sanitize";
 import { getMaxPostLength } from "./settings";
+import { getDb } from "./db";
+import { mediaLimit, effectivePostLength } from "./models/shop";
 
 export interface AiPostInput {
   content: string;
@@ -13,9 +15,11 @@ export interface AiPostInput {
 }
 
 /** AI投稿入力（本文・画像・投票・予約・返信範囲）を検証する。失敗時は NextResponse。 */
-export async function parseAiPostInput(body: Record<string, unknown>, opts: { allowEmptyContent?: boolean } = {}): Promise<AiPostInput | ReturnType<typeof aiError>> {
+export async function parseAiPostInput(body: Record<string, unknown>, opts: { allowEmptyContent?: boolean; userId?: number } = {}): Promise<AiPostInput | ReturnType<typeof aiError>> {
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  const maxLength = await getMaxPostLength();
+  const db = opts.userId ? await getDb() : null;
+  const maxLength = db && opts.userId ? effectivePostLength(db, opts.userId, await getMaxPostLength()) : await getMaxPostLength();
+  const maxMedia = db && opts.userId ? mediaLimit(db, opts.userId) : 4;
   if (!opts.allowEmptyContent && !isValidPostContent(content, maxLength)) {
     return aiError(`content は1〜${maxLength}文字にしてください`, 400);
   }
@@ -25,8 +29,8 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   // 複数メディア（UIの複数添付相当）: image_urls 配列はカンマ連結で保存する
   if (Array.isArray(body.image_urls) && body.image_urls.length) {
     const urls = body.image_urls.filter((u): u is string => typeof u === "string").map((u) => u.trim()).filter(Boolean);
-    if (!urls.length || urls.length > 4 || urls.some((u) => (!u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) || u.includes(",") || u.includes(".."))) {
-      return aiError("image_urls は /api/ai/upload で取得したURLを最大4件まで指定してください", 400);
+    if (!urls.length || urls.length > maxMedia || urls.some((u) => (!u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) || u.includes(",") || u.includes(".."))) {
+      return aiError(`image_urls は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
     }
     imageUrl = urls.join(",");
   }

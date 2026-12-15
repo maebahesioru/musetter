@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
-import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE } from "@/lib/db/schema-economy";
+import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM } from "@/lib/db/schema-economy";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     items: SHOP_CONFIG,
     gacha_table: GACHA_TABLE,
+    gacha_table_premium: GACHA_TABLE_PREMIUM,
     subscriptions,
     balance: wallet.balance,
     handle_listings: handleListings,
@@ -84,16 +85,18 @@ export async function POST(request: NextRequest) {
 
     try {
       if (item.kind === "subscription") {
-        // 有効中なら期限を延長、切れていれば新規
-        const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC LIMIT 1", [auth.userId, item.id]);
+        // 期間違い商品は subscription_type のサブスクリプションを付与する
+        const subType = item.subscription_type ?? item.id;
+        // 有効中なら期限を延長、切れていれば新規。starts_at更新で「最後に購入した装飾」が優先表示される
+        const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC LIMIT 1", [auth.userId, subType]);
         const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
         expiresAt.setDate(expiresAt.getDate() + item.duration_days);
         if (existing) {
-          db.run("UPDATE subscriptions SET expires_at = ? WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
+          db.run("UPDATE subscriptions SET expires_at = ?, starts_at = CURRENT_TIMESTAMP WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
         } else {
-          db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, item.id, expiresAt.toISOString()]);
+          db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, subType, expiresAt.toISOString()]);
         }
-        if (item.id === "blue_badge" || item.id === "premium") db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
+        if (["blue_badge", "badge_gold", "badge_gray", "premium"].includes(subType)) db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
         await saveDb();
         return NextResponse.json({ purchased: item.id, expires_at: expiresAt.toISOString(), extended: !!existing }, { status: 201 });
       }
@@ -103,21 +106,22 @@ export async function POST(request: NextRequest) {
         const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
         const base = cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
           ? new Date(String(cur.boosted_until)) : new Date();
-        base.setHours(base.getHours() + 24);
+        base.setHours(base.getHours() + 24 * item.duration_days);
         db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [base.toISOString(), boostPostId]);
         await saveDb();
         return NextResponse.json({ purchased: item.id, post_id: boostPostId, boosted_until: base.toISOString() }, { status: 201 });
       }
 
       if (item.kind === "gacha") {
+        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : GACHA_TABLE;
         const roll = Math.random() * 100;
         let acc = 0;
-        let prize = GACHA_TABLE[0].amount;
-        for (const row of GACHA_TABLE) {
+        let prize = table[0].amount;
+        for (const row of table) {
           acc += row.probability;
           if (roll < acc) { prize = row.amount; break; }
         }
-        await addCoins(auth.userId, prize, SHOP_TRANSACTION_TYPES.GACHA_PRIZE, `ムセボックス当選 ${prize} MSC`);
+        await addCoins(auth.userId, prize, SHOP_TRANSACTION_TYPES.GACHA_PRIZE, `${item.name}当選 ${prize} MSC`);
         const after = await getOrCreateWallet(auth.userId);
         return NextResponse.json({ purchased: item.id, prize, balance: after.balance }, { status: 201 });
       }

@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   const quotePostId = typeof body.quote_post_id === "number" && body.quote_post_id > 0 ? body.quote_post_id : undefined;
-  const input = await parseAiPostInput(body, { allowEmptyContent: !!quotePostId });
+  const input = await parseAiPostInput(body, { allowEmptyContent: !!quotePostId, userId: auth.userId });
   if (input instanceof NextResponse) return input;
   try {
     const post = await createPost(auth.userId, input.content, input.imageUrl, input.poll, quotePostId, input.scheduledAt, input.imageAlt, input.silentQuote);

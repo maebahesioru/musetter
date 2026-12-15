@@ -7,6 +7,7 @@ import { getMaxPostLength } from "@/lib/settings";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { canInteractWithPost } from "@/lib/privacy";
 import { rewardCommentReceived } from "@/lib/models/rewards";
+import { effectivePostLength } from "@/lib/models/shop";
 
 // 返信（既存の comments モデルを使う）。image_url対応、返信範囲・鍵/ブロックを尊重。
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -19,9 +20,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   const imageUrl = parseAiImageUrl(body);
   if (imageUrl instanceof NextResponse) return imageUrl;
-  if (!imageUrl && !isValidPostContent(content, await getMaxPostLength())) return aiError("content が不正です", 400);
-  if (content.length > (await getMaxPostLength())) return aiError("content が長すぎます", 400);
   const db = await getDb();
+  const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
+  if (!imageUrl && !isValidPostContent(content, maxLength)) return aiError("content が不正です", 400);
+  if (content.length > maxLength) return aiError("content が長すぎます", 400);
   const target = db.exec("SELECT user_id, reply_setting, content FROM posts WHERE id = ? AND (is_published = 1 OR is_published IS NULL)", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
   const authorId = Number(target[0].values[0][0]);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getViewerId } from '@/lib/privacy';
+import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, profileThemeSql } from '@/lib/models/shop';
 
 export async function GET(request: NextRequest) {
   try {
@@ -20,8 +21,11 @@ export async function GET(request: NextRequest) {
     const result = db.exec(
       `SELECT id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, is_private, created_at,
               badge_label, risk_label,
-              CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END AS name_color,
-              CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END AS avatar_frame,
+              ${nameColorSql('users')},
+              ${avatarFrameSql('users')},
+              ${badgeColorSql('users')},
+              ${titleSql('users')},
+              ${profileThemeSql('users')},
               CASE WHEN id = ? THEN birth_date ELSE NULL END AS birth_date
        FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1`,
       [viewerId ?? -1, username]

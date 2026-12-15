@@ -1,6 +1,7 @@
 import { acquireKeyedLock } from '@/lib/locks';
 import { getDb, saveDb, saveDbSoon } from '../db';
 import { parseDbDate } from "@/lib/utils/date";
+import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, postCardSql } from "@/lib/models/shop";
 
 export interface Post {
   id: number;
@@ -33,6 +34,9 @@ export interface PostWithUser extends Post {
   is_verified?: number;
   name_color?: string | null;
   avatar_frame?: string | null;
+  badge_color?: string | null;
+  title?: string | null;
+  post_card?: string | null;
   boosted_until?: string | null;
   quoted_post?: QuotedPost | null;
   // リポスト情報
@@ -260,8 +264,11 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
           posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
           posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
           users.username, users.display_name, users.avatar_url, users.is_verified,
-          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END as name_color,
-          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END as avatar_frame,
+          ${nameColorSql('users')},
+          ${avatarFrameSql('users')},
+          ${badgeColorSql('users')},
+          ${titleSql('users')},
+          ${postCardSql('users')},
           posts.boosted_until,
           NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
           posts.created_at as sort_time,
@@ -281,8 +288,11 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
           posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
           posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
           post_users.username, post_users.display_name, post_users.avatar_url, post_users.is_verified,
-          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = post_users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END as name_color,
-          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = post_users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END as avatar_frame,
+          ${nameColorSql('post_users')},
+          ${avatarFrameSql('post_users')},
+          ${badgeColorSql('post_users')},
+          ${titleSql('post_users')},
+          ${postCardSql('post_users')},
           posts.boosted_until,
           retweets.user_id as reposted_by_user_id, 
           repost_users.username as reposted_by_username, 
@@ -366,8 +376,11 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
       posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
       posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
       users.username, users.display_name, users.avatar_url, users.is_verified,
-      CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END as name_color,
-          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END as avatar_frame,
+      ${nameColorSql('users')},
+          ${avatarFrameSql('users')},
+          ${badgeColorSql('users')},
+          ${titleSql('users')},
+          ${postCardSql('users')},
       posts.boosted_until,
       NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
       posts.created_at as sort_time
