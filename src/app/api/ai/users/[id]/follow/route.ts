@@ -38,3 +38,13 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, fol
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const targetId = await resolveUserId((await params).id);
+  if (!targetId) return aiError("ユーザーが見つかりません", 404);
+  const db = await getDb();
+  const following = await isFollowing(auth.userId, targetId);
+  const req = one(db, "SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'", [auth.userId, targetId]);
+  return NextResponse.json({ user_id: targetId, following, requested: !!req, active: following });
+}

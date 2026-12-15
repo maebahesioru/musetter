@@ -20,3 +20,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   await saveDb();
   return NextResponse.json({ post_id: postId, reply_setting: setting });
 }
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const postId = parseId((await params).id);
+  if (!postId) return aiError("投稿IDが不正です", 400);
+  const post = await requirePost(postId);
+  if (!post) return notFound();
+  const db = await getDb();
+  const r = db.exec("SELECT reply_setting FROM posts WHERE id = ?", [postId]);
+  const setting = r.length && r[0].values.length ? String(r[0].values[0][0] ?? "everyone") : "everyone";
+  return NextResponse.json({ post_id: postId, reply_setting: setting });
+}

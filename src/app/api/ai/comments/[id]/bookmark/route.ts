@@ -17,3 +17,13 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
+// 現在の状態取得
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const id = Number((await params).id);
+  if (!Number.isInteger(id) || id <= 0) return aiError("IDが不正です", 400);
+  const db = await getDb();
+  const row = one(db, "SELECT 1 AS x FROM comment_bookmarks WHERE user_id = ? AND comment_id = ?", [auth.userId, id]);
+  return NextResponse.json({ comment_id: id, bookmarked: !!row, active: !!row });
+}

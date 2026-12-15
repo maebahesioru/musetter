@@ -16,5 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { searchParams } = new URL(request.url);
   const history = rows(db, "SELECT id, content, edited_at FROM post_edit_history WHERE post_id = ? ORDER BY edited_at ASC, id ASC LIMIT ? OFFSET ?",
     [postId, clampLimit(searchParams.get("limit"), 100, 500), clampOffset(searchParams.get("offset"))]);
-  return NextResponse.json({ post_id: postId, history, count: history.length });
+  const tc = db.exec("SELECT COUNT(*) FROM post_edit_history WHERE post_id = ?", [postId]);
+  const total = tc.length && tc[0].values.length ? Number(tc[0].values[0][0]) : history.length;
+  return NextResponse.json({ post_id: postId, history, count: total, total_count: total, page_count: history.length });
 }

@@ -26,5 +26,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
      WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY ${orderClause} LIMIT ? OFFSET ?`,
     args);
   const users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
-  return NextResponse.json({ users, count: users.length });
+  const tc = db.exec(`SELECT COUNT(*) FROM retweets t JOIN users u ON u.id = t.user_id WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)}`, [postId]);
+  const total = tc.length && tc[0].values.length ? Number(tc[0].values[0][0]) : users.length;
+  return NextResponse.json({ users, count: total, total_count: total, page_count: users.length });
 }

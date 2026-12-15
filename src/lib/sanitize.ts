@@ -75,6 +75,18 @@ export function isValidUrl(url: string): boolean {
 // 投稿内容の長さチェック
 export const DEFAULT_MAX_POST_LENGTH = 280;
 
+// 書記素クラスタ単位の文字数（絵文字・結合文字を1文字として数える）
+export function graphemeLength(text: string): number {
+  try {
+    const seg = new Intl.Segmenter("ja", { granularity: "grapheme" });
+    let n = 0;
+    for (const _ of seg.segment(text)) n++;
+    return n;
+  } catch {
+    return [...text].length;
+  }
+}
+
 export function isValidPostContent(
   content: string,
   maxLength: number = DEFAULT_MAX_POST_LENGTH
@@ -84,5 +96,5 @@ export function isValidPostContent(
     Number.isFinite(maxLength) && maxLength > 0
       ? Math.floor(maxLength)
       : DEFAULT_MAX_POST_LENGTH;
-  return trimmed.length >= 1 && trimmed.length <= limit;
+  const len = graphemeLength(trimmed); return len >= 1 && len <= limit;
 }

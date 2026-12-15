@@ -20,5 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
      WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
     [postId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset"))]);
   const users = r.length ? r[0].values.map((row) => ({ ...(publicUser(row, r[0].columns) as object), acted_at: row[row.length-1] })) : [];
-  return NextResponse.json({ users, count: users.length });
+  const tc = db.exec(`SELECT COUNT(*) FROM dislikes t JOIN users u ON u.id = t.user_id WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)}`, [postId]);
+  const total = tc.length && tc[0].values.length ? Number(tc[0].values[0][0]) : users.length;
+  return NextResponse.json({ users, count: total, total_count: total, page_count: users.length });
 }

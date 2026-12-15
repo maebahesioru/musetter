@@ -16,30 +16,16 @@ export async function GET(request: NextRequest) {
     }
 
     const db = await getDb();
+    const KEYS = ["likes", "retweets", "replies", "follows", "mentions", "comment_likes", "comment_retweets", "tips", "quotes", "gifts", "handle_sales", "transfers", "dms", "bet_results", "poll_ended"];
     const result = db.exec(
-      "SELECT likes, retweets, replies, follows, mentions FROM notification_settings WHERE user_id = ?",
+      `SELECT ${KEYS.join(", ")} FROM notification_settings WHERE user_id = ?`,
       [parseInt(userId)]
     );
-
-    if (result.length === 0 || result[0].values.length === 0) {
-      // デフォルト設定を返す
-      return NextResponse.json({
-        likes: true,
-        retweets: true,
-        replies: true,
-        follows: true,
-        mentions: true,
-      });
-    }
-
-    const row = result[0].values[0];
-    return NextResponse.json({
-      likes: row[0] === 1,
-      retweets: row[1] === 1,
-      replies: row[2] === 1,
-      follows: row[3] === 1,
-      mentions: row[4] === 1,
+    const out: Record<string, boolean> = {};
+    KEYS.forEach((k, i) => {
+      out[k] = result.length === 0 || result[0].values.length === 0 ? true : result[0].values[0][i] === 1;
     });
+    return NextResponse.json(out);
   } catch (error) {
     console.error("Get notification settings error:", error);
     return NextResponse.json({ error: "Failed to get settings" }, { status: 500 });
@@ -60,9 +46,15 @@ export async function PUT(request: NextRequest) {
     if (typeof settings !== "object" || Array.isArray(settings)) {
       return NextResponse.json({ error: "settings はオブジェクトで指定してください" }, { status: 400 });
     }
-    const settingKeys = ["likes", "retweets", "replies", "follows", "mentions"];
-    for (const key of settingKeys) {
+    const settingKeys = ["likes", "retweets", "replies", "follows", "mentions", "comment_likes", "comment_retweets", "tips", "quotes", "gifts", "handle_sales", "transfers", "dms", "bet_results", "poll_ended"];
+    // 旧5キーは必須、新キーは任意（未指定は現在値維持／デフォルトON）
+    for (const key of settingKeys.slice(0, 5)) {
       if (typeof settings[key] !== "boolean") {
+        return NextResponse.json({ error: "settings." + key + " は真偽値で指定してください" }, { status: 400 });
+      }
+    }
+    for (const key of settingKeys.slice(5)) {
+      if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
         return NextResponse.json({ error: "settings." + key + " は真偽値で指定してください" }, { status: 400 });
       }
     }
@@ -75,36 +67,15 @@ export async function PUT(request: NextRequest) {
       [userId]
     );
 
-    if (existing.length > 0 && existing[0].values.length > 0) {
-      // 更新
-      db.run(
-        `UPDATE notification_settings 
-         SET likes = ?, retweets = ?, replies = ?, follows = ?, mentions = ?, updated_at = datetime('now')
-         WHERE user_id = ?`,
-        [
-          settings.likes ? 1 : 0,
-          settings.retweets ? 1 : 0,
-          settings.replies ? 1 : 0,
-          settings.follows ? 1 : 0,
-          settings.mentions ? 1 : 0,
-          userId,
-        ]
-      );
-    } else {
-      // 新規作成
-      db.run(
-        `INSERT INTO notification_settings (user_id, likes, retweets, replies, follows, mentions)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          userId,
-          settings.likes ? 1 : 0,
-          settings.retweets ? 1 : 0,
-          settings.replies ? 1 : 0,
-          settings.follows ? 1 : 0,
-          settings.mentions ? 1 : 0,
-        ]
-      );
-    }
+    const cur = existing.length > 0 && existing[0].values.length > 0
+      ? db.exec(`SELECT ${settingKeys.join(", ")} FROM notification_settings WHERE user_id = ?`, [userId])[0].values[0]
+      : null;
+    const vals = settingKeys.map((k, i) => typeof settings[k] === "boolean" ? (settings[k] ? 1 : 0) : Number(cur?.[i] ?? 1));
+    db.run(
+      `INSERT INTO notification_settings (user_id, ${settingKeys.join(", ")}) VALUES (?, ${settingKeys.map(() => "?").join(", ")})
+       ON CONFLICT(user_id) DO UPDATE SET ${settingKeys.map((k) => `${k} = excluded.${k}`).join(", ")}, updated_at = datetime('now')`,
+      [userId, ...vals]
+    );
 
     await saveDb();
 

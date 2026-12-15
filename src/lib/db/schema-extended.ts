@@ -245,11 +245,24 @@ export function createSocialTables(db: SqlJsDatabase) {
       replies INTEGER DEFAULT 1,
       follows INTEGER DEFAULT 1,
       mentions INTEGER DEFAULT 1,
+      comment_likes INTEGER DEFAULT 1,
+      comment_retweets INTEGER DEFAULT 1,
+      tips INTEGER DEFAULT 1,
+      quotes INTEGER DEFAULT 1,
+      gifts INTEGER DEFAULT 1,
+      handle_sales INTEGER DEFAULT 1,
+      transfers INTEGER DEFAULT 1,
+      dms INTEGER DEFAULT 1,
+      bet_results INTEGER DEFAULT 1,
+      poll_ended INTEGER DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+  for (const col of ["comment_likes","comment_retweets","tips","quotes","gifts","handle_sales","transfers","dms","bet_results","poll_ended"]) {
+    try { db.run(`ALTER TABLE notification_settings ADD COLUMN ${col} INTEGER DEFAULT 1`); } catch { /* 既存 */ }
+  }
 
   db.run(`
     CREATE TABLE IF NOT EXISTS follow_requests (

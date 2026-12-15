@@ -1,5 +1,5 @@
 import { aiError } from "./aiAuth";
-import { sanitizeContent, isValidPostContent } from "./sanitize";
+import { sanitizeContent, isValidPostContent, graphemeLength } from "./sanitize";
 import { getMaxPostLength } from "./settings";
 import { getDb } from "./db";
 import { mediaLimit, effectivePostLength, pollOptionLimit } from "./models/shop";
@@ -23,7 +23,7 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   if (!opts.allowEmptyContent && !isValidPostContent(content, maxLength)) {
     return aiError(`content は1〜${maxLength}文字にしてください`, 400);
   }
-  if (content.length > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
+  if (graphemeLength(content) > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
 
   let imageUrl: string | undefined;
   // 複数メディア（UIの複数添付相当）: image_urls 配列はカンマ連結で保存する

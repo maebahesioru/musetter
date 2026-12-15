@@ -36,9 +36,18 @@ export async function createNotification(
   );
   if (blocked.length > 0 && blocked[0].values.length > 0) return;
 
-  // 受信者の通知設定を尊重する（オフにされている種類は作らない）。
-  // 新規種別（comment_like/comment_retweet/handle_sale/transfer/dm/bet_result/poll_ended）と
-  // tip/quote/gift は設定トグルが無く常時ON（gift と同じ扱い）。
+  // ミュート相手からの通知は作らない（自分宛てイベントを除く）。
+  if (!options?.allowSelf) {
+    try {
+      const muted = db.exec(
+        "SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ? LIMIT 1",
+        [userId, actorId]
+      );
+      if (muted.length > 0 && muted[0].values.length > 0) return;
+    } catch { /* user_mutes 未作成環境 */ }
+  }
+
+  // 受信者の通知設定を尊重する（オフにされている種類は作らない）。全種別にトグルあり。
   const settingColumn: Record<string, string> = {
     like: "likes",
     retweet: "retweets",
@@ -46,13 +55,26 @@ export async function createNotification(
     reply: "replies",
     follow: "follows",
     mention: "mentions",
+    comment_like: "comment_likes",
+    comment_retweet: "comment_retweets",
+    tip: "tips",
+    quote: "quotes",
+    gift: "gifts",
+    handle_sale: "handle_sales",
+    transfer: "transfers",
+    dm: "dms",
+    bet_result: "bet_results",
+    poll_ended: "poll_ended",
   };
   const settingCol = settingColumn[type];
   if (settingCol) {
-    const settingRow = db.exec(
-      `SELECT ${settingCol} FROM notification_settings WHERE user_id = ?`,
-      [userId]
-    );
+    let settingRow: ReturnType<typeof db.exec> = [];
+    try {
+      settingRow = db.exec(
+        `SELECT ${settingCol} FROM notification_settings WHERE user_id = ?`,
+        [userId]
+      );
+    } catch { /* 旧DBで列未追加なら常時ON */ }
     if (
       settingRow.length > 0 &&
       settingRow[0].values.length > 0 &&
@@ -143,6 +165,10 @@ export async function getUnreadCount(userId: number): Promise<number> {
          SELECT 1 FROM user_blocks b
          WHERE (b.user_id = n.user_id AND b.blocked_user_id = n.actor_id)
             OR (b.user_id = n.actor_id AND b.blocked_user_id = n.user_id)
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM user_mutes m
+         WHERE m.user_id = n.user_id AND m.muted_user_id = n.actor_id
        )`,
     [userId]
   );

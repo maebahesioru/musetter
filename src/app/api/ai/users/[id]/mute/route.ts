@@ -25,3 +25,12 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const targetId = await resolveUserId((await params).id);
+  if (!targetId) return aiError("ユーザーが見つかりません", 404);
+  const db = await getDb();
+  const row = one(db, "SELECT 1 AS x FROM user_mutes WHERE user_id = ? AND muted_user_id = ?", [auth.userId, targetId]);
+  return NextResponse.json({ user_id: targetId, muted: !!row, active: !!row });
+}

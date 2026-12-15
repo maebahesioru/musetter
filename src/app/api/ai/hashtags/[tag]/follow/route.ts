@@ -22,3 +22,12 @@ async function handle(request: NextRequest, params: Promise<{ tag: string }>, ad
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ tag: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ tag: string }> }) { return handle(request, params, false); }
+export async function GET(request: NextRequest, { params }: { params: Promise<{ tag: string }> }) {
+  const auth = await requireAi(request, "read", 120);
+  if (!isAiAuth(auth)) return auth;
+  const tag = normalize((await params).tag);
+  if (!tag) return aiError("ハッシュタグが不正です", 400);
+  const db = await getDb();
+  const row = one(db, "SELECT 1 AS x FROM hashtag_follows WHERE user_id = ? AND hashtag = ?", [auth.userId, tag]);
+  return NextResponse.json({ hashtag: tag, following: !!row, active: !!row });
+}
