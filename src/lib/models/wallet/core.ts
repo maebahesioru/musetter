@@ -82,7 +82,7 @@ export async function addCoins(
   const walletBefore = await getOrCreateWallet(userId);
 
   // インフレ対策（第2弾）: 人気層の発行だけを締める日次合計上限。
-  // エンゲージメント受領は合計40/日、自己発行は合計40/日まで。
+  // エンゲージメント受領は合計30/日（第3弾）、自己発行は合計40/日まで。
   // 軽・標準層は通常この水準に達しないため影響しない。上限超過分は発行しない。
   const engagementTypes = [
     TRANSACTION_TYPES.LIKE_REWARD,

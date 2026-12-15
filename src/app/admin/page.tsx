@@ -90,7 +90,7 @@ export default function AdminPage() {
               </p>
               <p className="text-muted-foreground">
                 総供給 {data.economy.total_supply.toLocaleString()} MSC（うち送金不可 {data.economy.locked_supply.toLocaleString()} MSC）。
-                純増率が5%を超える状態が続く場合は報酬・価格の再調整が必要です。
+                純増率が2%を超える状態が続く場合は報酬・価格の再調整が必要です。
               </p>
             </div>
           )}

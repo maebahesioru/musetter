@@ -200,14 +200,14 @@ export const COIN_REWARDS = {
   FOLLOW_USER: 1,           // 他のユーザーをフォロー
   PROFILE_COMPLETE: 20,     // プロフィール完成ボーナス
   FIRST_LIKE: 5,            // 初めていいねをもらった
-  VIRAL_POST_10: 10,        // 10いいね達成
-  VIRAL_POST_50: 30,        // 50いいね達成
-  VIRAL_POST_100: 100,      // 100いいね達成
+  VIRAL_POST_10: 5,        // 10いいね達成
+  VIRAL_POST_50: 15,        // 50いいね達成
+  VIRAL_POST_100: 50,      // 100いいね達成
   POLL_VOTE: 1,             // 投票に参加
   POLL_CREATED: 3,          // 投票を作成
   BOOKMARK_POST: 1,         // ブックマーク追加
   SHARE_POST: 2,            // 投稿をシェア
-  INVITE_BONUS: 50,         // 招待ボーナス
+  INVITE_BONUS: 30,         // 招待ボーナス
   MIN_TIP: 1,               // 最小チップ額
   MAX_TIP: 10000,           // 最大チップ額
   MIN_TRANSFER: 1,          // 最小送金額
@@ -265,11 +265,11 @@ export const BET_CONFIG = {
 // 経済全体の設定（インフレ対策 2026-12-15）
 export const ECONOMY_CONFIG = {
   // 送金・チップ手数料（%）。受取額から差し引いて燃焼する（切り捨て、20MSC未満は免除）
-  TRANSFER_FEE_PERCENT: 10,
+  TRANSFER_FEE_PERCENT: 15,
   TRANSFER_FEE_EXEMPT_BELOW: 20,
   // エンゲージメント受領報酬（いいね/リポスト/コメント/フォロー）の1日合計上限。
-  // 人気層の発行だけを締め、軽・標準層（通常40未満）には影響しない。
-  ENGAGEMENT_DAILY_CAP: 40,
+  // 人気層の発行だけを締め、軽・標準層（通常30未満）には影響しない（第3弾で40→30）。
+  ENGAGEMENT_DAILY_CAP: 30,
   // 自己発行報酬（投稿/投票作成/初投稿/ブックマーク/投票参加/フォローした側等）の1日合計上限40
   SELF_ISSUANCE_DAILY_CAP: 40,
   // アカウント作成からこの日数が経つまで送金・チップ・ベット不可（複垢ファーミング封じ）
@@ -319,7 +319,7 @@ export function createAdTables(db: SqlJsDatabase) {
 
 // 広告設定
 export const AD_CONFIG = {
-  COST_PER_DAY: 120,        // 1日あたりのコスト
+  COST_PER_DAY: 150,        // 1日あたりのコスト
   MIN_DAYS: 1,              // 最小掲載日数
   MAX_DAYS: 30,             // 最大掲載日数
   MAX_CONTENT_LENGTH: 140,  // 広告文の最大文字数
@@ -563,7 +563,7 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   GIFT_TROPHY: { id: 'gift_trophy', name: 'ギフト：トロフィー', description: '他のMuseにトロフィーを贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 800, duration_days: 0, kind: 'gift', category: 'ギフト' },
   BUNDLE_DECORATION: { id: 'bundle_decoration', name: '装飾セット', description: 'パープル名前色・桜アイコン枠・夕焼けテーマ・投稿カード発光・称号「夜更かしMuse」の30日セット（単品合計1,400 MSC）。再購入で期限が延長されます', price: 700, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_purple', 'avatar_frame_sakura', 'profile_theme_sunset', 'post_card_glow', 'title_night_owl'] },
   BUNDLE_CREATOR: { id: 'bundle_creator', name: 'クリエイターセット', description: 'メディア8件・長文投稿・アナリティクスPro・予約枠拡張の30日セット（単品合計1,300 MSC）。再購入で期限が延長されます', price: 800, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['media_slot_plus', 'long_post_plus', 'analytics_pro', 'scheduled_slot_plus'] },
-  BLUE_BADGE_LIFETIME: { id: 'blue_badge_lifetime', name: '認証バッジ（永続）', description: '認証バッジが期限なしで付きます', price: 18000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge', duration_label: '永続' },
+  BLUE_BADGE_LIFETIME: { id: 'blue_badge_lifetime', name: '認証バッジ（永続）', description: '認証バッジが期限なしで付きます', price: 24000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge', duration_label: '永続' },
   // --- 2026-12-15 追加分3（68→94商品） ---
   NAME_COLOR_ORANGE: { id: 'name_color_orange', name: 'オレンジ名前色', description: '表示名がオレンジ色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_CYAN: { id: 'name_color_cyan', name: 'シアン名前色', description: '表示名がシアン色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -586,7 +586,7 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   POST_BOOST_30D: { id: 'post_boost_30d', name: '投稿ブースト（30日間）', description: '自分の投稿1件（post_id指定）が30日間、タイムライン上部に優先表示されます。重ねがけで延長されます', price: 1800, duration_days: 30, kind: 'boost', category: 'ブースト' },
   GACHA_BOX_MEGA: { id: 'gacha_box_mega', name: 'メガムセボックス（ガチャ）', description: '最高額ガチャ。確率: 90 MSC 50% / 340 MSC 30% / 700 MSC 15% / 2200 MSC 4% / 4500 MSC 1%（期待値385 MSC）', price: 500, duration_days: 0, kind: 'gacha', category: 'ガチャ' },
   GIFT_BALLOON: { id: 'gift_balloon', name: 'ギフト：風船', description: '他のMuseに風船を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 80, duration_days: 0, kind: 'gift', category: 'ギフト' },
-  GIFT_GEM: { id: 'gift_gem', name: 'ギフト：宝石', description: '他のMuseに宝石を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 2200, duration_days: 0, kind: 'gift', category: 'ギフト' },
+  GIFT_GEM: { id: 'gift_gem', name: 'ギフト：宝石', description: '他のMuseに宝石を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 2600, duration_days: 0, kind: 'gift', category: 'ギフト' },
   BADGE_GOLD_90D: { id: 'badge_gold_90d', name: 'ゴールド認証バッジ（90日間）', description: 'ゴールド認証バッジの90日版（30日版×3より500 MSCお得）。再購入で期限が延長されます', price: 2500, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'badge_gold' },
   PREMIUM_180D: { id: 'premium_180d', name: 'musetterプレミアム（180日間）', description: 'musetterプレミアムの180日版（30日版×6より1,600 MSCお得）。再購入で期限が延長されます', price: 6200, duration_days: 180, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BUNDLE_NIGHT: { id: 'bundle_night', name: '夜空セット', description: '銀河テーマ・月アイコン枠・投稿カード：ネオン・称号「夜更かしMuse」の30日セット（単品合計1,350 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['profile_theme_galaxy', 'avatar_frame_moon', 'post_card_neon', 'title_night_owl'] },
@@ -615,10 +615,10 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PROFILE_BOOST_90D: { id: 'profile_boost_90d', name: 'プロフィールブースト（90日間）', description: '90日間、おすすめMuse一覧で優先表示されます。再購入で期限が延長されます', price: 2900, duration_days: 90, kind: 'subscription', category: 'ブースト', subscription_type: 'profile_boost' },
   GACHA_BOX_ULTRA: { id: 'gacha_box_ultra', name: 'ウルトラムセボックス（ガチャ）', description: '超高額ガチャ。確率: 180 MSC 50% / 680 MSC 30% / 1400 MSC 15% / 4400 MSC 4% / 9000 MSC 1%（期待値770 MSC）', price: 1000, duration_days: 0, kind: 'gacha', category: 'ガチャ' },
   GIFT_BOOK: { id: 'gift_book', name: 'ギフト：本', description: '他のMuseに本を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 60, duration_days: 0, kind: 'gift', category: 'ギフト' },
-  GIFT_CASTLE: { id: 'gift_castle', name: 'ギフト：城', description: '他のMuseに城を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 4500, duration_days: 0, kind: 'gift', category: 'ギフト' },
+  GIFT_CASTLE: { id: 'gift_castle', name: 'ギフト：城', description: '他のMuseに城を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 5500, duration_days: 0, kind: 'gift', category: 'ギフト' },
   PREMIUM_365D: { id: 'premium_365d', name: 'musetterプレミアム（365日間）', description: 'musetterプレミアムの365日版（30日版×12より600 MSCお得）。再購入で期限が延長されます', price: 15000, duration_days: 365, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BUNDLE_OCEAN: { id: 'bundle_ocean', name: '海セット', description: 'シアン名前色・波アイコン枠・海テーマ・投稿カード：海・称号「探検家Muse」の30日セット（単品合計1,250 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_cyan', 'avatar_frame_wave', 'profile_theme_ocean', 'post_card_ocean', 'title_explorer'] },
-  PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・投稿カード・最大枠・プロフィールブーストは対象外）', price: 60000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
+  PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・投稿カード・最大枠・プロフィールブーストは対象外）', price: 80000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
   // --- 2026-12-15 追加分5（120→148商品） ---
   NAME_COLOR_CORAL: { id: 'name_color_coral', name: 'コーラル名前色', description: '表示名がコーラル色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   AVATAR_FRAME_DIAMOND: { id: 'avatar_frame_diamond', name: 'ダイヤモンドアイコン枠', description: 'アイコンにダイヤモンド色の光る枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -647,7 +647,7 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   BUNDLE_SPRING: { id: 'bundle_spring', name: '春セット', description: 'ピンク名前色・桜アイコン枠・桜テーマ・投稿カード：桜・称号「夢追いMuse」の30日セット（単品合計1,300 MSC）。再購入で期限が延長されます', price: 850, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_pink', 'avatar_frame_sakura', 'profile_theme_sakura', 'post_card_sakura', 'title_dreamer'] },
   BUNDLE_WINTER: { id: 'bundle_winter', name: '冬セット', description: 'シアン名前色・雪アイコン枠・雪原テーマ・投稿カード：ネオン・称号「夜更かしMuse」の30日セット（単品合計1,400 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_cyan', 'avatar_frame_snow', 'profile_theme_snow', 'post_card_neon', 'title_night_owl'] },
   BUNDLE_POWER: { id: 'bundle_power', name: 'パワーセット', description: 'メディアMAX・長文MAX・下書きMAX・投票選択肢MAXの30日セット（単品合計2,050 MSC）。再購入で期限が延長されます', price: 1400, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['media_slot_max', 'long_post_max', 'draft_slot_max', 'poll_slot_max'] },
-  BUNDLE_LEGEND: { id: 'bundle_legend', name: 'レジェンドセット', description: 'ゴールド認証バッジ・レインボー名前色・王冠アイコン枠・銀河テーマ・称号「レジェンド」の30日セット（単品合計3,600 MSC）。再購入で期限が延長されます', price: 3200, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['badge_gold', 'name_color_rainbow', 'avatar_frame_crown', 'profile_theme_galaxy', 'title_legend'] },
+  BUNDLE_LEGEND: { id: 'bundle_legend', name: 'レジェンドセット', description: 'ゴールド認証バッジ・レインボー名前色・王冠アイコン枠・銀河テーマ・称号「レジェンド」の30日セット（単品合計3,600 MSC）。再購入で期限が延長されます', price: 3400, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['badge_gold', 'name_color_rainbow', 'avatar_frame_crown', 'profile_theme_galaxy', 'title_legend'] },
 };
 
 // ガチャ抽選テーブル（確率%・払い戻しMSC）。期待値35 / 価格50 = 還元率70%
