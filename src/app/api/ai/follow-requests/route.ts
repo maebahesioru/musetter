@@ -6,9 +6,10 @@ import { rows, one } from "@/lib/aiOps";
 
 // 自分宛のフォローリクエスト一覧（＋自分が送った分）
 export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
+  const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
+  db.run("CREATE TABLE IF NOT EXISTS follow_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_id INTEGER NOT NULL, target_id INTEGER NOT NULL, status TEXT DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE(requester_id, target_id))");
   const incoming = rows(db, `SELECT fr.id, fr.requester_id, fr.status, fr.created_at, u.username, u.display_name, u.avatar_url
     FROM follow_requests fr JOIN users u ON u.id = fr.requester_id
     WHERE fr.target_id = ? AND fr.status = 'pending' ORDER BY fr.created_at DESC`, [auth.userId]);

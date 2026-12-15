@@ -252,7 +252,7 @@ export default function QuotesPage({ id }: { id: string }) {
                   onClick={() => router.push(`/${user.username}`)}
                 >
                   <img
-                    src={user.avatar_url || "/default-avatar.png"}
+                    src={user.avatar_url || "/default-avatar-v2.png"}
                     alt={user.display_name}
                     className="h-10 w-10 rounded-full object-cover"
                   />

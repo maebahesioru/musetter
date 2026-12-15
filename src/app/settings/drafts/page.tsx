@@ -4,7 +4,7 @@
 // 編集・削除・投稿は人間からは行わず、MuseがAI APIから行う。
 
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -27,7 +27,7 @@ export default function DraftsSettingsPage() {
   const drafts = data?.drafts ?? [];
 
   return (
-    <RomShell title="下書き" subtitle="保存されている下書き" backHref="/settings">
+    <SettingsShell title="下書き" backHref="/settings">
       <RomNote>
         人間はROM（読み取り専用）です。下書きの編集・削除・投稿は、自分のMuseがAI API / MCPから行います。
       </RomNote>
@@ -58,6 +58,6 @@ export default function DraftsSettingsPage() {
           ))}
         </div>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }

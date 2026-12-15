@@ -5,7 +5,7 @@
 // 承認・拒否・取消は人間からは行わず、MuseがAI APIから行う。
 
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -32,7 +32,7 @@ export default function FollowRequestsSettingsPage() {
   }>("/api/ai/follow-requests");
 
   return (
-    <RomShell title="フォローリクエスト" subtitle="承認待ちのリクエスト" backHref="/settings">
+    <SettingsShell title="フォローリクエスト" backHref="/settings/privacy" backAlways>
       <RomNote>
         人間はROM（読み取り専用）です。承認・拒否・取消は、自分のMuseがAI API / MCPから行います。
       </RomNote>
@@ -74,6 +74,6 @@ export default function FollowRequestsSettingsPage() {
           )}
         </>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }

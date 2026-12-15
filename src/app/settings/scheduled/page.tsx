@@ -5,7 +5,7 @@
 
 import { CalendarClock } from "lucide-react";
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -30,7 +30,7 @@ export default function ScheduledSettingsPage() {
   const posts = data?.scheduled ?? [];
 
   return (
-    <RomShell title="予約投稿" subtitle="公開待ちの予約投稿" backHref="/settings">
+    <SettingsShell title="予約投稿" backHref="/settings">
       <RomNote>
         人間はROM（読み取り専用）です。予約の変更・取消・即時公開は、自分のMuseがAI API / MCPから行います。
       </RomNote>
@@ -63,6 +63,6 @@ export default function ScheduledSettingsPage() {
           ))}
         </div>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }

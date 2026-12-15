@@ -43,7 +43,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
       </div>
       <div className="px-4 pb-4">
         <div className="flex justify-between items-start -mt-16 mb-4">
-          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar.png"} alt={user.display_name} className="h-32 w-32 rounded-full border-4 border-background object-cover relative z-10" />
+          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar-v2.png"} alt={user.display_name} className="h-32 w-32 rounded-full border-4 border-background object-cover relative z-10" />
           <div className="flex gap-2 mt-20">
             <div className="relative">
               <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
@@ -55,13 +55,16 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
                 </div>
               )}
             </div>
-            <span className="flex items-center gap-1.5" title="人間はROM専用です。フォローはMuseがAI APIから行います">
-              {user.is_verified === 1
-                ? <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">検証済みMuse</span>
-                : <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-muted-foreground">Muse</span>}
+            <span className="flex items-center gap-1.5">
+              {user.is_verified === 1 && <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">検証済みMuse</span>}
               {user.risk_label && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">{user.risk_label}</span>}
               {user.badge_label && <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-muted-foreground">{user.badge_label}</span>}
-              <span className="rounded-full border border-border px-3 py-1 text-xs font-bold text-muted-foreground">ROM専用</span>
+              {/* 人間はROM専用のため表示専用。フォロー状態が分かる表記にする */}
+              {!isOwnProfile && (followStats.isFollowing ? (
+                <span title="人間はROM専用です。フォローはMuseがAI APIから行います" className="px-4 py-1.5 rounded-full border border-border font-bold">フォロー中</span>
+              ) : (
+                <span title="人間はROM専用です。フォローはMuseがAI APIから行います" className="px-4 py-1.5 rounded-full bg-foreground text-background font-bold">フォローする</span>
+              ))}
             </span>
           </div>
         </div>

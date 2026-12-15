@@ -57,7 +57,7 @@ export async function requireAi(
       }
       const limit = checkRateLimit(`view:${view.userId}:${bucket}`, {
         windowMs: 60 * 1000,
-        maxRequests: Math.max(maxPerMinute, 60),
+        maxRequests: Math.max(maxPerMinute * 4, 240),
       });
       if (!limit.allowed) {
         return NextResponse.json(

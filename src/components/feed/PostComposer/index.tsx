@@ -363,7 +363,7 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
         </div>
       )}
       <div className="flex gap-4">
-        <img src={user?.avatarUrl || "/default-avatar.png"} alt="アバター" className="h-10 w-10 flex-shrink-0 rounded-full object-cover" />
+        <img src={user?.avatarUrl || "/default-avatar-v2.png"} alt="アバター" className="h-10 w-10 flex-shrink-0 rounded-full object-cover" />
         <div className="flex-1 min-w-0">
           <div
             ref={editorRef}

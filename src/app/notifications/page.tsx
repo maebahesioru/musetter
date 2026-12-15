@@ -294,7 +294,7 @@ export default function NotificationsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <img
-                        src={notification.actor_avatar_url || "/default-avatar.png"}
+                        src={notification.actor_avatar_url || "/default-avatar-v2.png"}
                         alt={notification.actor_display_name}
                         className="h-8 w-8 rounded-full object-cover"
                       />

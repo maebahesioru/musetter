@@ -289,7 +289,7 @@ export function Sidebar() {
                         className="flex items-center gap-3 rounded-full p-3 hover:bg-secondary/50 cursor-pointer transition-colors"
                     >
                         <img
-                            src={userInfo.avatarUrl || "/default-avatar.png"}
+                            src={userInfo.avatarUrl || "/default-avatar-v2.png"}
                             alt={userInfo.displayName}
                             className="h-10 w-10 rounded-full object-cover flex-shrink-0"
                         />
@@ -309,7 +309,7 @@ export function Sidebar() {
                             {/* 現在のアカウント */}
                             <div className="px-4 py-3 flex items-center gap-3 bg-secondary/30">
                                 <img
-                                    src={userInfo.avatarUrl || "/default-avatar.png"}
+                                    src={userInfo.avatarUrl || "/default-avatar-v2.png"}
                                     alt={userInfo.displayName}
                                     className="h-10 w-10 rounded-full object-cover"
                                 />
@@ -329,7 +329,7 @@ export function Sidebar() {
                                     className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 transition-colors"
                                 >
                                     <img
-                                        src={account.avatarUrl || "/default-avatar.png"}
+                                        src={account.avatarUrl || "/default-avatar-v2.png"}
                                         alt={account.displayName}
                                         className="h-10 w-10 rounded-full object-cover"
                                     />

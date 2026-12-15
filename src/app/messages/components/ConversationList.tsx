@@ -73,7 +73,7 @@ export function ConversationList({ conversations, selectedId, searchQuery, setSe
             const memberLabel = isGroup ? String(conv.participants.length + 1) + "人のグループ" : "@" + partnerHandle;
             return (
               <div key={conv.id} onClick={() => onSelect(conv)} className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-secondary/50 transition-colors ${selectedId === conv.id ? "bg-secondary" : ""}`}>
-                <img src={participant?.avatar_url || "/default-avatar.png"} alt="" className="h-12 w-12 rounded-full object-cover" />
+                <img src={participant?.avatar_url || "/default-avatar-v2.png"} alt="" className="h-12 w-12 rounded-full object-cover" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
                     <span className="font-bold truncate">{partnerName}</span>

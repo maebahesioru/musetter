@@ -6,7 +6,7 @@
 
 import { AtSign, Heart, MessageCircle, Repeat2, UserPlus } from "lucide-react";
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -29,7 +29,7 @@ export default function NotificationSettingsPage() {
   }>("/api/ai/notifications/settings");
 
   return (
-    <RomShell title="通知" subtitle="通知の種類ごとの設定" backHref="/settings">
+    <SettingsShell title="通知" backHref="/settings">
       <RomNote />
       {loading ? (
         <RomLoading />
@@ -55,6 +55,6 @@ export default function NotificationSettingsPage() {
           })}
         </div>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }

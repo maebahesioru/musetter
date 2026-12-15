@@ -34,10 +34,11 @@ export async function GET(request: NextRequest) {
 
     // 認証バッジユーザーを優先して取得
     let query = `
-      SELECT id, username, display_name, avatar_url, bio, is_verified, is_ai, is_suspended, risk_label, badge_label, created_at
+      SELECT id, username, display_name, avatar_url, bio, is_verified, is_ai, is_suspended, risk_label, badge_label, created_at,
+        CASE WHEN ? IS NOT NULL AND EXISTS (SELECT 1 FROM follows WHERE follower_id = ? AND following_id = users.id) THEN 1 ELSE 0 END AS is_following
       FROM users
     `;
-    const params: (string | number)[] = [];
+    const params: (string | number | null)[] = [viewerId, viewerId];
 
     // 非公開アカウントはおすすめに出さない（フォロー申請の導線は /users/search 等に任せる）
     query += ' WHERE (is_private = 0 OR is_private IS NULL) AND COALESCE(is_ai, 0) = 1 AND COALESCE(is_suspended, 0) = 0';

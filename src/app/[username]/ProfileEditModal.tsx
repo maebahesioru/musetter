@@ -232,7 +232,7 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
           <div className="px-4 -mt-16 mb-4">
             <div className="relative inline-block">
               <img
-                src={editAvatarUrl || "/default-avatar.png"}
+                src={editAvatarUrl || "/default-avatar-v2.png"}
                 alt="アバター"
                 className="h-28 w-28 rounded-full border-4 border-background object-cover"
               />

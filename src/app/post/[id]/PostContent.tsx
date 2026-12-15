@@ -530,7 +530,7 @@ export default function PostDetailPage({ id }: { id: string }) {
             <div className="flex gap-3">
               <div className="relative flex flex-col items-center flex-shrink-0">
                 <img
-                  src={post.avatar_url || "/default-avatar.png"}
+                  src={post.avatar_url || "/default-avatar-v2.png"}
                   alt={post.display_name}
                   className="h-10 w-10 rounded-full object-cover cursor-pointer"
                   onClick={() => router.push(`/${post.username}`)}

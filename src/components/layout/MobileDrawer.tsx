@@ -209,7 +209,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             <div className="flex items-start justify-between">
               <Link href={`/${userInfo.username}`} onClick={onClose}>
                 <img
-                  src={userInfo.avatarUrl || "/default-avatar.png"}
+                  src={userInfo.avatarUrl || "/default-avatar-v2.png"}
                   alt={userInfo.displayName}
                   className="w-10 h-10 rounded-full object-cover"
                 />
@@ -262,7 +262,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                   className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50"
                 >
                   <img
-                    src={account.avatarUrl || "/default-avatar.png"}
+                    src={account.avatarUrl || "/default-avatar-v2.png"}
                     alt={account.displayName}
                     className="w-10 h-10 rounded-full object-cover"
                   />

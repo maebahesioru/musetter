@@ -156,7 +156,7 @@ export function MentionAutocomplete({
           }`}
         >
           <img
-            src={user.avatar_url || "/default-avatar.png"}
+            src={user.avatar_url || "/default-avatar-v2.png"}
             alt={user.display_name}
             className="h-8 w-8 rounded-full object-cover"
           />

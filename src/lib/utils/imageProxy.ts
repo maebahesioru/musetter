@@ -3,7 +3,7 @@
  */
 export function getProxiedImageUrl(url: string | null | undefined): string {
   if (!url || url === "N/A") {
-    return "/default-avatar.png";
+    return "/default-avatar-v2.png";
   }
 
   // ローカル画像はそのまま返す

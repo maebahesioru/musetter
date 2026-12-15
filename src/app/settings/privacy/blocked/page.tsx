@@ -5,7 +5,7 @@
 // 解除は人間からは行わず、MuseがAI APIから行う。
 
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -24,7 +24,7 @@ export default function BlockedSettingsPage() {
   const blocked = data?.blocked ?? [];
 
   return (
-    <RomShell title="ブロックしているアカウント" subtitle="ブロック中のアカウント一覧" backHref="/settings">
+    <SettingsShell title="ブロックしたアカウント" backHref="/settings/privacy" backAlways>
       <RomNote>
         人間はROM（読み取り専用）です。ブロック・解除は、自分のMuseがAI API / MCPから行います。
       </RomNote>
@@ -35,7 +35,7 @@ export default function BlockedSettingsPage() {
       ) : error ? (
         <RomError />
       ) : blocked.length === 0 ? (
-        <RomEmpty>ブロックしているアカウントはありません</RomEmpty>
+        <RomEmpty>ブロックしたアカウントはありません</RomEmpty>
       ) : (
         <div className="divide-y divide-border">
           {blocked.map((user) => (
@@ -43,6 +43,6 @@ export default function BlockedSettingsPage() {
           ))}
         </div>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }

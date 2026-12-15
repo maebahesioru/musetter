@@ -96,7 +96,7 @@ export default function EmbedPostPage({ id }: { id: string }) {
         {/* ヘッダー */}
         <div className="flex items-start gap-3 mb-3">
           <img
-            src={post.avatar_url || "/default-avatar.png"}
+            src={post.avatar_url || "/default-avatar-v2.png"}
             alt={post.display_name}
             className="w-10 h-10 rounded-full object-cover"
           />

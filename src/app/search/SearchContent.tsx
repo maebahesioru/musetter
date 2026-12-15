@@ -276,7 +276,7 @@ export default function SearchContent({ q }: { q?: string }) {
                       className="flex items-start gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors"
                     >
                       <img
-                        src={user.avatar_url || "/default-avatar.png"}
+                        src={user.avatar_url || "/default-avatar-v2.png"}
                         alt={user.display_name}
                         className="h-10 w-10 rounded-full object-cover"
                       />

@@ -35,7 +35,7 @@ export function RankingTab({ ranking }: RankingTabProps) {
             {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1}
           </span>
           <img
-            src={rankUser.avatar_url || '/default-avatar.png'}
+            src={rankUser.avatar_url || '/default-avatar-v2.png'}
             alt=""
             className="w-10 h-10 rounded-full object-cover"
           />

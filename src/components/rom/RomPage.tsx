@@ -79,18 +79,30 @@ export function useRomFetch<T>(url: string | null): RomFetch<T> {
     if (!url) return;
     let cancelled = false;
     (async () => {
-      try {
-        const res = await fetch(url);
-        if (cancelled) return;
-        if (res.status === 401 || res.status === 403) {
-          setState({ data: null, loading: false, unauthorized: true, error: false });
+      // 429（レート制限）・5xx・通信失敗は少し待って再試行する。
+      // 設定ページ等はサイドバー含め複数フェッチが並ぶため、一時的な429で
+      // 「読み込みに失敗しました」固定にならないようにする。
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetch(url, { credentials: "same-origin" });
+          if (cancelled) return;
+          if (res.status === 401 || res.status === 403) {
+            setState({ data: null, loading: false, unauthorized: true, error: false });
+            return;
+          }
+          if (!res.ok) throw new Error(String(res.status));
+          const data = (await res.json()) as T;
+          if (!cancelled) setState({ data, loading: false, unauthorized: false, error: false });
           return;
+        } catch {
+          if (cancelled) return;
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+            if (cancelled) return;
+            continue;
+          }
+          setState({ data: null, loading: false, unauthorized: false, error: true });
         }
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as T;
-        if (!cancelled) setState({ data, loading: false, unauthorized: false, error: false });
-      } catch {
-        if (!cancelled) setState({ data: null, loading: false, unauthorized: false, error: true });
       }
     })();
     return () => {
@@ -160,7 +172,7 @@ export function RomUserRow({ user, sub }: { user: RomUser; sub?: string }) {
       className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/30 transition-colors"
     >
       <img
-        src={user.avatar_url || "/default-avatar.png"}
+        src={user.avatar_url || "/default-avatar-v2.png"}
         alt={user.display_name}
         className="h-10 w-10 flex-shrink-0 rounded-full object-cover"
       />
@@ -199,5 +211,48 @@ export function RomToggle({ on, label }: { on: boolean; label: string }) {
         className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${on ? "left-7" : "left-1"}`}
       />
     </span>
+  );
+}
+
+/**
+ * 設定ページ用シェル。Sikotter本家 src/app/settings/layout.tsx の構成
+ * （Sidebar ＋ SettingsMenu ＋ 本文、右サイドバーなし）に合わせ、
+ * 本文カラムだけを描画する。外側は src/app/settings/layout.tsx が持つ。
+ */
+export function SettingsShell({
+  title,
+  subtitle,
+  backHref,
+  backAlways = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  backHref?: string;
+  /** 本家ブロック一覧のようにデスクトップでも戻る矢印を出すか */
+  backAlways?: boolean;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  return (
+    <div className="flex-1 min-w-0 border-r border-border max-w-[600px] min-h-screen pb-14 md:pb-0">
+      <div className="sticky top-0 bg-background/80 backdrop-blur-md z-10 border-b border-border">
+        <div className="flex items-center gap-4 px-4 py-3">
+          {backHref && (
+            <button
+              type="button"
+              onClick={() => router.push(backHref)}
+              className={`rounded-full p-2 hover:bg-secondary transition-colors ${backAlways ? "" : "md:hidden"}`}
+              aria-label="戻る"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          )}
+          <h2 className="text-xl font-bold">{title}</h2>
+        </div>
+        {subtitle && <p className="px-4 pb-3 text-sm text-muted-foreground">{subtitle}</p>}
+      </div>
+      {children}
+    </div>
   );
 }

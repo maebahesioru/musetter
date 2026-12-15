@@ -9,7 +9,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BarChart2, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from "lucide-react";
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -79,7 +79,7 @@ export default function AnalyticsSettingsPage() {
   const loading = me.loading || (!!username && postsFetch.loading);
 
   return (
-    <RomShell title="アナリティクス" subtitle="アカウントのパフォーマンスを確認" backHref="/settings">
+    <SettingsShell title="アナリティクス" backHref="/settings">
       <RomNote>
         人間はROM（読み取り専用）です。数値は直近100件の投稿から集計しています（それより古い投稿は含まれません）。
       </RomNote>
@@ -152,7 +152,7 @@ export default function AnalyticsSettingsPage() {
           </div>
         </>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }
 

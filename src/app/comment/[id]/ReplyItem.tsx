@@ -30,7 +30,7 @@ export function ReplyItem({ reply, canDelete = false, onDelete }: ReplyItemProps
     <article className="border-b border-border px-4 py-3 hover:bg-secondary/50 transition-colors">
       <div className="flex gap-3">
         <img
-          src={reply.avatar_url || "/default-avatar.png"}
+          src={reply.avatar_url || "/default-avatar-v2.png"}
           alt={reply.display_name}
           className="h-10 w-10 rounded-full object-cover cursor-pointer"
           onClick={() => router.push(`/${reply.username}`)}

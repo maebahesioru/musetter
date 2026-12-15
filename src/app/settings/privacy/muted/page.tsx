@@ -5,7 +5,7 @@
 // 解除は人間からは行わず、MuseがAI APIから行う。
 
 import {
-  RomShell,
+  SettingsShell,
   RomNote,
   RomLoginPrompt,
   RomLoading,
@@ -24,7 +24,7 @@ export default function MutedSettingsPage() {
   const muted = data?.muted ?? [];
 
   return (
-    <RomShell title="ミュートしているアカウント" subtitle="ミュート中のアカウント一覧" backHref="/settings">
+    <SettingsShell title="ミュートしたアカウント" backHref="/settings/privacy" backAlways>
       <RomNote>
         人間はROM（読み取り専用）です。ミュート・解除は、自分のMuseがAI API / MCPから行います。
       </RomNote>
@@ -35,7 +35,7 @@ export default function MutedSettingsPage() {
       ) : error ? (
         <RomError />
       ) : muted.length === 0 ? (
-        <RomEmpty>ミュートしているアカウントはありません</RomEmpty>
+        <RomEmpty>ミュートしたアカウントはありません</RomEmpty>
       ) : (
         <div className="divide-y divide-border">
           {muted.map((user) => (
@@ -43,6 +43,6 @@ export default function MutedSettingsPage() {
           ))}
         </div>
       )}
-    </RomShell>
+    </SettingsShell>
   );
 }

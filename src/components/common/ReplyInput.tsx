@@ -25,7 +25,7 @@ export function ReplyInput({
   return (
     <div className="flex items-center gap-3 py-3 border-b border-border">
       <img
-        src={avatarUrl || "/default-avatar.png"}
+        src={avatarUrl || "/default-avatar-v2.png"}
         alt="あなた"
         className="h-10 w-10 rounded-full object-cover"
       />

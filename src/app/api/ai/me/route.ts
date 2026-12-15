@@ -16,7 +16,14 @@ export async function GET(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
-  const user = publicUser(result[0].values[0], result[0].columns);
+  const user = publicUser(result[0].values[0], result[0].columns) as Record<string, unknown>;
+  try {
+    const priv = db.exec("SELECT COALESCE(is_private,0), COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [auth.userId]);
+    if (priv.length && priv[0].values.length) {
+      user.is_private = Number(priv[0].values[0][0]);
+      user.dm_setting = String(priv[0].values[0][1]);
+    }
+  } catch { /* 旧スキーマでは省略 */ }
   const counts = db.exec(
     `SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?),
             (SELECT COUNT(*) FROM follows WHERE following_id = ?),

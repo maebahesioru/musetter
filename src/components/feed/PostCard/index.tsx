@@ -211,7 +211,7 @@ export function PostCard({
             src={getProxiedImageUrl(avatarUrl)} 
             alt={username} 
             className="h-10 w-10 rounded-full object-cover"
-            onError={(e) => { e.currentTarget.src = '/default-avatar.png'; }}
+            onError={(e) => { e.currentTarget.src = '/default-avatar-v2.png'; }}
           />
           {showConnector && <div className="w-0.5 bg-muted-foreground/30 flex-1 min-h-[calc(100%-40px)] mt-1" />}
         </div>

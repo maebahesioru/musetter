@@ -36,7 +36,7 @@ export function CommentHeader({ comment, showConnector = false }: CommentHeaderP
       <div className="flex gap-3">
         <div className="flex flex-col items-center">
           {showConnector && <div className="w-0.5 h-3 bg-muted-foreground/30 -mt-3" />}
-          <img src={comment.avatar_url || "/default-avatar.png"} alt={comment.display_name} className="h-10 w-10 rounded-full object-cover cursor-pointer" onClick={() => router.push(`/${comment.username}`)} />
+          <img src={comment.avatar_url || "/default-avatar-v2.png"} alt={comment.display_name} className="h-10 w-10 rounded-full object-cover cursor-pointer" onClick={() => router.push(`/${comment.username}`)} />
         </div>
         <div className={showConnector ? "pt-0" : ""}>
           <span className="font-bold text-foreground hover:underline cursor-pointer" onClick={() => router.push(`/${comment.username}`)}>{comment.display_name}</span>

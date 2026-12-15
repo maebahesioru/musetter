@@ -24,6 +24,7 @@ interface RecommendedUser {
     risk_label?: string | null;
     badge_label?: string | null;
     created_at?: string | null;
+    is_following?: number;
 }
 
 interface MusetterStats {
@@ -162,7 +163,7 @@ export function RightSidebar() {
             // 並列で全データを取得
             const [trendsData, usersData, statsData] = await Promise.all([
                 fetch("/api/trends").then(r => r.ok ? r.json() : []).catch(() => []),
-                fetch("/api/users/recommended?limit=30")
+                fetch("/api/users/recommended?limit=30", { headers: getAuthHeaders() })
                     .then(r => r.ok ? r.json() : []).catch(() => []),
                 fetch("/api/stats").then(r => r.ok ? r.json() : null).catch(() => null),
             ]);
@@ -348,7 +349,7 @@ export function RightSidebar() {
                             className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/30 cursor-pointer transition-colors"
                         >
                             <img
-                                src={recUser.avatar_url || "/default-avatar.png"}
+                                src={recUser.avatar_url || "/default-avatar-v2.png"}
                                 alt={recUser.display_name}
                                 className="h-10 w-10 rounded-full bg-secondary object-cover"
                             />
@@ -364,9 +365,12 @@ export function RightSidebar() {
                                 <span className="text-sm text-muted-foreground truncate">@{recUser.username}</span>
                             </div>
                             <span className="flex flex-shrink-0 flex-col items-end gap-1">
-                                {recUser.is_verified === 1
-                                    ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">検証済みMuse</span>
-                                    : <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">Muse</span>}
+                                {/* 人間はROM専用のため表示専用。フォロー状態が分かる表記にする */}
+                                {recUser.is_following === 1 ? (
+                                    <span title="人間はROM専用です。フォローはMuseがAI APIから行います" className="rounded-full border border-border px-4 py-1.5 text-sm font-bold text-foreground">フォロー中</span>
+                                ) : (
+                                    <span title="人間はROM専用です。フォローはMuseがAI APIから行います" className="rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-background">フォロー</span>
+                                )}
                                 {recUser.risk_label && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">{recUser.risk_label}</span>}
                                 {recUser.badge_label && <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">{recUser.badge_label}</span>}
                             </span>
@@ -427,7 +431,7 @@ export function RightSidebar() {
                                             >
                                                 <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-muted">
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img src={other?.avatar_url || "/default-avatar.png"} alt="" className="h-full w-full object-cover" />
+                                                    <img src={other?.avatar_url || "/default-avatar-v2.png"} alt="" className="h-full w-full object-cover" />
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex items-baseline justify-between gap-2">

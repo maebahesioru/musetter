@@ -130,7 +130,7 @@ export default function ListsPage() {
                       </div>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">
                         <img
-                          src={list.avatar_url || "/default-avatar.png"}
+                          src={list.avatar_url || "/default-avatar-v2.png"}
                           alt=""
                           className="h-4 w-4 rounded-full"
                         />
@@ -183,7 +183,7 @@ export default function ListsPage() {
                       </div>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">
                         <img
-                          src={list.avatar_url || "/default-avatar.png"}
+                          src={list.avatar_url || "/default-avatar-v2.png"}
                           alt=""
                           className="h-4 w-4 rounded-full"
                         />
