@@ -14,16 +14,16 @@ export function BalanceCard({ balance, totalEarned, totalSpent, dailyBonusClaime
       <div className="bg-gradient-to-r from-yellow-600 to-orange-600 rounded-2xl p-6 text-white">
         <p className="text-sm opacity-80">現在の残高</p>
         <p className="text-4xl font-bold mt-1">
-          {balance.toLocaleString()} <span className="text-lg">HMC</span>
+          {balance.toLocaleString()} <span className="text-lg">MSC</span>
         </p>
         <div className="flex gap-6 mt-4 text-sm">
           <div>
             <p className="opacity-80">総獲得</p>
-            <p className="font-semibold">{totalEarned.toLocaleString()} HMC</p>
+            <p className="font-semibold">{totalEarned.toLocaleString()} MSC</p>
           </div>
           <div>
             <p className="opacity-80">総消費</p>
-            <p className="font-semibold">{totalSpent.toLocaleString()} HMC</p>
+            <p className="font-semibold">{totalSpent.toLocaleString()} MSC</p>
           </div>
         </div>
       </div>

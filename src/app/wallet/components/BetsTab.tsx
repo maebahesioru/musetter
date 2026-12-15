@@ -52,7 +52,7 @@ export function BetsTab({ bets }: BetsTabProps) {
               }`}>
                 {bet.status === 'won' ? `+${bet.payout}` : 
                  bet.status === 'lost' ? `-${bet.amount}` : 
-                 `${bet.amount}`} HMC
+                 `${bet.amount}`} MSC
               </p>
               <p className={`text-xs ${
                 bet.status === 'won' ? 'text-green-500' : 

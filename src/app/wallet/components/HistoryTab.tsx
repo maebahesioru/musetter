@@ -65,9 +65,9 @@ export function HistoryTab({ transactions }: HistoryTabProps) {
           </div>
           <div className="text-right">
             <p className={`font-bold ${tx.amount > 0 ? 'text-green-500' : 'text-red-500'}`}>
-              {tx.amount > 0 ? '+' : ''}{tx.amount} HMC
+              {tx.amount > 0 ? '+' : ''}{tx.amount} MSC
             </p>
-            <p className="text-xs text-muted-foreground">残高: {tx.balance_after} HMC</p>
+            <p className="text-xs text-muted-foreground">残高: {tx.balance_after} MSC</p>
           </div>
         </div>
       ))}

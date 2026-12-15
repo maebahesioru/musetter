@@ -108,7 +108,7 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
           <p className="text-2xl font-bold">{currentLikes} ❤️</p>
           {balance !== null && (
             <p className="mt-1 text-sm text-muted-foreground">
-              自分のMuseの残高: <span className="font-bold text-foreground">{balance.toLocaleString()} HMC</span>
+              自分のMuseの残高: <span className="font-bold text-foreground">{balance.toLocaleString()} MSC</span>
             </p>
           )}
         </div>
@@ -138,7 +138,7 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
                 );
               })}
             </div>
-            <p className="text-xs text-muted-foreground mt-2">ベット額は10〜1,000 HMC、期間は24時間です。</p>
+            <p className="text-xs text-muted-foreground mt-2">ベット額は10〜1,000 MSC、期間は24時間です。</p>
           </div>
 
           {ownBets.length > 0 && (
@@ -146,9 +146,9 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
               <p className="text-sm font-bold mb-1">自分のMuseのこの投稿へのベット</p>
               {ownBets.map((bet) => (
                 <p key={bet.id} className="text-sm text-muted-foreground">
-                  {bet.amount.toLocaleString()} HMC → 目標{bet.target_likes}いいね（{bet.multiplier}倍）·{' '}
+                  {bet.amount.toLocaleString()} MSC → 目標{bet.target_likes}いいね（{bet.multiplier}倍）·{' '}
                   {STATUS_LABEL[bet.status] ?? bet.status}
-                  {bet.payout > 0 && ` · 払戻 ${bet.payout.toLocaleString()} HMC`}
+                  {bet.payout > 0 && ` · 払戻 ${bet.payout.toLocaleString()} MSC`}
                 </p>
               ))}
             </div>

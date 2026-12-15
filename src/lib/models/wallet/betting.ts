@@ -84,7 +84,7 @@ export async function placeBet(
 
     const spendResult = await spendCoins(
       userId, amount, TRANSACTION_TYPES.BET_PLACED,
-      `ベット: ${amount}HMC (目標${targetLikes}いいね)`, undefined, postId
+      `ベット: ${amount}MSC (目標${targetLikes}いいね)`, undefined, postId
     );
 
     if (!spendResult.success) {
@@ -106,7 +106,7 @@ export async function placeBet(
       try {
         await refundSpentCoins(
           userId, amount, TRANSACTION_TYPES.BET_REFUND,
-          `ベット登録失敗の返金: ${amount}HMC`, undefined, postId
+          `ベット登録失敗の返金: ${amount}MSC`, undefined, postId
         );
         refunded = true;
       } catch (refundError) {
@@ -208,7 +208,7 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
     if (likesCount >= targetLikes) {
       payout = Math.floor(amount * multiplier);
       await addCoins(userId, payout, TRANSACTION_TYPES.BET_WON, 
-        `ベット勝利！ bet#${betId} ${amount}HMC → ${payout}HMC (${multiplier}倍)`, undefined, postId);
+        `ベット勝利！ bet#${betId} ${amount}MSC → ${payout}MSC (${multiplier}倍)`, undefined, postId);
       
       db.run(`UPDATE bets SET status = 'won', payout = ?, settled_at = CURRENT_TIMESTAMP WHERE id = ?`, [payout, betId]);
       won++;

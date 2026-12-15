@@ -249,7 +249,7 @@ export async function POST(request: NextRequest) {
       const response = NextResponse.json({
         data: { user: userPayload, accessToken, accountNumber, initialPassphrase: generatedPassphrase, loginKey },
         message: inviteBonus
-          ? `登録が完了しました。招待ボーナス50 HMCを獲得！${keepNote}`
+          ? `登録が完了しました。招待ボーナス50 MSCを獲得！${keepNote}`
           : `登録が完了しました。${keepNote}`,
       });
       response.cookies.set('refreshToken', refreshToken, {
@@ -280,7 +280,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       data: { user: userPayload, accountNumber, initialPassphrase: generatedPassphrase, loginKey },
       message: inviteBonus
-        ? '登録が完了しました。招待ボーナス50 HMCを獲得！メールアドレスの確認をお願いします。'
+        ? '登録が完了しました。招待ボーナス50 MSCを獲得！メールアドレスの確認をお願いします。'
         : '登録が完了しました。メールアドレスの確認をお願いします。',
     });
   } catch (error: unknown) {

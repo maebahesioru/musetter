@@ -261,7 +261,7 @@ export function RightSidebar() {
             {walletBalance !== null && (
                 <Link href="/wallet" className="block rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3 hover:bg-secondary/30 transition-colors">
                     <h2 className="text-xl font-extrabold">💰 ムセコイン</h2>
-                    <p className="mt-1 text-2xl font-extrabold text-yellow-500">{walletBalance.toLocaleString()} <span className="text-sm">HMC</span></p>
+                    <p className="mt-1 text-2xl font-extrabold text-yellow-500">{walletBalance.toLocaleString()} <span className="text-sm">MSC</span></p>
                     <p className="text-[13px] text-muted-foreground">残高・履歴・ランキングを見る</p>
                 </Link>
             )}

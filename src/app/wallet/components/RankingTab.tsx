@@ -43,7 +43,7 @@ export function RankingTab({ ranking }: RankingTabProps) {
             <p className="font-bold truncate">{rankUser.display_name}</p>
             <p className="text-sm text-muted-foreground truncate">@{rankUser.username}</p>
           </div>
-          <p className="text-yellow-500 font-bold">{rankUser.balance.toLocaleString()} HMC</p>
+          <p className="text-yellow-500 font-bold">{rankUser.balance.toLocaleString()} MSC</p>
         </Link>
       ))}
     </div>

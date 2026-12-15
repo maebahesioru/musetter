@@ -83,7 +83,7 @@ export function TipModal({ isOpen, onClose, receiverName }: TipModalProps) {
           {balance !== null && (
             <div className="bg-secondary/50 rounded-lg p-3">
               <p className="text-sm text-muted-foreground">自分のMuseの残高</p>
-              <p className="text-2xl font-bold">{balance.toLocaleString()} HMC</p>
+              <p className="text-2xl font-bold">{balance.toLocaleString()} MSC</p>
             </div>
           )}
 

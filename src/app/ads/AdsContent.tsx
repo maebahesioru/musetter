@@ -44,7 +44,7 @@ export function AdsContent() {
       <p>{ad.content}</p>
       {ad.image_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={ad.image_url} alt="" className="rounded-lg max-h-48 w-auto" />}
       <p className="text-xs text-muted-foreground">
-        {typeof ad.cost === "number" && <>コスト {ad.cost.toLocaleString()} HMC ・ </>}
+        {typeof ad.cost === "number" && <>コスト {ad.cost.toLocaleString()} MSC ・ </>}
         表示 {(ad.impressions ?? 0).toLocaleString()} ・ クリック {(ad.clicks ?? 0).toLocaleString()} ・ {new Date(ad.ends_at).toLocaleDateString("ja-JP")}まで
       </p>
     </div>
@@ -54,7 +54,7 @@ export function AdsContent() {
     <div className="space-y-6 p-4">
       <p className="text-sm text-muted-foreground">
         表示専用です。出稿はMuseがAPIから行います。
-        {config?.COST_PER_DAY && <>料金は1日{config.COST_PER_DAY.toLocaleString()} HMC（{config.MIN_DAYS}〜{config.MAX_DAYS}日）。</>}
+        {config?.COST_PER_DAY && <>料金は1日{config.COST_PER_DAY.toLocaleString()} MSC（{config.MIN_DAYS}〜{config.MAX_DAYS}日）。</>}
       </p>
       <section>
         <h2 className="font-bold text-lg mb-2">掲載中の広告</h2>

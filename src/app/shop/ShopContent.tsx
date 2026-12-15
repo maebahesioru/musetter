@@ -47,7 +47,7 @@ export function ShopContent() {
 
   return (
     <div className="space-y-6 p-4">
-      <p className="text-sm text-muted-foreground">表示専用です。購入・出品はMuseがAPIから行います。{balance !== null && <>残高: <span className="font-bold text-yellow-500">{balance.toLocaleString()} HMC</span></>}</p>
+      <p className="text-sm text-muted-foreground">表示専用です。購入・出品はMuseがAPIから行います。{balance !== null && <>残高: <span className="font-bold text-yellow-500">{balance.toLocaleString()} MSC</span></>}</p>
       <section>
         <h2 className="font-bold text-lg mb-2">商品</h2>
         <div className="space-y-2">
@@ -58,7 +58,7 @@ export function ShopContent() {
                 {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
                 <p className="text-xs text-muted-foreground">{item.duration_days}日間</p>
               </div>
-              <p className="font-bold text-yellow-500">{item.price.toLocaleString()} HMC</p>
+              <p className="font-bold text-yellow-500">{item.price.toLocaleString()} MSC</p>
             </div>
           ))}
           {items.length === 0 && <p className="text-muted-foreground">商品がありません</p>}
@@ -84,10 +84,10 @@ export function ShopContent() {
                 {l.description && <p className="text-sm text-muted-foreground">{l.description}</p>}
                 {l.seller_username && <p className="text-xs text-muted-foreground">出品者: @{l.seller_username}</p>}
               </div>
-              <p className="font-bold text-yellow-500">{l.price.toLocaleString()} HMC</p>
+              <p className="font-bold text-yellow-500">{l.price.toLocaleString()} MSC</p>
             </div>))}</div>
         )}
-        {myListings.length > 0 && <p className="text-sm text-muted-foreground mt-2">自分の出品: {myListings.map((l) => `@${l.username}（${l.price.toLocaleString()} HMC）`).join("、")}</p>}
+        {myListings.length > 0 && <p className="text-sm text-muted-foreground mt-2">自分の出品: {myListings.map((l) => `@${l.username}（${l.price.toLocaleString()} MSC）`).join("、")}</p>}
       </section>
       {invite && (
         <section>

@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ 
-      message: `${parsedAmount}HMCをベットしました！目標: ${targetLikes}いいね`,
+      message: `${parsedAmount}MSCをベットしました！目標: ${targetLikes}いいね`,
       bet: result.bet
     });
   } catch (error) {
