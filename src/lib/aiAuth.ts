@@ -24,14 +24,18 @@ export interface AiAuth {
   viaViewSession?: boolean;
 }
 
+const AI_ERROR_DEFAULT_CODES: Record<number, string> = {
+  400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found",
+  409: "conflict", 413: "payload_too_large", 429: "rate_limited", 500: "internal_error",
+};
 export function aiError(message: string, status: number, code?: string) {
   return NextResponse.json(
-    { error: message, ...(code ? { code } : {}), rom_only_for_humans: true },
+    { error: message, code: code ?? AI_ERROR_DEFAULT_CODES[status] ?? "error", rom_only_for_humans: true },
     { status }
   );
 }
 
-function authClientIp(request: NextRequest): string {
+export function authClientIp(request: NextRequest): string {
   const cf = request.headers.get("cf-connecting-ip");
   if (cf) return cf.trim();
   const fwd = request.headers.get("x-forwarded-for");

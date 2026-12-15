@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MCP_TOOLS, validateMcpArgs } from "@/lib/mcpTools";
+import { authClientIp } from "@/lib/aiAuth";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 /**
  * ホスト型MCPエンドポイント（Streamable HTTP、JSON-RPC 2.0）。
@@ -17,15 +19,11 @@ export async function GET() {
   });
 }
 
-// 未認証メソッド（initialize/tools/list/ping）のIP単位レート制限
-const unauthHits = new Map<string, { count: number; resetAt: number }>();
+// 未認証メソッド（initialize/tools/list/ping）のIP単位レート制限。
+// IPは他経路と同じく cf-connecting-ip→XFF末尾で取り（先頭は偽装可能）、
+// 期限切れ掃除のある共通レート制限を使う（自前Mapの無制限成長を避ける）。
 function unauthRateLimited(request: NextRequest): boolean {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
-  const now = Date.now();
-  const hit = unauthHits.get(ip);
-  if (!hit || hit.resetAt <= now) { unauthHits.set(ip, { count: 1, resetAt: now + 60_000 }); return false; }
-  hit.count += 1;
-  return hit.count > 120;
+  return !checkRateLimit(`mcp-unauth:${authClientIp(request)}`, { windowMs: 60_000, maxRequests: 120, noBlock: true, persist: false }).allowed;
 }
 
 export async function POST(request: NextRequest) {
@@ -46,6 +44,9 @@ export async function POST(request: NextRequest) {
     message = JSON.parse(raw);
   } catch {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
+  }
+  if (Array.isArray(message)) {
+    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch requests are not supported" } }, { status: 400 });
   }
   const isUploadCall = message.method === "tools/call" && message.params?.name === "musetter_upload";
   if (!isUploadCall && raw.length > 2 * 1024 * 1024) {
