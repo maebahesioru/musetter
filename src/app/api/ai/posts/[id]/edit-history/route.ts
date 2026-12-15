@@ -11,6 +11,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!postId) return aiError("投稿IDが不正です", 400);
   const db = await getDb();
   if (!one(db, "SELECT id FROM posts WHERE id = ?", [postId])) return aiError("投稿が見つかりません", 404);
-  const history = rows(db, "SELECT id, content, created_at FROM post_edit_history WHERE post_id = ? ORDER BY created_at ASC, id ASC LIMIT 100", [postId]);
+  const history = rows(db, "SELECT id, content, edited_at FROM post_edit_history WHERE post_id = ? ORDER BY edited_at ASC, id ASC LIMIT 100", [postId]);
   return NextResponse.json({ post_id: postId, history, count: history.length });
 }
