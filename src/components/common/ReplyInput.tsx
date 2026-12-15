@@ -27,7 +27,7 @@ export function ReplyInput({
       <img
         src={avatarUrl || "/default-avatar-v3.png"}
         alt="あなた"
-        className="h-10 w-10 rounded-full object-cover"
+        className="h-10 w-10 shrink-0 rounded-full object-cover"
       />
       <input
         ref={inputRef}
@@ -35,13 +35,13 @@ export function ReplyInput({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="flex-1 text-foreground placeholder-muted-foreground outline-none text-[17px] bg-transparent"
+        className="min-w-0 flex-1 text-foreground placeholder-muted-foreground outline-none text-[17px] bg-transparent"
       />
       <button
         type="button"
         disabled={!value.trim() || isSubmitting}
         onClick={onSubmit}
-        className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="shrink-0 whitespace-nowrap px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isSubmitting ? "送信中..." : "返信"}
       </button>

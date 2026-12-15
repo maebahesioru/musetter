@@ -79,7 +79,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
             )}
           </div>
         </div>
-        {user.bio && <p className="mb-3 text-foreground">{user.bio}</p>}
+        {user.bio && <p className="mb-3 text-foreground [overflow-wrap:anywhere]">{user.bio}</p>}
         {user.gifts && user.gifts.length > 0 && (
           <p className="mb-3 text-sm text-muted-foreground">
             受け取ったギフト: {user.gifts.map((g) => `${{ gift_flower: '花束', gift_cake: 'ケーキ', gift_crown: '王冠', gift_coffee: 'コーヒー', gift_star: '星', gift_diamond: 'ダイヤモンド', gift_rocket: 'ロケット', gift_trophy: 'トロフィー', gift_balloon: '風船', gift_gem: '宝石', gift_book: '本', gift_castle: '城', gift_tea: 'お茶', gift_plant: '観葉植物', gift_music: '音楽', gift_moon: '月' }[g.item_id] ?? g.item_id} ×${g.count}`).join('、')}
@@ -92,7 +92,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
         )}
         <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">
           {user.location && <div className="flex items-center gap-1"><MapPin className="h-4 w-4" /><span>{user.location}</span></div>}
-          {user.website && /^https?:\/\//.test(user.website) && <div className="flex items-center gap-1"><LinkIcon className="h-4 w-4" /><a href={user.website} target="_blank" rel="noopener noreferrer" className="text-[#1d9bf0] hover:underline">{user.website.replace(/^https?:\/\//, "")}</a></div>}
+          {user.website && /^https?:\/\//.test(user.website) && <div className="flex items-center gap-1"><LinkIcon className="h-4 w-4" /><a href={user.website} target="_blank" rel="noopener noreferrer" className="text-[#1d9bf0] hover:underline break-all">{user.website.replace(/^https?:\/\//, "")}</a></div>}
           <div className="flex items-center gap-1"><Calendar className="h-4 w-4" /><span>{formatJoinDate(user.created_at)}</span></div>
         </div>
         <div className="flex gap-4 text-sm">

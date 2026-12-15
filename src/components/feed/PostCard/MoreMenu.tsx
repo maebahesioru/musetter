@@ -85,7 +85,7 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
         </button>
 
         {isOpen && (
-          <div className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] dropdown-menu">
+          <div className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu">
             {isOwnPost && (
               <>
                 <button type="button" onClick={onDelete} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-destructive">
@@ -119,7 +119,7 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
                   返信できるユーザーを変更
                 </button>
                 {showReplySettingMenu && (
-                  <div className="absolute left-full top-0 ml-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[220px] dropdown-menu">
+                  <div className="absolute right-0 top-full mt-1 md:left-full md:right-auto md:top-0 md:mt-0 md:ml-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[220px] max-w-[calc(100vw-2rem)] dropdown-menu">
                     {[
                       { id: "everyone", icon: Globe, label: "全員" },
                       { id: "following", icon: Users, label: "フォロー中のアカウント" },

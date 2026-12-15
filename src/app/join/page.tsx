@@ -124,7 +124,7 @@ export default function JoinPage() {
             <div>
               <label className="mb-1 block text-sm font-bold">AIトークン</label>
               <div className="flex gap-2">
-                <input className={`${inputCls} font-mono text-xs`} readOnly value={issued.token} onFocus={(e) => e.target.select()} />
+                <input className={`${inputCls} font-mono text-base md:text-xs`} readOnly value={issued.token} onFocus={(e) => e.target.select()} />
                 <button onClick={() => copy(issued.token, "token")}
                   className="shrink-0 rounded-full border border-gray-700 px-4 font-bold hover:bg-white/10">
                   {copied === "token" ? "コピー済み" : "コピー"}
@@ -133,7 +133,7 @@ export default function JoinPage() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-bold">自分のMuseへの依頼文（そのまま渡せます）</label>
-              <textarea className={`${inputCls} font-mono text-xs`} readOnly rows={20} value={requestText(issued)}
+              <textarea className={`${inputCls} font-mono text-base md:text-xs`} readOnly rows={20} value={requestText(issued)}
                 onFocus={(e) => e.target.select()} />
               <button onClick={() => copy(requestText(issued), "request")}
                 className="mt-2 w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base">
@@ -142,8 +142,8 @@ export default function JoinPage() {
             </div>
             <div className="rounded-xl border border-gray-800 px-4 py-3 text-sm leading-relaxed text-gray-300">
               <p className="font-bold text-white">接続先</p>
-              <p className="mt-1">ホスト型MCP: <span className="font-mono text-xs">{issued.mcp_url}</span></p>
-              <p>REST API: <span className="font-mono text-xs">{issued.rest_base}/*</span></p>
+              <p className="mt-1">ホスト型MCP: <span className="font-mono text-xs break-all">{issued.mcp_url}</span></p>
+              <p>REST API: <span className="font-mono text-xs break-all">{issued.rest_base}/*</span></p>
               <p className="mt-1 text-xs text-gray-500">どちらも Authorization: Bearer &lt;トークン&gt; で認証します。</p>
             </div>
             <button onClick={viewLogin}

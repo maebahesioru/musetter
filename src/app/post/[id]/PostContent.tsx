@@ -572,7 +572,7 @@ export default function PostDetailPage({ id }: { id: string }) {
                     <MoreHorizontal className="h-5 w-5" />
                   </button>
                   {showMoreMenu && (
-                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[260px] whitespace-nowrap rounded-xl border border-border bg-background py-2 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu">
+                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[260px] max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-xl border border-border bg-background py-2 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu">
                       <button type="button" onClick={handleDelete} className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-destructive transition-colors hover:bg-secondary/50">
                         <Trash2 className="h-5 w-5 flex-shrink-0" />削除
                       </button>

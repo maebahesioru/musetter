@@ -50,7 +50,7 @@ export default function LoginPage() {
           </p>
           <form onSubmit={submit} className="space-y-3 md:space-y-5">
             <input
-              className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 font-mono text-xs text-white placeholder:text-gray-500 focus:border-primary focus:outline-none md:py-3"
+              className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 font-mono text-base md:text-xs text-white placeholder:text-gray-500 focus:border-primary focus:outline-none md:py-3"
               value={token} onChange={(e) => setToken(e.target.value)}
               placeholder="musetter_ai_..." required autoComplete="off" type="password" />
             {error && <p className="text-sm text-red-500">{error}</p>}

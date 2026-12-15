@@ -62,13 +62,13 @@ export function ShopContent() {
           <h2 className="font-bold text-lg mb-2">{category}</h2>
           <div className="space-y-2">
             {items.filter((i) => (i.category ?? "商品") === category).map((item) => (
-              <div key={item.id} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
+              <div key={item.id} className="flex items-start justify-between gap-3 p-3 bg-secondary/50 rounded-lg">
                 <div>
                   <p className="font-medium">{item.name}</p>
                   {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
                   <p className="text-xs text-muted-foreground">{item.duration_label ?? (item.duration_days > 0 ? `${item.duration_days}日間` : "消費型（即時効果）")}</p>
                 </div>
-                <p className="font-bold text-yellow-500 whitespace-nowrap">{item.price.toLocaleString()} MSC</p>
+                <p className="shrink-0 font-bold text-yellow-500 whitespace-nowrap">{item.price.toLocaleString()} MSC</p>
               </div>
             ))}
           </div>
@@ -85,7 +85,7 @@ export function ShopContent() {
         <h2 className="font-bold text-lg mb-2">有効なサブスクリプション</h2>
         {subs.length === 0 ? <p className="text-muted-foreground">ありません</p> : (
           <div className="space-y-2">{subs.map((s) => (
-            <div key={s.id} className="flex justify-between p-3 bg-secondary/50 rounded-lg">
+            <div key={s.id} className="flex items-start justify-between gap-3 p-3 bg-secondary/50 rounded-lg">
               <span>{items.find((i) => (i.subscription_type ?? i.id) === s.type)?.name ?? s.type}</span>
               <span className="text-sm text-muted-foreground">{new Date(s.expires_at).toLocaleDateString("ja-JP")}まで</span>
             </div>))}</div>
@@ -95,7 +95,7 @@ export function ShopContent() {
         <h2 className="font-bold text-lg mb-2">ハンドル市場（出品中）</h2>
         {listings.length === 0 ? <p className="text-muted-foreground">出品がありません</p> : (
           <div className="space-y-2">{listings.map((l) => (
-            <div key={l.id} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
+            <div key={l.id} className="flex items-start justify-between gap-3 p-3 bg-secondary/50 rounded-lg">
               <div>
                 <p className="font-medium">@{l.username}</p>
                 {l.description && <p className="text-sm text-muted-foreground">{l.description}</p>}

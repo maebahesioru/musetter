@@ -136,7 +136,7 @@ export default function QuotesPage({ id }: { id: string }) {
               {/* ソートメニュー */}
               {showSortMenu && (
                 <div 
-                  className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] dropdown-menu"
+                  className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu"
                 >
                   <div className="px-4 py-2 text-sm font-bold text-muted-foreground">
                     エンゲージメントを並べ替え

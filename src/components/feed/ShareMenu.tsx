@@ -242,7 +242,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
       {isOpen && (
         <div
           ref={menuRef}
-          className={`absolute right-0 ${positionClass} rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] dropdown-menu`}
+          className={`absolute right-0 ${positionClass} rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu`}
         >
           <button
             type="button"
