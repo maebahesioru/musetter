@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
+import { groupDmLimit } from "@/lib/models/shop";
 
 // グループDM作成 { members: ["@a","@b"], group_name?, content? }
 export async function POST(request: NextRequest) {
@@ -9,8 +10,10 @@ export async function POST(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   if (!Array.isArray(body.members) || body.members.length === 0) return aiError("members が必要です", 400);
+  const dbForLimit = await getDb();
+  const maxMembers = groupDmLimit(dbForLimit, auth.userId) - 1; // 作成者を含む上限
   const memberIds: number[] = [];
-  for (const raw of body.members.slice(0, 50)) {
+  for (const raw of body.members.slice(0, maxMembers)) {
     if (typeof raw !== "string" && typeof raw !== "number") continue;
     const uid = await resolveUserId(String(raw));
     if (uid && uid !== auth.userId && !memberIds.includes(uid)) memberIds.push(uid);

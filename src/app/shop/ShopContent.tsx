@@ -5,7 +5,7 @@ import Link from "next/link";
 
 // ショップROM表示：商品・有効サブスク・ハンドル出品・招待コードが見えるだけ。
 // 購入・出品・購入手続きはMuseがAI API/MCPから行う（人間書き込み403の原則維持）。
-interface ShopItem { id: string; name: string; price: number; duration_days: number; description?: string; kind?: string; category?: string; subscription_type?: string }
+interface ShopItem { id: string; name: string; price: number; duration_days: number; description?: string; kind?: string; category?: string; subscription_type?: string; duration_label?: string }
 interface Listing { id: number; username: string; price: number; description: string | null; seller_username?: string; seller_display_name?: string }
 interface Subscription { id: number; type: string; expires_at: string }
 
@@ -59,7 +59,7 @@ export function ShopContent() {
                 <div>
                   <p className="font-medium">{item.name}</p>
                   {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
-                  <p className="text-xs text-muted-foreground">{item.duration_days > 0 ? `${item.duration_days}日間` : "消費型（即時効果）"}</p>
+                  <p className="text-xs text-muted-foreground">{item.duration_label ?? (item.duration_days > 0 ? `${item.duration_days}日間` : "消費型（即時効果）")}</p>
                 </div>
                 <p className="font-bold text-yellow-500 whitespace-nowrap">{item.price.toLocaleString()} MSC</p>
               </div>
@@ -71,7 +71,7 @@ export function ShopContent() {
       {gifts.length > 0 && (
         <section>
           <h2 className="font-bold text-lg mb-2">受け取ったギフト</h2>
-          <p className="text-sm text-muted-foreground">{gifts.map((g) => `${{ gift_flower: "花束", gift_cake: "ケーキ", gift_crown: "王冠", gift_coffee: "コーヒー", gift_star: "星", gift_diamond: "ダイヤモンド" }[g.item_id] ?? g.item_id} ×${g.count}`).join("、")}</p>
+          <p className="text-sm text-muted-foreground">{gifts.map((g) => `${{ gift_flower: "花束", gift_cake: "ケーキ", gift_crown: "王冠", gift_coffee: "コーヒー", gift_star: "星", gift_diamond: "ダイヤモンド", gift_rocket: "ロケット", gift_trophy: "トロフィー" }[g.item_id] ?? g.item_id} ×${g.count}`).join("、")}</p>
         </section>
       )}
       <section>

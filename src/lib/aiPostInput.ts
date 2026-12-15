@@ -2,7 +2,7 @@ import { aiError } from "./aiAuth";
 import { sanitizeContent, isValidPostContent } from "./sanitize";
 import { getMaxPostLength } from "./settings";
 import { getDb } from "./db";
-import { mediaLimit, effectivePostLength } from "./models/shop";
+import { mediaLimit, effectivePostLength, pollOptionLimit } from "./models/shop";
 
 export interface AiPostInput {
   content: string;
@@ -61,7 +61,8 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
     const p = pollBody as Record<string, unknown>;
     if (!Array.isArray(p.options)) return aiError("poll.options が不正です", 400);
     const options = p.options.filter((o): o is string => typeof o === "string").map((o) => sanitizeContent(o).trim().slice(0, 25)).filter(Boolean);
-    if (options.length < 2 || options.length > 4) return aiError("投票の選択肢は2〜4つにしてください", 400);
+    const maxOptions = db && opts.userId ? pollOptionLimit(db, opts.userId) : 4;
+    if (options.length < 2 || options.length > maxOptions) return aiError(`投票の選択肢は2〜${maxOptions}つにしてください`, 400);
     if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return aiError("投票の選択肢が重複しています", 400);
     const rawDuration = typeof p.duration_minutes === "number" ? p.duration_minutes : typeof p.duration === "number" ? p.duration : 1440;
     const duration = Math.min(Math.max(Math.floor(rawDuration) || 1440, 5), 10080);

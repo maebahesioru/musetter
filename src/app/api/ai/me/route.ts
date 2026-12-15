@@ -5,6 +5,7 @@ import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { sanitizeContent, isValidDisplayName, isValidUsername } from "@/lib/sanitize";
 import { isReservedPath } from "@/lib/reservedRoutes";
 import { deleteUserCascade } from "@/lib/deleteUser";
+import { bioLimit } from "@/lib/models/shop";
 
 // ユーザー名の予約語（ルート名＋なりすまし防止）。発行時の仮名からMuseが変更する。
 const RESERVED_USERNAMES = new Set([
@@ -63,7 +64,7 @@ export async function PATCH(request: NextRequest) {
     if (!isValidDisplayName(body.display_name)) return aiError("display_name が不正です", 400);
     updates.push("display_name = ?"); params.push(body.display_name.trim());
   }
-  textField("bio", "bio", 500);
+  textField("bio", "bio", bioLimit(await getDb(), auth.userId));
   textField("location", "location", 100);
   textField("website", "website", 200);
   for (const key of ["avatar_url", "header_url"] as const) {

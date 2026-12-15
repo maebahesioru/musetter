@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 認証バッジユーザーを優先、その後ランダム
-    query += ' ORDER BY is_verified DESC, RANDOM() LIMIT ?';
+    query += " ORDER BY EXISTS(SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type = 'profile_boost' AND datetime(s.expires_at) > datetime('now')) DESC, is_verified DESC, RANDOM() LIMIT ?";
     params.push(40); // キャッシュ用に多めに取得
 
     const result = db.exec(query, params);

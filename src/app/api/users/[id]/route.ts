@@ -113,7 +113,9 @@ export async function PATCH(
 
     if (bio !== undefined) {
       // bioのサニタイズと長さ制限
-      const sanitizedBio = bio ? sanitizeContent(bio).slice(0, 160) : null;
+      const { bioLimit } = await import('@/lib/models/shop');
+      const maxBio = bioLimit(db, userId) > 500 ? 1000 : 160; // bio_plus 特典時は1000文字
+      const sanitizedBio = bio ? sanitizeContent(bio).slice(0, maxBio) : null;
       updates.push("bio = ?");
       values.push(sanitizedBio);
     }

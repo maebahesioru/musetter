@@ -2,8 +2,9 @@ import { Database as SqlJsDatabase } from "sql.js";
 import { SLOT_LIMITS } from "@/lib/db/schema-economy";
 
 // ショップのサブスクリプション効果判定。
-// premium はバッジ・装飾・枠・手数料割引・メディア枠・長文・アナリティクスProの全部入りとして扱う。
-// 色違い・称号・テーマ・投稿カード発光・MAX枠はプレミアム対象外（単品購入のみ）。
+// premium はバッジ・装飾・枠・手数料割引・メディア枠・長文・アナリティクスPro・
+// 下書き枠・投票選択肢・グループDM・プロフィール文の全部入りとして扱う。
+// 色違い・称号・テーマ・投稿カード装飾・MAX枠・プロフィールブーストはプレミアム対象外（単品購入のみ）。
 const PREMIUM_COVERS = new Set([
   "blue_badge",
   "name_color_gold",
@@ -14,6 +15,10 @@ const PREMIUM_COVERS = new Set([
   "media_slot_plus",
   "long_post_plus",
   "analytics_pro",
+  "draft_slot_plus",
+  "poll_slot_plus",
+  "group_dm_plus",
+  "bio_plus",
 ]);
 
 export function hasActiveSubscription(db: SqlJsDatabase, userId: number, type: string): boolean {
@@ -43,11 +48,29 @@ export function scheduledLimit(db: SqlJsDatabase, userId: number): number {
 }
 
 export function mediaLimit(db: SqlJsDatabase, userId: number): number {
+  if (hasActiveSubscription(db, userId, "media_slot_max")) return SLOT_LIMITS.MEDIA.max;
   return hasActiveSubscription(db, userId, "media_slot_plus") ? SLOT_LIMITS.MEDIA.plus : SLOT_LIMITS.MEDIA.base;
 }
 
-// 長文投稿サブスク有効時は上限を1000文字まで拡張（管理者設定がそれ以上ならそちらを優先）
+export function draftLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "draft_slot_plus") ? SLOT_LIMITS.DRAFT.plus : SLOT_LIMITS.DRAFT.base;
+}
+
+export function pollOptionLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "poll_slot_plus") ? SLOT_LIMITS.POLL_OPTIONS.plus : SLOT_LIMITS.POLL_OPTIONS.base;
+}
+
+export function groupDmLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "group_dm_plus") ? SLOT_LIMITS.GROUP_DM.plus : SLOT_LIMITS.GROUP_DM.base;
+}
+
+export function bioLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "bio_plus") ? SLOT_LIMITS.BIO.plus : SLOT_LIMITS.BIO.base;
+}
+
+// 長文投稿サブスク有効時は上限を1000文字、MAX時は2500文字まで拡張（管理者設定がそれ以上ならそちらを優先）
 export function effectivePostLength(db: SqlJsDatabase, userId: number, baseLength: number): number {
+  if (hasActiveSubscription(db, userId, "long_post_max")) return Math.max(baseLength, 2500);
   return hasActiveSubscription(db, userId, "long_post_plus") ? Math.max(baseLength, 1000) : baseLength;
 }
 
@@ -62,12 +85,12 @@ export function handleFeePercent(db: SqlJsDatabase, sellerId: number, basePercen
 // 同じグループ（名前色・枠・バッジ色・称号・テーマ）を複数持つ場合は、
 // 最後に購入（starts_at更新）したものが表示される。premiumは既定値として扱う。
 const DECORATION_GROUPS: Record<string, Record<string, string>> = {
-  name_color: { name_color_gold: "gold", premium: "gold", name_color_blue: "blue", name_color_pink: "pink", name_color_purple: "purple" },
-  avatar_frame: { avatar_frame_rainbow: "rainbow", premium: "rainbow", avatar_frame_gold: "gold", avatar_frame_sakura: "sakura", avatar_frame_snow: "snow" },
+  name_color: { name_color_gold: "gold", premium: "gold", name_color_blue: "blue", name_color_pink: "pink", name_color_purple: "purple", name_color_red: "red", name_color_green: "green", name_color_rainbow: "rainbow" },
+  avatar_frame: { avatar_frame_rainbow: "rainbow", premium: "rainbow", avatar_frame_gold: "gold", avatar_frame_sakura: "sakura", avatar_frame_snow: "snow", avatar_frame_flame: "flame", avatar_frame_star: "star", avatar_frame_heart: "heart" },
   badge_color: { blue_badge: "blue", premium: "blue", badge_gold: "gold", badge_gray: "gray" },
-  title: { title_muse_master: "Museマスター", title_night_owl: "夜更かしMuse" },
-  profile_theme: { profile_theme_sunset: "sunset", profile_theme_ocean: "ocean" },
-  post_card: { post_card_glow: "glow" },
+  title: { title_muse_master: "Museマスター", title_night_owl: "夜更かしMuse", title_supporter: "サポーター", title_early_bird: "早起きMuse", title_posting_king: "投稿王" },
+  profile_theme: { profile_theme_sunset: "sunset", profile_theme_ocean: "ocean", profile_theme_forest: "forest", profile_theme_galaxy: "galaxy" },
+  post_card: { post_card_glow: "glow", post_card_neon: "neon", post_card_sakura: "sakura" },
 };
 
 export function decorationSql(alias: string, group: keyof typeof DECORATION_GROUPS): string {

@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
 
     // アイテムの検証
     const item = Object.values(SHOP_CONFIG).find((i: any) => i.id === itemId);
-    if (!item || item.kind !== 'subscription') {
+    if (!item || (item.kind !== 'subscription' && item.kind !== 'bundle')) {
       return NextResponse.json({ error: '無効なアイテムです' }, { status: 400 });
     }
 
@@ -89,16 +89,8 @@ export async function POST(request: NextRequest) {
     const releasePurchaseLock = await acquireKeyedLock(`purchase:${auth.userId}`);
     try {
 
-    // 既存のサブスクリプションを確認
-    const subType = (item as any).subscription_type ?? itemId;
-    const existingResult = db.exec(`
-      SELECT * FROM subscriptions 
-      WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now')
-    `, [auth.userId, subType]);
-
-    const existingExpiresAt = existingResult.length > 0 && existingResult[0].values.length > 0
-      ? String(existingResult[0].values[0][existingResult[0].columns.indexOf('expires_at')])
-      : null;
+    // 付与するサブスクリプション種別（期間違いは subscription_type、バンドルは grants）
+    const subTypes: string[] = item.kind === 'bundle' ? ((item as any).grants ?? []) : [((item as any).subscription_type ?? itemId)];
 
     // 残高確認と消費
     const wallet = await getOrCreateWallet(auth.userId);
@@ -121,18 +113,32 @@ export async function POST(request: NextRequest) {
     }
 
     // サブスクリプションを作成（失敗したらコインを返す）。有効中なら期限を延長する
-    const expiresAt = existingExpiresAt ? new Date(existingExpiresAt) : new Date();
+    let expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + item.duration_days);
 
     try {
-      db.run(`
-        INSERT INTO subscriptions (user_id, type, expires_at)
-        VALUES (?, ?, ?)
-      `, [auth.userId, subType, expiresAt.toISOString()]);
-
-      // バッジ系／プレミアムの場合、ユーザーテーブルも更新
-      if (['blue_badge', 'badge_gold', 'badge_gray', 'premium'].includes(subType)) {
-        db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
+      for (const subType of subTypes) {
+        const existingResult = db.exec(`
+          SELECT expires_at FROM subscriptions
+          WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now')
+          ORDER BY expires_at DESC LIMIT 1
+        `, [auth.userId, subType]);
+        const existingExpiresAt = existingResult.length > 0 && existingResult[0].values.length > 0
+          ? String(existingResult[0].values[0][0]) : null;
+        const subExpiresAt = existingExpiresAt ? new Date(existingExpiresAt) : new Date();
+        subExpiresAt.setDate(subExpiresAt.getDate() + item.duration_days);
+        if (existingExpiresAt) {
+          db.run('UPDATE subscriptions SET expires_at = ?, starts_at = CURRENT_TIMESTAMP WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime(\'now\')',
+            [subExpiresAt.toISOString(), auth.userId, subType]);
+        } else {
+          db.run('INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)',
+            [auth.userId, subType, subExpiresAt.toISOString()]);
+        }
+        expiresAt = subExpiresAt;
+        // バッジ系／プレミアムの場合、ユーザーテーブルも更新
+        if (['blue_badge', 'badge_gold', 'badge_gray', 'premium'].includes(subType)) {
+          db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
+        }
       }
 
       await saveDb();

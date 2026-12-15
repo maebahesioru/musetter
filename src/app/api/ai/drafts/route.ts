@@ -6,7 +6,7 @@ import { rows, one } from "@/lib/aiOps";
 import { createPost } from "@/lib/models/post";
 import { parseAiPostInput } from "@/lib/aiPostInput";
 import { getMaxPostLength } from "@/lib/settings";
-import { effectivePostLength } from "@/lib/models/shop";
+import { effectivePostLength, draftLimit } from "@/lib/models/shop";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
@@ -54,7 +54,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ draft: one(db, "SELECT * FROM drafts WHERE id = ?", [body.id]) });
   }
   const count = one(db, "SELECT COUNT(*) AS c FROM drafts WHERE user_id = ?", [auth.userId]);
-  if (Number(count?.c ?? 0) >= 100) return aiError("下書きは100件までです", 400);
+  const maxDrafts = draftLimit(db, auth.userId);
+  if (Number(count?.c ?? 0) >= maxDrafts) return aiError(`下書きは${maxDrafts}件までです`, 400);
   db.run("INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?)", [auth.userId, content, imageUrl]);
   const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   await saveDb();

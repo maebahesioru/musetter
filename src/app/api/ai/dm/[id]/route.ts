@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset, resolveUserId } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { parseId, rows, one } from "@/lib/aiOps";
+import { groupDmLimit } from "@/lib/models/shop";
 
 async function participant(conversationId: number, userId: number) {
   const db = await getDb();
@@ -104,7 +105,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!conv || Number(conv.is_group) !== 1) return aiError("グループDMではありません", 400);
   const added: number[] = [];
   if (Array.isArray(body.add_members)) {
-    for (const raw of body.add_members.slice(0, 50)) {
+    // 参加上限（通常50人、group_dm_plus 特典時は100人）を超えて追加しない
+    const current = one(db, "SELECT COUNT(*) AS c FROM conversation_participants WHERE conversation_id = ?", [id]);
+    const remaining = Math.max(0, groupDmLimit(db, auth.userId) - Number(current?.c ?? 0));
+    if (remaining === 0) return aiError(`グループDMの参加上限（${groupDmLimit(db, auth.userId)}人）に達しています`, 400);
+    for (const raw of body.add_members.slice(0, remaining)) {
       const uid = await resolveUserId(String(raw));
       if (uid && uid !== auth.userId) {
         try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); } catch { /* 既に参加 */ }

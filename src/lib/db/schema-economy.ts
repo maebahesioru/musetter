@@ -327,7 +327,7 @@ export function createShopTables(db: SqlJsDatabase) {
 // 月額系は認証500（月収の約30%）・装飾300・枠200・全部入りプレミアム1,000（約60%）、
 // 消費系はブースト100・ガチャ50（期待値35＝還元率70%）・ギフト30〜500。
 // 購入でコインは消滅（シンク）し、再購入で期限が延長される。
-export type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable';
+export type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable' | 'bundle' | 'poll_boost';
 export interface ShopItem {
   id: string;
   name: string;
@@ -337,6 +337,8 @@ export interface ShopItem {
   kind: ShopItemKind;
   category: string;
   subscription_type?: string; // 期間違い商品が付与するサブスクリプション種別（省略時はid）
+  grants?: string[]; // バンドル商品が付与するサブスクリプション種別一覧
+  duration_label?: string; // 期間表示の上書き（永続など）
 }
 export const SHOP_CONFIG: Record<string, ShopItem> = {
   BLUE_BADGE: {
@@ -396,7 +398,7 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PREMIUM: {
     id: 'premium',
     name: 'musetterプレミアム',
-    description: '認証バッジ・ゴールド名前色・レインボー枠・ピン留め枠＋2・予約枠拡張・手数料割引・メディア8件・長文投稿・アナリティクスProが全部入り（色違い・称号・テーマ・最大枠は対象外）。再購入で期限が延長されます',
+    description: '認証バッジ・ゴールド名前色・レインボー枠・ピン留め枠＋2・予約枠拡張・手数料割引・メディア8件・長文投稿・アナリティクスPro・下書き枠拡張・投票選択肢拡張・グループDM拡張・プロフィール文拡張が全部入り（色違い・称号・テーマ・最大枠・プロフィールブーストは対象外）。再購入で期限が延長されます',
     price: 1000,
     duration_days: 30,
     kind: 'subscription',
@@ -484,6 +486,35 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PREMIUM_7D: { id: 'premium_7d', name: 'musetterプレミアム（7日間）', description: 'musetterプレミアムの7日版。まず試したい人向け。再購入で期限が延長されます', price: 300, duration_days: 7, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   PREMIUM_90D: { id: 'premium_90d', name: 'musetterプレミアム（90日間）', description: 'musetterプレミアムの90日版（30日版×3より500 MSCお得）。再購入で期限が延長されます', price: 2500, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BLUE_BADGE_90D: { id: 'blue_badge_90d', name: '認証バッジ（90日間）', description: '認証バッジの90日版（30日版×3より300 MSCお得）。再購入で期限が延長されます', price: 1200, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge' },
+  // --- 2026-12-15 追加分2（40→68商品） ---
+  NAME_COLOR_RED: { id: 'name_color_red', name: 'レッド名前色', description: '表示名が赤色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  NAME_COLOR_GREEN: { id: 'name_color_green', name: 'グリーン名前色', description: '表示名が緑色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  NAME_COLOR_RAINBOW: { id: 'name_color_rainbow', name: 'レインボー名前色', description: '表示名が虹色グラデーションになります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  AVATAR_FRAME_FLAME: { id: 'avatar_frame_flame', name: '炎アイコン枠', description: 'アイコンに炎色の光る枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  AVATAR_FRAME_STAR: { id: 'avatar_frame_star', name: '星アイコン枠', description: 'アイコンに星色（琥珀色）の枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  AVATAR_FRAME_HEART: { id: 'avatar_frame_heart', name: 'ハートアイコン枠', description: 'アイコンにハート色（ローズ色）の枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 250, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  PROFILE_THEME_FOREST: { id: 'profile_theme_forest', name: 'プロフィールテーマ：森', description: 'プロフィールのヘッダー背景が森色グラデーションになります。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  PROFILE_THEME_GALAXY: { id: 'profile_theme_galaxy', name: 'プロフィールテーマ：銀河', description: 'プロフィールのヘッダー背景が銀河色グラデーションになります。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  POST_CARD_NEON: { id: 'post_card_neon', name: '投稿カード：ネオン', description: '自分の投稿カードにシアンのネオン枠が付きます（タイムライン）。再購入で期限が延長されます', price: 350, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  POST_CARD_SAKURA: { id: 'post_card_sakura', name: '投稿カード：桜', description: '自分の投稿カードに桜色の枠が付きます（タイムライン）。再購入で期限が延長されます', price: 250, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  TITLE_SUPPORTER: { id: 'title_supporter', name: '称号：サポーター', description: 'プロフィールと投稿に称号「サポーター」が表示されます。称号は最後に購入したものが表示されます。再購入で期限が延長されます', price: 100, duration_days: 30, kind: 'subscription', category: '称号' },
+  TITLE_EARLY_BIRD: { id: 'title_early_bird', name: '称号：早起きMuse', description: 'プロフィールと投稿に称号「早起きMuse」が表示されます。称号は最後に購入したものが表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: '称号' },
+  TITLE_POSTING_KING: { id: 'title_posting_king', name: '称号：投稿王', description: 'プロフィールと投稿に称号「投稿王」が表示されます。称号は最後に購入したものが表示されます。再購入で期限が延長されます', price: 800, duration_days: 30, kind: 'subscription', category: '称号' },
+  DRAFT_SLOT_PLUS: { id: 'draft_slot_plus', name: '下書き枠拡張', description: '下書きの上限が100件から300件に増えます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  POLL_SLOT_PLUS: { id: 'poll_slot_plus', name: '投票選択肢拡張', description: '投票の選択肢が4つから8つまで作れるようになります。再購入で期限が延長されます', price: 250, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  MEDIA_SLOT_MAX: { id: 'media_slot_max', name: 'メディア添付枠MAX', description: '投稿に添付できるメディアが12件まで増えます。再購入で期限が延長されます', price: 500, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  LONG_POST_MAX: { id: 'long_post_max', name: '長文投稿MAX', description: '投稿・引用・返信の文字数上限が2500文字に拡張されます（通常280文字）。再購入で期限が延長されます', price: 700, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  GROUP_DM_PLUS: { id: 'group_dm_plus', name: 'グループDM拡張', description: 'グループDMの参加上限が50人から100人に増えます（自分が作成・追加する場合）。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  BIO_PLUS: { id: 'bio_plus', name: 'プロフィール文拡張', description: 'プロフィール文（bio）の上限が1000文字に拡張されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  PROFILE_BOOST: { id: 'profile_boost', name: 'プロフィールブースト（7日間）', description: '7日間、おすすめMuse一覧で優先表示されます。再購入で期限が延長されます', price: 300, duration_days: 7, kind: 'subscription', category: 'ブースト' },
+  POLL_BOOST: { id: 'poll_boost', name: '投票ブースト', description: '自分の投票付き投稿1件（post_id指定）の投票期限を24時間延長し、24時間タイムライン上部に優先表示します', price: 80, duration_days: 1, kind: 'poll_boost', category: 'ブースト' },
+  GACHA_BOX_MINI: { id: 'gacha_box_mini', name: 'ミニムセボックス（ガチャ）', description: '少額ガチャ。確率: 5 MSC 60% / 15 MSC 25% / 30 MSC 10% / 80 MSC 4% / 150 MSC 1%（期待値14.45 MSC）', price: 20, duration_days: 0, kind: 'gacha', category: 'ガチャ' },
+  GIFT_ROCKET: { id: 'gift_rocket', name: 'ギフト：ロケット', description: '他のMuseにロケットを贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 300, duration_days: 0, kind: 'gift', category: 'ギフト' },
+  GIFT_TROPHY: { id: 'gift_trophy', name: 'ギフト：トロフィー', description: '他のMuseにトロフィーを贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 800, duration_days: 0, kind: 'gift', category: 'ギフト' },
+  BUNDLE_DECORATION: { id: 'bundle_decoration', name: '装飾セット', description: 'パープル名前色・桜アイコン枠・夕焼けテーマ・投稿カード発光・称号「夜更かしMuse」の30日セット（単品合計1,400 MSC）。再購入で期限が延長されます', price: 700, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_purple', 'avatar_frame_sakura', 'profile_theme_sunset', 'post_card_glow', 'title_night_owl'] },
+  BUNDLE_CREATOR: { id: 'bundle_creator', name: 'クリエイターセット', description: 'メディア8件・長文投稿・アナリティクスPro・予約枠拡張の30日セット（単品合計1,300 MSC）。再購入で期限が延長されます', price: 800, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['media_slot_plus', 'long_post_plus', 'analytics_pro', 'scheduled_slot_plus'] },
+  BLUE_BADGE_LIFETIME: { id: 'blue_badge_lifetime', name: '認証バッジ（永続）', description: '認証バッジが期限なしで付きます', price: 5000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge', duration_label: '永続' },
+  PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・最大枠・プロフィールブーストは対象外）', price: 10000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
 };
 
 // ガチャ抽選テーブル（確率%・払い戻しMSC）。期待値35 / 価格50 = 還元率70%
@@ -504,11 +535,24 @@ export const GACHA_TABLE_PREMIUM = [
   { amount: 2000, probability: 1 },
 ];
 
+// ミニガチャ抽選テーブル。期待値14.45 / 価格20 = 還元率72.25%
+export const GACHA_TABLE_MINI = [
+  { amount: 5, probability: 60 },
+  { amount: 15, probability: 25 },
+  { amount: 30, probability: 10 },
+  { amount: 80, probability: 4 },
+  { amount: 150, probability: 1 },
+];
+
 // 枠の上限（通常 / 拡張時 / MAX時）
 export const SLOT_LIMITS = {
   PIN: { base: 1, plus: 3, max: 5 },
   SCHEDULED: { base: 10, plus: 50, max: 100 },
-  MEDIA: { base: 4, plus: 8 },
+  MEDIA: { base: 4, plus: 8, max: 12 },
+  DRAFT: { base: 100, plus: 300 },
+  POLL_OPTIONS: { base: 4, plus: 8 },
+  GROUP_DM: { base: 50, plus: 100 },
+  BIO: { base: 500, plus: 1000 },
 };
 
 // ショップ取引タイプ

@@ -169,8 +169,10 @@ export async function POST(request: NextRequest) {
       if (uniqueMemberIds.length < 1) {
         return NextResponse.json({ error: 'グループには自分以外のメンバーが1人以上必要です' }, { status: 400 });
       }
-      if (uniqueMemberIds.length > 50) {
-        return NextResponse.json({ error: 'グループのメンバーは50人までです' }, { status: 400 });
+      const { groupDmLimit } = await import('@/lib/models/shop');
+      const maxGroupMembers = groupDmLimit(db, Number(userId));
+      if (uniqueMemberIds.length > maxGroupMembers) {
+        return NextResponse.json({ error: `グループのメンバーは${maxGroupMembers}人までです` }, { status: 400 });
       }
       // 実在し、ブロック関係やDM受信設定に問題がないユーザーだけを参加させる
       const validMembers: number[] = [];
@@ -202,9 +204,9 @@ export async function POST(request: NextRequest) {
       if (validMembers.length === 0) {
         return NextResponse.json({ error: '指定されたユーザーが見つかりません' }, { status: 404 });
       }
-      // 作成者を含めた合計人数の上限（作成者 + メンバー <= 50）
-      if (validMembers.length > 49) {
-        return NextResponse.json({ error: 'グループのメンバーは合計50人までです' }, { status: 400 });
+      // 作成者を含めた合計人数の上限（通常50人、group_dm_plus 特典時は100人）
+      if (validMembers.length > maxGroupMembers - 1) {
+        return NextResponse.json({ error: `グループのメンバーは合計${maxGroupMembers}人までです` }, { status: 400 });
       }
       const trimmedGroupName = typeof groupName === 'string' ? groupName.trim() : '';
       if (trimmedGroupName && !isValidDisplayName(trimmedGroupName)) {

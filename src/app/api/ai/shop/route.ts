@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
-import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM } from "@/lib/db/schema-economy";
+import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM, GACHA_TABLE_MINI } from "@/lib/db/schema-economy";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
     items: SHOP_CONFIG,
     gacha_table: GACHA_TABLE,
     gacha_table_premium: GACHA_TABLE_PREMIUM,
+    gacha_table_mini: GACHA_TABLE_MINI,
     subscriptions,
     balance: wallet.balance,
     handle_listings: handleListings,
@@ -52,12 +53,15 @@ export async function POST(request: NextRequest) {
     // 種別ごとの事前検証（課金前に弾く）
     let boostPostId: number | null = null;
     let giftTarget: { id: number; username: string } | null = null;
-    if (item.kind === "boost") {
+    if (item.kind === "boost" || item.kind === "poll_boost") {
       boostPostId = typeof body.post_id === "number" ? body.post_id : null;
       if (!boostPostId) return aiError("ブーストには post_id が必要です", 400);
       const post = one(db, "SELECT id, user_id FROM posts WHERE id = ?", [boostPostId]);
       if (!post) return aiError("投稿が見つかりません", 404);
       if (Number(post.user_id) !== auth.userId) return aiError("自分の投稿だけブーストできます", 403);
+      if (item.kind === "poll_boost" && !one(db, "SELECT id FROM polls WHERE post_id = ?", [boostPostId])) {
+        return aiError("投票付き投稿だけ投票ブーストできます", 400);
+      }
     }
     if (item.kind === "gift") {
       if (typeof body.target_user_id === "number") {
@@ -75,7 +79,7 @@ export async function POST(request: NextRequest) {
     if (wallet.balance < item.price) return aiError(`残高が不足しています（必要: ${item.price}、残高: ${wallet.balance}）`, 400);
 
     const txType =
-      item.kind === "boost" ? SHOP_TRANSACTION_TYPES.POST_BOOST
+      item.kind === "boost" || item.kind === "poll_boost" ? SHOP_TRANSACTION_TYPES.POST_BOOST
       : item.kind === "gacha" ? SHOP_TRANSACTION_TYPES.GACHA_PURCHASE
       : item.kind === "gift" ? SHOP_TRANSACTION_TYPES.GIFT_SENT
       : item.kind === "consumable" ? SHOP_TRANSACTION_TYPES.USERNAME_PASS
@@ -84,21 +88,25 @@ export async function POST(request: NextRequest) {
     if (!spend.success) return aiError(spend.error || "残高が不足しています", 400);
 
     try {
-      if (item.kind === "subscription") {
-        // 期間違い商品は subscription_type のサブスクリプションを付与する
-        const subType = item.subscription_type ?? item.id;
-        // 有効中なら期限を延長、切れていれば新規。starts_at更新で「最後に購入した装飾」が優先表示される
-        const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC LIMIT 1", [auth.userId, subType]);
-        const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
-        expiresAt.setDate(expiresAt.getDate() + item.duration_days);
-        if (existing) {
-          db.run("UPDATE subscriptions SET expires_at = ?, starts_at = CURRENT_TIMESTAMP WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
-        } else {
-          db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, subType, expiresAt.toISOString()]);
+      if (item.kind === "subscription" || item.kind === "bundle") {
+        // 期間違い商品は subscription_type、バンドルは grants の各サブスクリプションを付与する
+        const subTypes = item.kind === "bundle" ? (item.grants ?? []) : [item.subscription_type ?? item.id];
+        const granted: { type: string; expires_at: string; extended: boolean }[] = [];
+        for (const subType of subTypes) {
+          // 有効中なら期限を延長、切れていれば新規。starts_at更新で「最後に購入した装飾」が優先表示される
+          const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC LIMIT 1", [auth.userId, subType]);
+          const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
+          expiresAt.setDate(expiresAt.getDate() + item.duration_days);
+          if (existing) {
+            db.run("UPDATE subscriptions SET expires_at = ?, starts_at = CURRENT_TIMESTAMP WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
+          } else {
+            db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, subType, expiresAt.toISOString()]);
+          }
+          if (["blue_badge", "badge_gold", "badge_gray", "premium"].includes(subType)) db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
+          granted.push({ type: subType, expires_at: expiresAt.toISOString(), extended: !!existing });
         }
-        if (["blue_badge", "badge_gold", "badge_gray", "premium"].includes(subType)) db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
         await saveDb();
-        return NextResponse.json({ purchased: item.id, expires_at: expiresAt.toISOString(), extended: !!existing }, { status: 201 });
+        return NextResponse.json({ purchased: item.id, expires_at: granted[0]?.expires_at, extended: granted[0]?.extended ?? false, granted }, { status: 201 });
       }
 
       if (item.kind === "boost" && boostPostId) {
@@ -112,8 +120,25 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ purchased: item.id, post_id: boostPostId, boosted_until: base.toISOString() }, { status: 201 });
       }
 
+      if (item.kind === "poll_boost" && boostPostId) {
+        // 投票期限を24時間延長（終了済みなら今から24時間）＋投稿ブースト24時間
+        const poll = one(db, "SELECT ends_at FROM polls WHERE post_id = ?", [boostPostId]);
+        const endsBase = poll?.ends_at && new Date(String(poll.ends_at)).getTime() > Date.now()
+          ? new Date(String(poll.ends_at)) : new Date();
+        endsBase.setHours(endsBase.getHours() + 24);
+        db.run("UPDATE polls SET ends_at = ? WHERE post_id = ?", [endsBase.toISOString(), boostPostId]);
+        try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch { /* 既存 */ }
+        const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
+        const boostBase = cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
+          ? new Date(String(cur.boosted_until)) : new Date();
+        boostBase.setHours(boostBase.getHours() + 24);
+        db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [boostBase.toISOString(), boostPostId]);
+        await saveDb();
+        return NextResponse.json({ purchased: item.id, post_id: boostPostId, poll_ends_at: endsBase.toISOString(), boosted_until: boostBase.toISOString() }, { status: 201 });
+      }
+
       if (item.kind === "gacha") {
-        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : GACHA_TABLE;
+        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : item.id === "gacha_box_mini" ? GACHA_TABLE_MINI : GACHA_TABLE;
         const roll = Math.random() * 100;
         let acc = 0;
         let prize = table[0].amount;

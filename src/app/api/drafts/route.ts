@@ -7,7 +7,7 @@ import { parseStrictId } from "@/lib/queryParams";
 import { acquireKeyedLock } from "@/lib/locks";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
-// 1ユーザーが保持できる下書きの上限
+// 1ユーザーが保持できる下書きの上限（draft_slot_plus 特典時は300件）
 const MAX_DRAFTS_PER_USER = 100;
 
 // 下書き一覧を取得
@@ -113,9 +113,11 @@ export async function POST(request: NextRequest) {
         [authUser.userId]
       );
       const draftCount = Number(countResult[0]?.values[0]?.[0] ?? 0);
-      if (draftCount >= MAX_DRAFTS_PER_USER) {
+      const { draftLimit } = await import("@/lib/models/shop");
+      const maxDrafts = draftLimit(db, authUser.userId) || MAX_DRAFTS_PER_USER;
+      if (draftCount >= maxDrafts) {
         return NextResponse.json(
-          { error: `下書きは${MAX_DRAFTS_PER_USER}件まで保存できます。不要な下書きを削除してください。` },
+          { error: `下書きは${maxDrafts}件まで保存できます。不要な下書きを削除してください。` },
           { status: 400 }
         );
       }

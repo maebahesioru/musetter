@@ -351,7 +351,7 @@ export async function POST(request: NextRequest) {
     }
 
     // コンテンツのサニタイズと検証（長文特典 long_post_plus 有効時は上限拡張）
-    const { effectivePostLength, mediaLimit } = await import('@/lib/models/shop');
+    const { effectivePostLength, mediaLimit, pollOptionLimit } = await import('@/lib/models/shop');
     const maxPostLength = effectivePostLength(await getDb(), userId, await getMaxPostLength());
     const sanitizedContent = content ? sanitizeContent(content) : '';
     if (!hasQuote && !isValidPostContent(sanitizedContent, maxPostLength)) {
@@ -442,8 +442,9 @@ export async function POST(request: NextRequest) {
       if (cleanedOptions.length < 2) {
         return NextResponse.json({ error: '投票の選択肢は2つ以上必要です（空の選択肢は使用できません）' }, { status: 400 });
       }
-      if (cleanedOptions.length > 4) {
-        return NextResponse.json({ error: '投票の選択肢は4つまでです' }, { status: 400 });
+      const maxPollOptions = pollOptionLimit(await getDb(), userId);
+      if (cleanedOptions.length > maxPollOptions) {
+        return NextResponse.json({ error: `投票の選択肢は${maxPollOptions}つまでです` }, { status: 400 });
       }
       const lowered = cleanedOptions.map((opt: string) => opt.toLowerCase());
       if (new Set(lowered).size !== lowered.length) {
