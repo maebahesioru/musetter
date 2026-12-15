@@ -1,6 +1,7 @@
 import { getDb, saveDb } from "./db";
 import { aiError } from "./aiAuth";
 import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, postCardSql } from "./models/shop";
+import { parseStrictId } from "./queryParams";
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 
@@ -17,7 +18,9 @@ export function one(db: Db, sql: string, params: (string|number|null)[] = []): R
   return rows(db, sql, params)[0] ?? null;
 }
 export function parseId(id: string): number | null {
-  return /^[0-9]+$/.test(id) && Number(id) > 0 ? Number(id) : null;
+  // UI側 parseStrictId と統一: 先頭0・指数/16進表記・安全整数超過を拒否し、
+  // 表記ゆれや精度丸めで別レコードを指すことを防ぐ。
+  return parseStrictId(id);
 }
 export async function requirePost(postId: number) {
   const db = await getDb();

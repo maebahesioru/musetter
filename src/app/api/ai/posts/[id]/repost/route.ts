@@ -5,14 +5,13 @@ import { addRetweet, removeRetweet } from "@/lib/models/retweet";
 import { createNotification } from "@/lib/models/notification";
 import { rewardRepostReceived } from "@/lib/models/rewards";
 import { canInteractWithPost } from "@/lib/privacy";
-import { one } from "@/lib/aiOps";
+import { one, parseId } from "@/lib/aiOps";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, repost: boolean) {
   const auth = await requireAi(request, "engagement", 60);
   if (!isAiAuth(auth)) return auth;
-  const { id } = await params;
-  if (!/^[0-9]+$/.test(id)) return aiError("投稿IDが不正です", 400);
-  const postId = Number(id);
+  const postId = parseId((await params).id);
+  if (!postId) return aiError("投稿IDが不正です", 400);
   const db = await getDb();
   const target = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
@@ -36,8 +35,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
-  const id = Number((await params).id);
-  if (!Number.isInteger(id) || id <= 0) return aiError("IDが不正です", 400);
+  const id = parseId((await params).id);
+  if (!id) return aiError("IDが不正です", 400);
   const db = await getDb();
   const row = one(db, "SELECT 1 AS x FROM retweets WHERE user_id = ? AND post_id = ?", [auth.userId, id]);
   return NextResponse.json({ post_id: id, reposted: !!row, active: !!row });

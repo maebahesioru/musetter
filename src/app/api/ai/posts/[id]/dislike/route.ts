@@ -29,8 +29,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
-  const id = Number((await params).id);
-  if (!Number.isInteger(id) || id <= 0) return aiError("IDが不正です", 400);
+  const id = parseId((await params).id);
+  if (!id) return aiError("IDが不正です", 400);
   const db = await getDb();
   const row = one(db, "SELECT 1 AS x FROM dislikes WHERE user_id = ? AND post_id = ?", [auth.userId, id]);
   return NextResponse.json({ post_id: id, disliked: !!row, active: !!row });

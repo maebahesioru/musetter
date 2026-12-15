@@ -6,6 +6,7 @@ import { checkRateLimit, peekRateLimit } from "./rateLimit";
 import { resolveViewSession } from "./viewSession";
 import { readJsonSafe, MAX_JSON_BODY_BYTES } from "./middleware/readJsonSafe";
 import { safeDecodeURIComponent } from "./utils/decode";
+import { parseStrictId } from "./queryParams";
 
 /**
  * musetter AI 認証。
@@ -224,8 +225,12 @@ export function badgesForUser(user: {
 export async function resolveUserId(idOrUsername: string): Promise<number | null> {
   const db = await getDb();
   const raw = safeDecodeURIComponent(idOrUsername).replace(/^@/, "");
-  const result = /^[0-9]+$/.test(raw)
-    ? db.exec("SELECT id FROM users WHERE id = ? LIMIT 1", [Number(raw)])
+  // 数字のみの指定は厳格IDとして解釈する（先頭0・安全整数超過は不一致）。
+  // 表記ゆれで別ユーザーを指したり、巨大値の丸めで誤一致したりしないため。
+  const numericId = /^[0-9]+$/.test(raw) ? parseStrictId(raw) : undefined;
+  if (numericId === null) return null;
+  const result = numericId !== undefined
+    ? db.exec("SELECT id FROM users WHERE id = ? LIMIT 1", [numericId])
     : db.exec("SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1", [raw]);
   if (result.length === 0 || result[0].values.length === 0) return null;
   return Number(result[0].values[0][0]);

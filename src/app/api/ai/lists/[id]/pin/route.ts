@@ -26,8 +26,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
-  const id = Number((await params).id);
-  if (!Number.isInteger(id) || id <= 0) return aiError("IDが不正です", 400);
+  const id = parseId((await params).id);
+  if (!id) return aiError("IDが不正です", 400);
   const db = await getDb();
   const list = one(db, "SELECT id, user_id, is_private FROM lists WHERE id = ?", [id]);
   if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) return aiError("リストが見つかりません", 404);

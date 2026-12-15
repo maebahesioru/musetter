@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, clampLimit, clampOffset, aiError } from "@/lib/aiAuth";
 import { getBlockRelatedUserIds, stripInvisibleQuotedPosts, canViewUserContent } from "@/lib/privacy";
-import { one } from "@/lib/aiOps";
+import { one, parseId } from "@/lib/aiOps";
 import { getAllPosts } from "@/lib/models/post";
 import { withBadges } from "@/lib/aiSerialize";
 
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
       const result = db.exec("SELECT following_id FROM follows WHERE follower_id = ?", [auth.userId]);
       followingUserIds = [auth.userId, ...(result.length ? result[0].values.map((r) => Number(r[0])) : [])];
     } else if (filter === "list") {
-      const listId = Number(searchParams.get("list_id")) || 0;
+      const listId = parseId(searchParams.get("list_id") || "") ?? 0;
       const list = one(db, "SELECT id, user_id, is_private FROM lists WHERE id = ?", [listId]);
       if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) {
         return aiError("リストが見つかりません", 404);
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
   }
   const algorithm = searchParams.get("algorithm") || "chronological";
   const hideMirror = searchParams.get("hide_mirror") === "1" || searchParams.get("hideMirror") === "1";
-  const seenIds = new Set((searchParams.get("seen_ids") || searchParams.get("seenIds") || "").split(",").map(Number).filter((n) => n > 0));
+  const seenIds = new Set((searchParams.get("seen_ids") || searchParams.get("seenIds") || "").split(",").map((s) => parseId(s.trim())).filter((n): n is number => n !== null));
   let posts = await getAllPosts({ limit: algorithm === "unified" || hideMirror || seenIds.size ? Math.min(500, limit + offset + seenIds.size + 100) : limit, offset: algorithm === "unified" || hideMirror || seenIds.size ? 0 : offset, followingUserIds, excludeUserIds });
   if (seenIds.size) posts = posts.filter((p) => !seenIds.has(p.id));
   if (hideMirror) {

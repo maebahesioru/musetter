@@ -9,14 +9,14 @@ import { canInteractWithPost } from "@/lib/privacy";
 import { rewardCommentReceived } from "@/lib/models/rewards";
 import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
 import { notifyMentions } from "@/lib/models/notification";
+import { parseId } from "@/lib/aiOps";
 
 // 返信（既存の comments モデルを使う）。image_url対応、返信範囲・鍵/ブロックを尊重。
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "post", 20);
   if (!isAiAuth(auth)) return auth;
-  const { id } = await params;
-  if (!/^[0-9]+$/.test(id)) return aiError("投稿IDが不正です", 400);
-  const postId = Number(id);
+  const postId = parseId((await params).id);
+  if (!postId) return aiError("投稿IDが不正です", 400);
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   const db = await getDb();

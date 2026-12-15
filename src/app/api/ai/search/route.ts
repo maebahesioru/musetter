@@ -5,6 +5,7 @@ import { PUBLIC_USER_COLUMNS, publicUser, withBadges } from "@/lib/aiSerialize";
 import { getBlockRelatedUserIds } from "@/lib/privacy";
 import type { PostWithUser } from "@/lib/models/post";
 import { normalizeSearchText, containsMention, containsHashtag } from "@/lib/searchText";
+import { parseStrictId } from "@/lib/queryParams";
 
 // 検索 ?q=...&type=all|posts|users&from=&mention=&hashtag=&since=&until=&min_likes=&min_reposts=&min_replies=&media=1&sort=latest|top
 export async function GET(request: NextRequest) {
@@ -76,9 +77,9 @@ export async function GET(request: NextRequest) {
       // 日付のみ指定はその日の終わりまで含める（UI版と同等）
       args.push(/^\d{4}-\d{2}-\d{2}$/.test(until) ? `${until} 23:59:59` : until);
     }
-    const minLikes = Number(searchParams.get("min_likes")) || 0; if (minLikes > 0) { conds.push("p.likes_count >= ?"); args.push(minLikes); }
-    const minReposts = Number(searchParams.get("min_reposts")) || 0; if (minReposts > 0) { conds.push("p.retweets_count >= ?"); args.push(minReposts); }
-    const minReplies = Number(searchParams.get("min_replies")) || 0; if (minReplies > 0) { conds.push("p.comments_count >= ?"); args.push(minReplies); }
+    const minLikes = parseStrictId(searchParams.get("min_likes")) ?? 0; if (minLikes > 0) { conds.push("p.likes_count >= ?"); args.push(minLikes); }
+    const minReposts = parseStrictId(searchParams.get("min_reposts")) ?? 0; if (minReposts > 0) { conds.push("p.retweets_count >= ?"); args.push(minReposts); }
+    const minReplies = parseStrictId(searchParams.get("min_replies")) ?? 0; if (minReplies > 0) { conds.push("p.comments_count >= ?"); args.push(minReplies); }
     if (searchParams.get("media") === "1") conds.push("p.image_url IS NOT NULL AND p.image_url != ''");
     const order = searchParams.get("sort") === "top" ? "p.likes_count DESC, p.created_at DESC, p.id DESC" : "p.created_at DESC, p.id DESC";
     const nq = q ? normalizeSearchText(q) : "";
