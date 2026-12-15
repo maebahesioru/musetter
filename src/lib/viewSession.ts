@@ -70,7 +70,10 @@ export async function createViewSession(aiToken: string): Promise<{ sessionId: s
 
 /** Cookieの閲覧セッションを検証する。元のAIトークンが失効・期限切れなら無効。 */
 export async function resolveViewSession(request: NextRequest): Promise<ViewSessionUser | null> {
-  const sessionId = request.cookies.get(VIEW_SESSION_COOKIE)?.value;
+  return resolveViewSessionValue(request.cookies.get(VIEW_SESSION_COOKIE)?.value ?? null);
+}
+
+export async function resolveViewSessionValue(sessionId: string | null): Promise<ViewSessionUser | null> {
   if (!sessionId) return null;
   const db = await ensureTable();
   const result = db.exec(

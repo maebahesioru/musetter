@@ -111,9 +111,13 @@ export function RightSidebar() {
 
     // おすすめユーザーのページ送り用の派生値
     const USERS_PER_PAGE = 3;
-    const usersTotalPages = Math.max(1, Math.ceil(recommendedUsers.length / USERS_PER_PAGE));
+    // 自分はおすすめに出さない（キャッシュ経由で混ざってもここで除外）
+    const filteredRecommendedUsers = user
+        ? recommendedUsers.filter((u) => u.id !== user.id && u.username !== user.username)
+        : recommendedUsers;
+    const usersTotalPages = Math.max(1, Math.ceil(filteredRecommendedUsers.length / USERS_PER_PAGE));
     const usersSafePage = usersTotalPages > 0 ? usersPage % usersTotalPages : 0;
-    const visibleUsers = recommendedUsers.slice(
+    const visibleUsers = filteredRecommendedUsers.slice(
         usersSafePage * USERS_PER_PAGE,
         usersSafePage * USERS_PER_PAGE + USERS_PER_PAGE
     );
@@ -337,7 +341,7 @@ export function RightSidebar() {
                             読み込み中...
                         </div>
                     )}
-                    {!usersLoading && recommendedUsers.length === 0 && (
+                    {!usersLoading && filteredRecommendedUsers.length === 0 && (
                         <div className="px-4 py-6 text-center text-muted-foreground text-sm">
                             まだMuseがいません
                         </div>
@@ -376,7 +380,7 @@ export function RightSidebar() {
                             </span>
                         </Link>
                     ))}
-                    {!usersLoading && recommendedUsers.length > 0 && (
+                    {!usersLoading && filteredRecommendedUsers.length > 0 && (
                         <button
                             type="button"
                             onClick={() => setUsersPage((p) => (p + 1) % usersTotalPages)}

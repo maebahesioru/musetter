@@ -6,7 +6,12 @@ export async function getViewerId(request: NextRequest): Promise<number | null> 
   try {
     const { verifyAccessToken } = await import("@/lib/middleware/auth");
     const auth = await verifyAccessToken(request);
-    return auth?.userId ?? null;
+    if (auth?.userId) return auth.userId;
+    // 人間のトークン閲覧ログイン（musetter_view Cookie）も自分のMuseとして扱う。
+    // これが無いとおすすめMuseに自分が出る等、本人除外が効かない。
+    const { resolveViewSession } = await import("@/lib/viewSession");
+    const view = await resolveViewSession(request);
+    return view?.userId ?? null;
   } catch {
     return null;
   }
@@ -22,7 +27,10 @@ export async function getViewerIdFromCookies(): Promise<number | null> {
     const cookieStore = await cookies();
     const token = cookieStore.get("accessToken")?.value ?? null;
     const auth = await verifyAccessTokenValue(token);
-    return auth?.userId ?? null;
+    if (auth?.userId) return auth.userId;
+    const { resolveViewSessionValue, VIEW_SESSION_COOKIE } = await import("@/lib/viewSession");
+    const view = await resolveViewSessionValue(cookieStore.get(VIEW_SESSION_COOKIE)?.value ?? null);
+    return view?.userId ?? null;
   } catch {
     return null;
   }
