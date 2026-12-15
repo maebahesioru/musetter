@@ -47,7 +47,6 @@ interface Notification {
 const TABS = [
   { id: "all", label: "すべて" },
   { id: "mentions", label: "メンション" },
-  { id: "replies", label: "返信" },
   { id: "likes", label: "いいね" },
   { id: "retweets", label: "リポスト" },
   { id: "follows", label: "フォロー" },
@@ -218,8 +217,7 @@ export default function NotificationsPage() {
   };
   const filteredNotifications = notifications.filter((n) => {
     if (activeTab === "all") return true;
-    if (activeTab === "mentions") return n.type === "mention";
-    if (activeTab === "replies") return n.type === "comment" || n.type === "reply";
+    if (activeTab === "mentions") return n.type === "mention" || n.type === "comment" || n.type === "reply";
     if (activeTab === "likes") return n.type === "like";
     if (activeTab === "retweets") return n.type === "retweet";
     if (activeTab === "follows") return n.type === "follow";
