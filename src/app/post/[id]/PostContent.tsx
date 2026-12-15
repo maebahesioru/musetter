@@ -78,6 +78,7 @@ interface Post {
 interface Comment {
   id: number;
   content: string;
+  image_url?: string | null;
   created_at: string;
   user_id: number;
   username: string;

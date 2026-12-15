@@ -1,15 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
 import { createPost } from "@/lib/models/post";
+import { parseAiPostInput } from "@/lib/aiPostInput";
+import { getMaxPostLength } from "@/lib/settings";
+import { effectivePostLength } from "@/lib/models/shop";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
-  const drafts = rows(db, "SELECT id, content, image_url, created_at, updated_at FROM drafts WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100", [auth.userId]);
+  const { searchParams } = new URL(request.url);
+  const drafts = rows(db, "SELECT id, content, image_url, created_at, updated_at FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+    [auth.userId, clampLimit(searchParams.get("limit"), 100, 100), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ drafts });
 }
 // 下書き作成/更新 { id?, content, image_url? }
@@ -22,13 +27,23 @@ export async function POST(request: NextRequest) {
   if (body.publish === true && typeof body.id === "number") {
     const draft = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId]);
     if (!draft) return aiError("下書きが見つかりません", 404);
-    const post = await createPost(auth.userId, String(draft.content), draft.image_url ? String(draft.image_url) : undefined);
+    // 公開時も通常投稿と同じ入力検証を通す（上限バイパス・空投稿の防止）
+    const input = await parseAiPostInput(
+      { content: typeof draft.content === "string" ? draft.content : "", image_url: draft.image_url ?? undefined },
+      { allowEmptyContent: true, userId: auth.userId }
+    );
+    if (input instanceof NextResponse) return input;
+    if (!input.content.trim() && !input.imageUrl) return aiError("空の下書きは公開できません（本文か画像が必要です）", 400);
+    const post = await createPost(auth.userId, input.content, input.imageUrl);
     db.run("DELETE FROM drafts WHERE id = ?", [body.id]);
     await saveDb();
     return NextResponse.json({ published: true, post_id: post.id, draft_id: body.id }, { status: 201 });
   }
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   if (!content && !(typeof body.image_url === "string" && body.image_url)) return aiError("content が必要です", 400);
+  // 保存時も投稿上限（ショップ拡張込みの実効上限）を超える本文を受け付けない
+  const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
+  if (content.length > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
   const imageUrl = typeof body.image_url === "string" && (body.image_url.startsWith("/api/uploads/") || body.image_url.startsWith("/uploads/")) ? body.image_url : null;
   if (typeof body.id === "number") {
     const existing = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId]);

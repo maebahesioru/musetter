@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
       SELECT 
         c.id,
         c.content,
-        NULL as image_url,
+        c.image_url,
         NULL as image_alt,
         c.likes_count,
         0 as comments_count,

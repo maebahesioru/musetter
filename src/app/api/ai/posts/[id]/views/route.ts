@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { requireAi, isAiAuth, aiError, clampLimit } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { parseId, one } from "@/lib/aiOps";
 
@@ -20,8 +20,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
      FROM post_views pv JOIN users u ON u.id = pv.viewer_user_id
      WHERE pv.post_id = ?
        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ? AND b.blocked_user_id = u.id) OR (b.user_id = u.id AND b.blocked_user_id = ?))
-     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC LIMIT ?`,
-    [postId, auth.userId, auth.userId, clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200)]);
+     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC LIMIT ? OFFSET ?`,
+    [postId, auth.userId, auth.userId,
+     clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200),
+     clampOffset(new URL(request.url).searchParams.get("offset"))]);
   const users = r.length ? r[0].values.map((row) => ({ ...(publicUser(row, r[0].columns) as object), last_viewed_at: row[row.length-2], view_count: Number(row[row.length-1]) })) : [];
   return NextResponse.json({ users, count: users.length });
 }

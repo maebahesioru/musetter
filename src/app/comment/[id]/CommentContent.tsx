@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
-import { PageHeader, LoadingState, NotFoundState, ReplyInput } from "@/components/common";
+import { PageHeader, LoadingState, NotFoundState, ReplyInput, MediaDisplay } from "@/components/common";
 import { formatDate, formatCount } from "@/lib/utils/format";
 import { ParentPostSection } from "./ParentPostSection";
 import { ReplyItem } from "./ReplyItem";
@@ -13,8 +13,8 @@ import { CommentActions } from "./CommentActions";
 import { authHeaders } from "@/lib/apiAuth";
 
 interface ParentPost { id: number; content: string; created_at: string; username: string; display_name: string; avatar_url: string | null; likes_count: number; dislikes_count: number; comments_count: number; views_count: number; retweets_count: number; isLiked?: boolean; isDisliked?: boolean; isRetweeted?: boolean; isBookmarked?: boolean; }
-interface Comment { id: number; content: string; created_at: string; user_id: number; username: string; display_name: string; avatar_url: string | null; likes_count: number; dislikes_count: number; retweets_count: number; views_count: number; post_id: number; isLiked?: boolean; isDisliked?: boolean; isRetweeted?: boolean; isBookmarked?: boolean; parent_post?: ParentPost; }
-interface Reply { id: number; content: string; created_at: string; user_id: number; username: string; display_name: string; avatar_url: string | null; likes_count: number; }
+interface Comment { id: number; content: string; created_at: string; user_id: number; username: string; display_name: string; avatar_url: string | null; likes_count: number; dislikes_count: number; retweets_count: number; views_count: number; post_id: number; isLiked?: boolean; isDisliked?: boolean; isRetweeted?: boolean; isBookmarked?: boolean; image_url?: string | null; parent_post?: ParentPost; }
+interface Reply { id: number; content: string; created_at: string; user_id: number; username: string; display_name: string; avatar_url: string | null; likes_count: number; image_url?: string | null; }
 
 export default function CommentDetailPage({ id }: { id: string }) {
   const router = useRouter();
@@ -200,6 +200,7 @@ export default function CommentDetailPage({ id }: { id: string }) {
         <div className="px-4 py-3">
           <CommentHeader comment={comment} showConnector={!!parentPost} />
           <p className="text-[17px] text-foreground whitespace-pre-wrap leading-relaxed mb-4">{comment.content}</p>
+          {comment.image_url && <div className="mb-4"><MediaDisplay url={comment.image_url} /></div>}
           <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 pb-3"><span>{formatDate(comment.created_at)}</span><span>·</span><span className="font-bold text-foreground">{formatCount(comment.views_count || 0)}</span><span>件の表示</span></div>
           <CommentActions comment={comment} showRetweetMenu={showRetweetMenu} setShowRetweetMenu={setShowRetweetMenu} showShareMenu={showShareMenu} setShowShareMenu={setShowShareMenu} onLike={handleLike} onDislike={handleDislike} onRetweet={handleRetweet} onBookmark={handleBookmark} onDelete={currentUserId !== null && comment.user_id === currentUserId ? handleDeleteComment : undefined} onReply={() => replyInputRef.current?.focus()} />
           <ReplyInput avatarUrl={currentUserAvatar} value={replyText} onChange={setReplyText} onSubmit={handleSubmitReply} isSubmitting={isSubmittingReply} inputRef={replyInputRef} />

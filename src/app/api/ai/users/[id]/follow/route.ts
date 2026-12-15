@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
-import { followUser, unfollowUser, isFollowing } from "@/lib/models/follow";
+import { followUser, unfollowUser, isFollowing, sendFollowRequest } from "@/lib/models/follow";
 import { createNotification } from "@/lib/models/notification";
 import { one } from "@/lib/aiOps";
 import { rewardFollow } from "@/lib/models/rewards";
@@ -19,8 +19,10 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, fol
     if (blocked) return aiError("ブロック関係のためフォローできません", 403);
     const target = one(db, "SELECT COALESCE(is_private,0) AS is_private FROM users WHERE id = ?", [targetId]);
     if (Number(target?.is_private ?? 0) === 1 && !(await isFollowing(auth.userId, targetId))) {
-      try { db.run("INSERT INTO follow_requests (requester_id, target_id, status) VALUES (?, ?, 'pending')", [auth.userId, targetId]); await saveDb(); } catch { /* already requested */ }
-      return NextResponse.json({ user_id: targetId, following: false, requested: true });
+      // 新規にリクエストを送信できたときだけ follow 通知を作る（UI版と同等）
+      const sent = await sendFollowRequest(auth.userId, targetId);
+      if (sent) await createNotification(targetId, auth.userId, "follow");
+      return NextResponse.json({ user_id: targetId, following: false, requested: true, changed: sent });
     }
     const changed = await followUser(auth.userId, targetId);
     if (changed) {

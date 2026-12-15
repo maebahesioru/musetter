@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { addLike, removeLike } from "@/lib/models/like";
 import { createNotification } from "@/lib/models/notification";
 import { rewardLikeReceived } from "@/lib/models/rewards";
+import { toggleRelation, one } from "@/lib/aiOps";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, like: boolean) {
   const auth = await requireAi(request, "engagement", 60);
@@ -14,8 +15,13 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
   const db = await getDb();
   const target = db.exec("SELECT user_id, likes_count FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
-  const changed = like ? await addLike(auth.userId, postId) : await removeLike(auth.userId, postId);
-  if (like && changed) {
+  // いいねとタタナイは相互排他（UI版と同等）: いいねを付けたらタタナイを外す
+  const removedDislike = like
+    ? await toggleRelation({ table: "dislikes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: false, countTable: "posts", countColumn: "dislikes_count" })
+    : false;
+  const ownChanged = like ? await addLike(auth.userId, postId) : await removeLike(auth.userId, postId);
+  const changed = ownChanged || removedDislike;
+  if (like && ownChanged) {
     const authorId = Number(target[0].values[0][0]);
     if (authorId !== auth.userId) {
       await createNotification(authorId, auth.userId, "like", postId);
@@ -23,8 +29,8 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
       await rewardLikeReceived(authorId, auth.userId, postId, Number(afterCount[0].values[0][0]));
     }
   }
-  const after = db.exec("SELECT likes_count FROM posts WHERE id = ?", [postId]);
-  return NextResponse.json({ post_id: postId, liked: like, changed, likes_count: Number(after[0].values[0][0]) });
+  const after = one(db, "SELECT likes_count, dislikes_count FROM posts WHERE id = ?", [postId]);
+  return NextResponse.json({ post_id: postId, liked: like, changed, likes_count: Number(after?.likes_count ?? 0), dislikes_count: Number(after?.dislikes_count ?? 0) });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }

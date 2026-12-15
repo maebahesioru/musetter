@@ -8,13 +8,18 @@ import { invalidateTrendsCache } from "@/lib/trendsCache";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
-import { effectivePostLength } from "@/lib/models/shop";
+import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
+import { parseAiImageUrl } from "@/lib/aiPostInput";
+import { getPostVisibilityForViewer, stripInvisibleQuotedPosts } from "@/lib/privacy";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
+  // 予約未公開・鍵アカ（非フォロワー）・ブロック相手・停止中アカウントの投稿は本人以外に返さない
+  const visibility = await getPostVisibilityForViewer(auth.userId, postId);
+  if (!visibility.exists || !visibility.visible) return aiError("投稿が見つかりません", 404);
   const post = await getPostById(postId);
   if (!post) return aiError("投稿が見つかりません", 404);
   const db = await getDb();
@@ -36,7 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             EXISTS(SELECT 1 FROM retweets WHERE user_id = ? AND post_id = ?) AS reposted,
             EXISTS(SELECT 1 FROM bookmarks WHERE user_id = ? AND post_id = ?) AS bookmarked`,
     [auth.userId, postId, auth.userId, postId, auth.userId, postId, auth.userId, postId]);
-  const [serialized] = await withBadges([post]);
+  const [serialized] = await withBadges(await stripInvisibleQuotedPosts(auth.userId, [post]));
   const poll = await getPollByPostId(postId, auth.userId);
   return NextResponse.json({
     post: serialized, replies, replies_limit: rLimit, replies_offset: rOffset, poll,
@@ -57,19 +62,24 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const body = await readJson(request);
   const updates: string[] = [];
   const values: (string | null)[] = [];
+  // 全項目の検証を終えてから編集履歴をINSERTする
+  // （image_url 不正で 400 のときに履歴だけ残る副作用を防ぐ）
+  let contentChanged = false;
   if (typeof body.content === "string") {
     const content = sanitizeContent(body.content);
-    if (!isValidPostContent(content, effectivePostLength(await getDb(), auth.userId, await getMaxPostLength()))) return aiError("content が不正です", 400);
-    db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [postId, String(post.content)]);
+    if (!isValidPostContent(content, effectivePostLength(db, auth.userId, await getMaxPostLength()))) return aiError("content が不正です", 400);
+    contentChanged = true;
     updates.push("content = ?"); values.push(content);
   }
   if ("image_url" in body) {
-    const url = typeof body.image_url === "string" ? body.image_url.trim() : null;
-    if (url && !url.startsWith("/api/uploads/") && !url.startsWith("/uploads/")) return aiError("image_url は /api/ai/upload のURLを指定してください", 400);
-    updates.push("image_url = ?"); values.push(url || null);
+    // カンマ連結の複数枚も枚数検査（4件/特典8件）を通す
+    const parsed = parseAiImageUrl(body, mediaLimit(db, auth.userId));
+    if (parsed && typeof parsed !== "string") return parsed;
+    updates.push("image_url = ?"); values.push(parsed || null);
   }
   if (typeof body.image_alt === "string") { updates.push("image_alt = ?"); values.push(body.image_alt.slice(0, 1000) || null); }
   if (!updates.length) return aiError("更新する項目がありません", 400);
+  if (contentChanged) db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [postId, String(post.content)]);
   db.run(`UPDATE posts SET ${updates.join(", ")} WHERE id = ?`, [...values, postId]);
   await saveDb();
   invalidateTrendsCache();

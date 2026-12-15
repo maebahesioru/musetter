@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError, clampLimit, resolveUserId } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset, resolveUserId } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { parseId, rows, one } from "@/lib/aiOps";
 
@@ -16,11 +16,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!id) return aiError("会話IDが不正です", 400);
   if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
   const db = await getDb();
-  const limit = clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200);
+  const { searchParams } = new URL(request.url);
+  const limit = clampLimit(searchParams.get("limit"), 50, 500);
   const messages = rows(db, `SELECT m.id, m.sender_id, u.username AS sender_username, u.username, u.display_name, u.avatar_url,
       m.content, m.image_url, m.is_read, m.created_at
     FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ?
-    ORDER BY m.created_at DESC, m.id DESC LIMIT ?`, [id, limit]).reverse();
+    ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?`, [id, limit, clampOffset(searchParams.get("offset"))]).reverse();
   const reactions = rows(db, `SELECT r.message_id, r.user_id, r.emoji FROM message_reactions r
     JOIN messages m ON m.id = r.message_id WHERE m.conversation_id = ?`, [id]);
   const participants = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url

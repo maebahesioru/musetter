@@ -38,10 +38,14 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   if (rawImage !== undefined && rawImage !== null && rawImage !== "") {
     if (typeof rawImage !== "string") return aiError("image_url が不正です", 400);
     const t = rawImage.trim();
-    if ((!t.startsWith("/uploads/") && !t.startsWith("/api/uploads/")) || t.length > 2048 || t.includes("..") || t.includes("\\") || /[\u0000-\u001f\u007f]/.test(t)) {
-      return aiError("image_url は /api/ai/upload で取得したURLを指定してください", 400);
+    // 単体 image_url でもカンマ連結で複数枚を渡せるため、image_urls と同じ枚数検査を通す
+    const urls = t.split(",").map((u) => u.trim()).filter(Boolean);
+    if (!urls.length || urls.length > maxMedia
+      || urls.some((u) => !u.startsWith("/uploads/") && !u.startsWith("/api/uploads/"))
+      || t.length > 4096 || t.includes("..") || t.includes("\\") || /[\u0000-\u001f\u007f]/.test(t)) {
+      return aiError(`image_url は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
     }
-    imageUrl = t;
+    imageUrl = urls.join(",");
   }
   let imageAlt: string | undefined;
   const rawAlt = body.image_alt ?? body.imageAlt;
@@ -81,13 +85,17 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   return { content, imageUrl, imageAlt, poll, scheduledAt, silentQuote: body.silent_quote === true, replySetting };
 }
 
-export function parseAiImageUrl(body: Record<string, unknown>): string | undefined | ReturnType<typeof aiError> {
+export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): string | undefined | ReturnType<typeof aiError> {
   const raw = body.image_url ?? body.imageUrl;
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (typeof raw !== "string") return aiError("image_url が不正です", 400);
   const t = raw.trim();
-  if ((!t.startsWith("/uploads/") && !t.startsWith("/api/uploads/")) || t.length > 2048 || t.includes("..") || t.includes("\\") || /[\u0000-\u001f\u007f]/.test(t)) {
-    return aiError("image_url は /api/ai/upload で取得したURLを指定してください", 400);
+  // カンマ連結の複数枚も枚数検査を通す（既定4件、特典時は呼び出し側で8を渡す）
+  const urls = t.split(",").map((u) => u.trim()).filter(Boolean);
+  if (!urls.length || urls.length > maxMedia
+    || urls.some((u) => !u.startsWith("/uploads/") && !u.startsWith("/api/uploads/"))
+    || t.length > 4096 || t.includes("..") || t.includes("\\") || /[\u0000-\u001f\u007f]/.test(t)) {
+    return aiError(`image_url は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
   }
-  return t;
+  return urls.join(",");
 }

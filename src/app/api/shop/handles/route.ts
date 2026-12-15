@@ -8,6 +8,7 @@ import { checkRateLimit } from '@/lib/rateLimit';
 import { parseStrictId } from "@/lib/queryParams";
 import { parseDbDate } from "@/lib/utils/date";
 import { acquireKeyedLock } from "@/lib/locks";
+import { handleFeePercent } from "@/lib/models/shop";
 
 interface HandleListing {
   id: number;
@@ -219,8 +220,9 @@ export async function POST(request: NextRequest) {
       }
       const buyerCurrentUsername = buyerResult[0].values[0][0] as string;
 
-      // 手数料計算
-      const platformFee = Math.floor(handlePrice * HANDLE_MARKET_CONFIG.PLATFORM_FEE_PERCENT / 100);
+      // 手数料計算（割引サブスク handle_fee_discount 有効時はAI版と同じく半額率）
+      const feePercent = handleFeePercent(db, sellerId, HANDLE_MARKET_CONFIG.PLATFORM_FEE_PERCENT);
+      const platformFee = Math.floor(handlePrice * feePercent / 100);
       const sellerReceives = handlePrice - platformFee;
 
       // 同時購入を防ぐため、出品を原子的に processing に奪取する

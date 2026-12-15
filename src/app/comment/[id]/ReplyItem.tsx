@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { parseDbDate } from "@/lib/utils/date";
+import { MediaDisplay } from "@/components/common";
 
 interface Reply {
   id: number;
@@ -15,6 +16,7 @@ interface Reply {
   display_name: string;
   avatar_url: string | null;
   likes_count: number;
+  image_url?: string | null;
 }
 
 interface ReplyItemProps {
@@ -60,6 +62,11 @@ export function ReplyItem({ reply, canDelete = false, onDelete }: ReplyItemProps
           <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap">
             {reply.content}
           </p>
+          {reply.image_url && (
+            <div className="mt-2">
+              <MediaDisplay url={reply.image_url} />
+            </div>
+          )}
         </div>
       </div>
     </article>

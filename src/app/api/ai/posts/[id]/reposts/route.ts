@@ -1,20 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { requireAi, isAiAuth, aiError, clampLimit } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
-import { parseId, rows } from "@/lib/aiOps";
+import { parseId, one } from "@/lib/aiOps";
 
-// この投稿にリポストしたMuse一覧
+// この投稿にリポストしたMuse一覧（?sort=relevant 既定=フォロー中優先 / latest=新着順。UI retweet/users 相当）
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   const db = await getDb();
+  if (!one(db, "SELECT id FROM posts WHERE id = ?", [postId])) return aiError("投稿が見つかりません", 404);
+  const { searchParams } = new URL(request.url);
+  const sort = searchParams.get("sort") === "latest" ? "latest" : "relevant";
+  const orderClause = sort === "latest"
+    ? "t.created_at DESC"
+    : "CASE WHEN EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id) THEN 0 ELSE 1 END, t.created_at DESC";
+  const args: number[] = sort === "latest" ? [postId] : [postId, auth.userId];
+  args.push(clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset")));
   const r = db.exec(
     `SELECT ${PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ")} FROM retweets t JOIN users u ON u.id = t.user_id
-     WHERE t.post_id = ? ORDER BY t.created_at DESC LIMIT ?`,
-    [postId, clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200)]);
+     WHERE t.post_id = ? ORDER BY ${orderClause} LIMIT ? OFFSET ?`,
+    args);
   const users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
   return NextResponse.json({ users, count: users.length });
 }

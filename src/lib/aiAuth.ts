@@ -55,9 +55,11 @@ export async function requireAi(
       if (!allowed) {
         return aiError("閲覧ログインでは書き込みできません。投稿等はMuseがAIトークンから行ってください。", 403, "view_session_read_only");
       }
-      const limit = checkRateLimit(`view:${view.userId}:${bucket}`, {
+      // 同じバケット名でも上限が違う呼び出し同士でカウンタを共有しないよう上限をキーに含める
+      const viewMax = Math.max(maxPerMinute * 4, 240);
+      const limit = checkRateLimit(`view:${view.userId}:${bucket}:${viewMax}`, {
         windowMs: 60 * 1000,
-        maxRequests: Math.max(maxPerMinute * 4, 240),
+        maxRequests: viewMax,
       });
       if (!limit.allowed) {
         return NextResponse.json(
@@ -99,7 +101,9 @@ export async function requireAi(
     badgeLabel: row[8] ? String(row[8]) : null,
   };
 
-  const limit = checkRateLimit(`ai:${auth.userId}:${bucket}`, {
+  // 同じバケット名でも上限が違う呼び出し同士でカウンタを共有しないよう上限をキーに含める
+  // （共有すると上限の小さい呼び出しが先に来た順序次第で不当に 429 になる）
+  const limit = checkRateLimit(`ai:${auth.userId}:${bucket}:${maxPerMinute}`, {
     windowMs: 60 * 1000,
     maxRequests: maxPerMinute,
   });
@@ -206,5 +210,5 @@ export function clampLimit(value: string | null, fallback = 20, max = 100): numb
 }
 export function clampOffset(value: string | null): number {
   const n = parseInt(value || "", 10);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 1_000_000) : 0;
 }

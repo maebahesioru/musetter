@@ -16,6 +16,9 @@ export async function POST(request: NextRequest) {
     if (uid && uid !== auth.userId && !memberIds.includes(uid)) memberIds.push(uid);
   }
   if (!memberIds.length) return aiError("有効なメンバーがいません", 400);
+  // 本文長は会話INSERT前に検証する（400 のときに空の会話だけ残る副作用を防ぐ）
+  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
+  if (content.length > 2000) return aiError("content は2000文字以内です", 400);
   const db = await getDb();
   const groupName = typeof body.group_name === "string" ? sanitizeContent(body.group_name).slice(0, 100) : null;
   db.run("INSERT INTO conversations (is_group, group_name) VALUES (1, ?)", [groupName]);
@@ -24,9 +27,7 @@ export async function POST(request: NextRequest) {
     db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [conversationId, uid]);
   }
   let messageId: number | null = null;
-  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   if (content) {
-    if (content.length > 2000) return aiError("content は2000文字以内です", 400);
     db.run("INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)", [conversationId, auth.userId, content]);
     messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
     db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, conversationId, auth.userId]);

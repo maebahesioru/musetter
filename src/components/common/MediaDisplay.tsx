@@ -11,13 +11,22 @@ interface MediaDisplayProps {
   altTexts?: string | null;
 }
 
-// image_alt は {"0":"alt","1":"alt"} 形式の JSON 文字列で保存されている。
-// 壊れた値が来ても表示を止めないよう、失敗時は空マップにフォールバックする。
+// image_alt は UI 経路では {"0":"alt","1":"alt"} 形式の JSON 文字列、
+// AI 経路ではプレーンテキストで保存される。プレーンテキストは1枚目のALTとして扱い、
+// 既定文言（「投稿画像」）に化けないようにする。
 function parseAltTexts(raw?: string | null): Record<number, string> {
-  if (!raw) return {};
+  if (!raw || !raw.trim()) return {};
   try {
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    if (typeof parsed === "string") return parsed.trim() ? { 0: parsed.trim() } : {};
+    if (Array.isArray(parsed)) {
+      const out: Record<number, string> = {};
+      parsed.forEach((value, index) => {
+        if (typeof value === "string" && value.trim()) out[index] = value.trim();
+      });
+      return out;
+    }
+    if (!parsed || typeof parsed !== "object") return { 0: raw.trim() };
     const out: Record<number, string> = {};
     Object.entries(parsed as Record<string, unknown>).forEach(([key, value]) => {
       const index = Number(key);
@@ -25,9 +34,10 @@ function parseAltTexts(raw?: string | null): Record<number, string> {
         out[index] = value.trim();
       }
     });
-    return out;
+    return Object.keys(out).length ? out : { 0: raw.trim() };
   } catch {
-    return {};
+    // JSON でない = AI が付けたプレーンテキストALT
+    return { 0: raw.trim() };
   }
 }
 
@@ -137,17 +147,13 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
     );
   }
 
-  // 複数画像の場合
-  const gridClass = processedUrls.length === 2 
-    ? "grid-cols-2" 
-    : processedUrls.length === 3 
-    ? "grid-cols-2" 
-    : "grid-cols-2";
+  // 複数画像の場合（特典で最大8枚まで来るため全枚数を表示する。5枚以上は4列）
+  const gridClass = processedUrls.length > 4 ? "grid-cols-4" : "grid-cols-2";
 
   return (
     <>
       <div className={`grid gap-0.5 rounded-2xl overflow-hidden border border-border ${gridClass} ${className}`}>
-        {processedUrls.slice(0, 4).map((mediaUrl, index) => {
+        {processedUrls.map((mediaUrl, index) => {
           if (isVideo(mediaUrl)) {
             return (
               <video
@@ -196,7 +202,8 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
                 processedUrls.length === 1 ? "max-h-96" : 
                 processedUrls.length === 2 ? "h-48" : 
                 processedUrls.length === 3 && index === 0 ? "row-span-2 h-full" : 
-                processedUrls.length === 3 ? "h-24" : "h-36"
+                processedUrls.length === 3 ? "h-24" :
+                processedUrls.length > 4 ? "aspect-square" : "h-36"
               }`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -213,6 +220,7 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
           currentIndex={currentIndex}
           onClose={() => setShowModal(false)}
           onIndexChange={setCurrentIndex}
+          alts={alts}
         />
       )}
     </>

@@ -350,8 +350,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
     }
 
-    // コンテンツのサニタイズと検証
-    const maxPostLength = await getMaxPostLength();
+    // コンテンツのサニタイズと検証（長文特典 long_post_plus 有効時は上限拡張）
+    const { effectivePostLength, mediaLimit } = await import('@/lib/models/shop');
+    const maxPostLength = effectivePostLength(await getDb(), userId, await getMaxPostLength());
     const sanitizedContent = content ? sanitizeContent(content) : '';
     if (!hasQuote && !isValidPostContent(sanitizedContent, maxPostLength)) {
       return NextResponse.json({ error: '本文は1〜' + maxPostLength + '文字である必要があります' }, { status: 400 });
@@ -411,16 +412,21 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid image URL' }, { status: 400 });
       }
       const trimmedImageUrl = imageUrl.trim();
+      // 複数メディアはカンマ連結で来る。枚数は通常4件、media_slot_plus 特典時は8件まで
+      const mediaUrls = trimmedImageUrl.split(',').map((u) => u.trim()).filter(Boolean);
+      const maxMedia = mediaLimit(await getDb(), userId);
       if (
-        (!trimmedImageUrl.startsWith('/uploads/') && !trimmedImageUrl.startsWith('/api/uploads/')) ||
-        trimmedImageUrl.length > 2048 ||
+        mediaUrls.length === 0 ||
+        mediaUrls.length > maxMedia ||
+        mediaUrls.some((u) => !u.startsWith('/uploads/') && !u.startsWith('/api/uploads/')) ||
+        trimmedImageUrl.length > 4096 ||
         trimmedImageUrl.includes('..') ||
         trimmedImageUrl.includes('\\') ||
         /[\u0000-\u001f\u007f]/.test(trimmedImageUrl)
       ) {
-        return NextResponse.json({ error: 'Invalid image URL' }, { status: 400 });
+        return NextResponse.json({ error: `画像は最大${maxMedia}件までです` }, { status: 400 });
       }
-      safeImageUrl = trimmedImageUrl;
+      safeImageUrl = mediaUrls.join(',');
     }
 
     // 投票データの検証（存在する場合）

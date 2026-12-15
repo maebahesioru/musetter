@@ -15,7 +15,7 @@ import {
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { ShareMenu } from "@/components/feed/ShareMenu";
-import { HashtagText } from "@/components/common";
+import { HashtagText, MediaDisplay } from "@/components/common";
 import { formatCount } from "@/lib/utils/format";
 import { parseDbDate } from "@/lib/utils/date";
 
@@ -35,6 +35,7 @@ interface Comment {
   isDisliked?: boolean;
   isRetweeted?: boolean;
   isBookmarked?: boolean;
+  image_url?: string | null;
 }
 
 interface CommentItemProps {
@@ -102,6 +103,11 @@ export function CommentItem({
           <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
             <HashtagText content={comment.content} />
           </p>
+          {comment.image_url && (
+            <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+              <MediaDisplay url={comment.image_url} />
+            </div>
+          )}
 
           <div className="mt-3 flex items-center -ml-2">
             <button

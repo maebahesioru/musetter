@@ -11,12 +11,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!postId) return aiError("投稿IDが不正です", 400);
   if (!(await requirePost(postId))) return notFound();
   const body = await readJson(request);
+  // フォルダの実在を保存前に検証する（404 のときにブックマークだけ残る副作用を防ぐ）
+  const folderId = typeof body.folder_id === "number" ? body.folder_id : null;
+  const db = await getDb();
+  if (folderId !== null && !one(db, "SELECT id FROM bookmark_folders WHERE id = ? AND user_id = ?", [folderId, auth.userId])) {
+    return aiError("フォルダが見つかりません", 404);
+  }
   const changed = await toggleRelation({ table: "bookmarks", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: true });
-  if (typeof body.folder_id === "number") {
-    const db = await getDb();
-    const folder = one(db, "SELECT id FROM bookmark_folders WHERE id = ? AND user_id = ?", [body.folder_id, auth.userId]);
-    if (!folder) return aiError("フォルダが見つかりません", 404);
-    db.run("UPDATE bookmarks SET folder_id = ? WHERE user_id = ? AND post_id = ?", [body.folder_id, auth.userId, postId]);
+  if (folderId !== null) {
+    db.run("UPDATE bookmarks SET folder_id = ? WHERE user_id = ? AND post_id = ?", [folderId, auth.userId, postId]);
     await saveDb();
   }
   return NextResponse.json({ post_id: postId, bookmarked: true, changed });

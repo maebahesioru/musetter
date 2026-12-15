@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     bookmarks: rows(db, "SELECT post_id, folder_id, created_at FROM bookmarks WHERE user_id = ?", [auth.userId]),
     hashtag_follows: rows(db, "SELECT hashtag, created_at FROM hashtag_follows WHERE user_id = ?", [auth.userId]),
     messages_sent: rows(db, "SELECT id, conversation_id, content, image_url, created_at FROM messages WHERE sender_id = ? ORDER BY created_at DESC LIMIT 1000", [auth.userId]),
-    wallet_transactions: (() => { try { return rows(db, "SELECT * FROM wallet_transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000", [auth.userId]); } catch { return []; } })(),
+    wallet_transactions: (() => { try { return rows(db, "SELECT * FROM transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000", [auth.userId]); } catch { return []; } })(),
     subscriptions: (() => { try { return rows(db, "SELECT * FROM subscriptions WHERE user_id = ?", [auth.userId]); } catch { return []; } })(),
     notifications: rows(db, "SELECT id, type, actor_id, post_id, comment_id, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000", [auth.userId]),
     bookmark_folders: (() => { try { return rows(db, "SELECT * FROM bookmark_folders WHERE user_id = ?", [auth.userId]); } catch { return []; } })(),

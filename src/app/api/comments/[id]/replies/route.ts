@@ -56,6 +56,7 @@ export async function GET(
       SELECT 
         cr.id,
         cr.content,
+        cr.image_url,
         cr.created_at,
         cr.user_id,
         cr.likes_count,

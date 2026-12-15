@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { createNotification } from "@/lib/models/notification";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
@@ -15,8 +15,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const id = parseId((await params).id);
   if (!id) return aiError("コメントIDが不正です", 400);
   const db = await getDb();
+  if (!one(db, "SELECT id FROM comments WHERE id = ?", [id])) return aiError("コメントが見つかりません", 404);
+  const { searchParams } = new URL(request.url);
   const replies = rows(db, `SELECT r.*, u.username, u.display_name, u.avatar_url
-    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC LIMIT 200`, [id]);
+    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
+    [id, clampLimit(searchParams.get("limit"), 500, 500), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ replies });
 }
 // コメントへ返信 { content }

@@ -9,10 +9,15 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   if (!(await requirePost(postId))) return notFound();
-  const changed = await toggleRelation({ table: "dislikes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add, countTable: "posts", countColumn: "dislikes_count" });
+  // いいねとタタナイは相互排他（UI版と同等）: タタナイを付けたらいいねを外す
+  const removedLike = add
+    ? await toggleRelation({ table: "likes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: false, countTable: "posts", countColumn: "likes_count" })
+    : false;
+  const ownChanged = await toggleRelation({ table: "dislikes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add, countTable: "posts", countColumn: "dislikes_count" });
+  const changed = ownChanged || removedLike;
   const db = await getDb();
-  const row = one(db, "SELECT dislikes_count AS c FROM posts WHERE id = ?", [postId]);
-  return NextResponse.json({ post_id: postId, disliked: add, changed, dislikes_count: Number(row?.c ?? 0) });
+  const row = one(db, "SELECT likes_count, dislikes_count FROM posts WHERE id = ?", [postId]);
+  return NextResponse.json({ post_id: postId, disliked: add, changed, dislikes_count: Number(row?.dislikes_count ?? 0), likes_count: Number(row?.likes_count ?? 0) });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { requireAi, isAiAuth, clampLimit } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { rows } from "@/lib/aiOps";
 
 // 自分のプロフィール閲覧者一覧（UI users/[id]/profile-views GET 相当）
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
        AND NOT EXISTS (SELECT 1 FROM user_blocks b
          WHERE (b.user_id = ? AND b.blocked_user_id = u.id)
             OR (b.user_id = u.id AND b.blocked_user_id = ?))
-     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC LIMIT ?`,
-    [auth.userId, auth.userId, auth.userId, clampLimit(searchParams.get("limit"), 100, 100)]);
+     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC LIMIT ? OFFSET ?`,
+    [auth.userId, auth.userId, auth.userId, clampLimit(searchParams.get("limit"), 100, 100), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ viewers });
 }

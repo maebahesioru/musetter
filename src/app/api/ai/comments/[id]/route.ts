@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
@@ -21,8 +21,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!comment) return aiError("コメントが見つかりません", 404);
   if (Number(comment.user_id) !== auth.userId && !(await canInteractWithComment(auth.userId, id))) return aiError("コメントが見つかりません", 404);
   const db = await getDb();
+  const { searchParams } = new URL(request.url);
   const replies = rows(db, `SELECT r.*, u.username, u.display_name, u.avatar_url
-    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC LIMIT 200`, [id]);
+    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
+    [id, clampLimit(searchParams.get("replies_limit"), 200, 500), clampOffset(searchParams.get("replies_offset"))]);
   const viewer = one(db, `SELECT EXISTS(SELECT 1 FROM comment_likes WHERE user_id = ? AND comment_id = ?) AS liked,
       EXISTS(SELECT 1 FROM comment_dislikes WHERE user_id = ? AND comment_id = ?) AS disliked,
       EXISTS(SELECT 1 FROM comment_retweets WHERE user_id = ? AND comment_id = ?) AS reposted,

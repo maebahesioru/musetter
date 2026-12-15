@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { requireAi, isAiAuth, clampLimit } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { rows } from "@/lib/aiOps";
 
 // フォロー中ハッシュタグと、そのタグの投稿
@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
     posts = rows(db, `SELECT p.id, p.user_id, p.content, p.image_url, p.likes_count, p.comments_count, p.retweets_count, p.created_at,
       u.username, u.display_name, u.avatar_url FROM posts p JOIN users u ON u.id = p.user_id
       WHERE (p.is_published = 1 OR p.is_published IS NULL) AND lower(p.content) LIKE ?
-      ORDER BY p.created_at DESC LIMIT ?`, [`%#${t}%`, clampLimit(new URL(request.url).searchParams.get("limit"), 20, 100)]);
+      ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
+      [`%#${t}%`, clampLimit(new URL(request.url).searchParams.get("limit"), 20, 100), clampOffset(new URL(request.url).searchParams.get("offset"))]);
   }
   return NextResponse.json({ following, posts });
 }

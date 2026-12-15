@@ -4,6 +4,7 @@ import { getOrCreateWallet, getTransactions, getWalletRanking, transferCoins, se
 import { BET_CONFIG, COIN_REWARDS } from "@/lib/db/schema-economy";
 import { getDb } from "@/lib/db";
 import { one } from "@/lib/aiOps";
+import { createNotification } from "@/lib/models/notification";
 
 // ウォレット残高・取引履歴・ランキング・ベット一覧・デイリーボーナス状態
 export async function GET(request: NextRequest) {
@@ -21,9 +22,12 @@ export async function GET(request: NextRequest) {
   });
 }
 // { action: "daily_bonus" }
-// { action: "transfer", to, amount, message? }
-// { action: "tip", to, amount, post_id?, message? }
+// { action: "transfer", to, amount, message?, idempotency_key? }
+// { action: "tip", to, amount, post_id?, message?, idempotency_key? }
 // { action: "bet", post_id, amount, target_likes, multiplier }
+// transfer/tip は Idempotency-Key ヘッダー（または body の idempotency_key）で
+// 二重送金を防止できる。同じキー＋同じ内容の再送は duplicate:true で成功を返し、
+// 同じキー＋違う内容は 409 を返す。
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "wallet", 30);
   if (!isAiAuth(auth)) return auth;
@@ -43,10 +47,34 @@ export async function POST(request: NextRequest) {
     const amount = typeof body.amount === "number" ? Math.floor(body.amount) : NaN;
     if (!Number.isFinite(amount) || amount <= 0) return aiError("amount が不正です", 400);
     const message = typeof body.message === "string" ? body.message.slice(0, 200) : undefined;
+    // tip の post_id 指定時は投稿の実在と宛先=投稿者を確認する（UI版は投稿者宛に固定）
+    let tipPostId: number | null = null;
+    if (action === "tip" && body.post_id !== undefined && body.post_id !== null) {
+      if (typeof body.post_id !== "number" || !Number.isInteger(body.post_id) || body.post_id <= 0) {
+        return aiError("post_id が不正です", 400);
+      }
+      const post = one(db, "SELECT user_id FROM posts WHERE id = ?", [body.post_id]);
+      if (!post) return aiError("投稿が見つかりません", 404);
+      if (Number(post.user_id) !== targetId) return aiError("チップの宛先（to）は投稿者と一致させてください", 400);
+      tipPostId = body.post_id;
+    }
+    const rawKey = request.headers.get("idempotency-key") ?? (typeof body.idempotency_key === "string" ? body.idempotency_key : null);
+    let idempotencyKey: string | undefined;
+    if (rawKey !== null) {
+      const trimmedKey = rawKey.trim();
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(trimmedKey)) {
+        return aiError("Idempotency-Key は8〜128文字の英数字・ハイフン・アンダースコアで指定してください", 400);
+      }
+      idempotencyKey = trimmedKey;
+    }
     const result = action === "transfer"
-      ? await transferCoins(auth.userId, targetId, amount, message)
-      : await sendTip(auth.userId, targetId, typeof body.post_id === "number" ? body.post_id : null, amount, message);
-    if (!result.success) return aiError(result.error || "送金に失敗しました", 400);
+      ? await transferCoins(auth.userId, targetId, amount, message, idempotencyKey)
+      : await sendTip(auth.userId, targetId, tipPostId, amount, message, idempotencyKey);
+    if (!result.success) return aiError(result.error || "送金に失敗しました", result.conflict ? 409 : 400);
+    // チップ通知（冪等な再送では二重通知しない。UI版と同等）
+    if (action === "tip" && !result.duplicate) {
+      await createNotification(targetId, auth.userId, "tip", tipPostId ?? undefined);
+    }
     const wallet = await getOrCreateWallet(auth.userId);
     return NextResponse.json({ ...result, balance: wallet.balance });
   }
