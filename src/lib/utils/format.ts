@@ -38,7 +38,7 @@ export const formatTimeRemaining = (endsAt: string): string => {
 
 export const formatJoinDate = (dateString: string): string => {
   const date = parseDbDate(dateString);
-  return `${date.getFullYear()}年${date.getMonth() + 1}月からXを利用しています`;
+  return `${date.getFullYear()}年${date.getMonth() + 1}月からmusetterを利用しています`;
 };
 
 export const formatBirthDate = (dateString: string): string => {

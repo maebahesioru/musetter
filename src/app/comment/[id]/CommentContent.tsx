@@ -201,7 +201,7 @@ export default function CommentDetailPage({ id }: { id: string }) {
           <CommentHeader comment={comment} showConnector={!!parentPost} />
           <p className="text-[17px] text-foreground whitespace-pre-wrap leading-relaxed mb-4">{comment.content}</p>
           {comment.image_url && <div className="mb-4"><MediaDisplay url={comment.image_url} /></div>}
-          <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 pb-3"><span>{formatDate(comment.created_at)}</span><span>·</span><span className="font-bold text-foreground">{formatCount(comment.views_count || 0)}</span><span>件の表示</span></div>
+          <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 pb-3"><span>{formatDate(comment.created_at)}</span><span>·</span><span className="font-bold text-foreground">{formatCount(comment.views_count || 0) || "0"}</span><span>件の表示</span></div>
           <CommentActions comment={comment} showRetweetMenu={showRetweetMenu} setShowRetweetMenu={setShowRetweetMenu} showShareMenu={showShareMenu} setShowShareMenu={setShowShareMenu} onLike={handleLike} onDislike={handleDislike} onRetweet={handleRetweet} onBookmark={handleBookmark} onDelete={currentUserId !== null && comment.user_id === currentUserId ? handleDeleteComment : undefined} onReply={() => replyInputRef.current?.focus()} />
           <ReplyInput avatarUrl={currentUserAvatar} value={replyText} onChange={setReplyText} onSubmit={handleSubmitReply} isSubmitting={isSubmittingReply} inputRef={replyInputRef} />
           {replies.length > 0 && <div>{replies.map((reply) => <ReplyItem key={reply.id} reply={reply} canDelete={currentUserId !== null && reply.user_id === currentUserId} onDelete={() => handleDeleteReply(reply.id)} />)}</div>}

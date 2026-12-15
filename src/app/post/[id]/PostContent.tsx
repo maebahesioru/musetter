@@ -626,7 +626,7 @@ export default function PostDetailPage({ id }: { id: string }) {
           <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 border-b border-border pb-3">
             <span>{formatDate(post.created_at)}</span>
             <span>·</span>
-            <span className="font-bold text-foreground">{formatCount(post.views_count)}</span>
+            <span className="font-bold text-foreground">{formatCount(post.views_count) || "0"}</span>
             <span>件の表示</span>
           </div>
 

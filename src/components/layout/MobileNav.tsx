@@ -52,7 +52,7 @@ export function MobileNav() {
           >
             <div className="relative">
               <item.icon className={`h-6 w-6 ${isActive(item.href) ? "stroke-[2.5]" : ""}`} aria-hidden="true" />
-              {"badge" in item && item.badge && item.badge > 0 && (
+              {"badge" in item && !!item.badge && item.badge > 0 && (
                 <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] font-bold text-white flex items-center justify-center" aria-label={`${item.badge}件の未読`}>
                   {item.badge > 9 ? "9+" : item.badge}
                 </span>

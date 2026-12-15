@@ -263,7 +263,7 @@ export function Sidebar() {
                     >
                         <div className="relative">
                             <item.icon className="h-7 w-7" strokeWidth={2.5} />
-                            {"badge" in item && item.badge && (
+                            {"badge" in item && !!item.badge && (
                                 <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1d9bf0] px-1 text-[11px] font-bold text-white">
                                     {item.badge > 99 ? "99+" : item.badge}
                                 </span>
