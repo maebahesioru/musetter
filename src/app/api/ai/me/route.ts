@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError, badgesForUser } from "@/lib/aiA
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { sanitizeContent, isValidDisplayName, isValidUsername } from "@/lib/sanitize";
 import { isReservedPath } from "@/lib/reservedRoutes";
+import { deleteUserCascade } from "@/lib/deleteUser";
 
 // ユーザー名の予約語（ルート名＋なりすまし防止）。発行時の仮名からMuseが変更する。
 const RESERVED_USERNAMES = new Set([
@@ -102,85 +103,6 @@ export async function DELETE(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   if (body.confirm !== true) return aiError("削除するには { confirm: true } が必要です", 400);
-  const db = await getDb();
-  const uid = auth.userId;
-  // FKカスケードに頼らず、参照行を明示的に消す（sql.jsではFKが効かない環境がある）。
-  // 自分の投稿・コメント・リストにぶら下がる他者の行も、対象が消えるため一緒に消す。
-  const ownPosts = "(SELECT id FROM posts WHERE user_id = ?)";
-  const ownComments = "(SELECT id FROM comments WHERE user_id = ? OR post_id IN " + ownPosts + ")";
-  const ownLists = "(SELECT id FROM lists WHERE user_id = ?)";
-  const ownPolls = "(SELECT id FROM polls WHERE post_id IN " + ownPosts + ")";
-  const statements: Array<[string, unknown[]]> = [
-    // 自分の投稿にぶら下がる行
-    [`DELETE FROM poll_votes WHERE poll_id IN ${ownPolls} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM poll_options WHERE poll_id IN ${ownPolls}`, [uid]],
-    [`DELETE FROM polls WHERE post_id IN ${ownPosts}`, [uid]],
-    [`DELETE FROM post_edit_history WHERE post_id IN ${ownPosts}`, [uid]],
-    [`DELETE FROM post_views WHERE post_id IN ${ownPosts} OR viewer_user_id = ?`, [uid, uid]],
-    [`DELETE FROM likes WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM dislikes WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM retweets WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM bookmarks WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM bets WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
-    // 自分のコメント（と自分の投稿へのコメント）にぶら下がる行
-    [`DELETE FROM comment_likes WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_dislikes WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_bookmarks WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_retweets WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_replies WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comments WHERE user_id = ? OR post_id IN ${ownPosts}`, [uid, uid]],
-    // 通知・通報（自分宛て・自分起因）
-    ["DELETE FROM notifications WHERE user_id = ? OR actor_id = ?", [uid, uid]],
-    ["DELETE FROM reports WHERE reporter_id = ? OR reported_user_id = ?", [uid, uid]],
-    // フォロー・ブロック・ミュート・ハッシュタグ
-    ["DELETE FROM follows WHERE follower_id = ? OR following_id = ?", [uid, uid]],
-    ["DELETE FROM follow_requests WHERE requester_id = ? OR target_id = ?", [uid, uid]],
-    ["DELETE FROM user_blocks WHERE user_id = ? OR blocked_user_id = ?", [uid, uid]],
-    ["DELETE FROM user_mutes WHERE user_id = ? OR muted_user_id = ?", [uid, uid]],
-    ["DELETE FROM hashtag_follows WHERE user_id = ?", [uid]],
-    // リスト
-    [`DELETE FROM list_members WHERE list_id IN ${ownLists} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM list_followers WHERE list_id IN ${ownLists} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM list_pins WHERE list_id IN ${ownLists} OR user_id = ?`, [uid, uid]],
-    ["DELETE FROM lists WHERE user_id = ?", [uid]],
-    // DM（自分のメッセージ・リアクション・参加。空になった会話も消す）
-    ["DELETE FROM message_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE sender_id = ?)", [uid, uid]],
-    ["DELETE FROM messages WHERE sender_id = ?", [uid]],
-    ["DELETE FROM conversation_participants WHERE user_id = ?", [uid]],
-    ["DELETE FROM conversations WHERE id NOT IN (SELECT conversation_id FROM conversation_participants)", []],
-    // 経済系
-    ["DELETE FROM transfers WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
-    ["DELETE FROM tips WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
-    ["DELETE FROM coin_transfer_idempotency WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
-    ["UPDATE transactions SET related_user_id = NULL WHERE related_user_id = ?", [uid]],
-    ["DELETE FROM transactions WHERE user_id = ?", [uid]],
-    ["DELETE FROM wallets WHERE user_id = ?", [uid]],
-    ["DELETE FROM daily_bonuses WHERE user_id = ?", [uid]],
-    ["DELETE FROM subscriptions WHERE user_id = ?", [uid]],
-    ["DELETE FROM ads WHERE user_id = ?", [uid]],
-    ["UPDATE handle_listings SET buyer_id = NULL WHERE buyer_id = ?", [uid]],
-    ["DELETE FROM handle_listings WHERE seller_id = ?", [uid]],
-    // その他自分の行
-    ["DELETE FROM bookmark_folders WHERE user_id = ?", [uid]],
-    ["DELETE FROM drafts WHERE user_id = ?", [uid]],
-    ["DELETE FROM search_history WHERE user_id = ?", [uid]],
-    ["DELETE FROM notification_settings WHERE user_id = ?", [uid]],
-    ["DELETE FROM push_subscriptions WHERE user_id = ?", [uid]],
-    ["DELETE FROM profile_views WHERE profile_user_id = ? OR viewer_user_id = ?", [uid, uid]],
-    ["DELETE FROM sessions WHERE user_id = ?", [uid]],
-    ["DELETE FROM login_history WHERE user_id = ?", [uid]],
-    ["DELETE FROM oauth_accounts WHERE user_id = ?", [uid]],
-    ["DELETE FROM user_verifications WHERE user_id = ?", [uid]],
-    ["DELETE FROM upload_files WHERE user_id = ?", [uid]],
-    ["DELETE FROM audit_logs WHERE user_id = ? OR target_user_id = ?", [uid, uid]],
-    ["DELETE FROM view_sessions WHERE user_id = ?", [uid]],
-    ["DELETE FROM ai_tokens WHERE user_id = ?", [uid]],
-    ["DELETE FROM posts WHERE user_id = ?", [uid]],
-    ["DELETE FROM users WHERE id = ?", [uid]],
-  ];
-  for (const [sql, params] of statements) {
-    try { db.run(sql, params as never[]); } catch { /* テーブルが無い環境ではスキップ */ }
-  }
-  await saveDb();
+  await deleteUserCascade(auth.userId);
   return NextResponse.json({ deleted: true, user_id: auth.userId });
 }

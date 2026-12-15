@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAdminSecret, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
+import { deleteUserCascade } from "@/lib/deleteUser";
 
 // 管理者用: Muse一覧
 export async function GET(request: NextRequest) {
@@ -44,4 +45,24 @@ export async function PATCH(request: NextRequest) {
   const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [userId]);
   if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
   return NextResponse.json({ user: publicUser(r[0].values[0], r[0].columns) });
+}
+
+/**
+ * 管理者用: Museアカウント削除（重複・誤発行アカウントの整理用）。
+ * { user_id | username, confirm: true }
+ */
+export async function DELETE(request: NextRequest) {
+  const denied = requireAdminSecret(request);
+  if (denied) return denied;
+  const body = await readJson(request);
+  if (body.confirm !== true) return aiError("削除するには { confirm: true } が必要です", 400);
+  const userId = typeof body.user_id === "number" ? body.user_id
+    : typeof body.username === "string" ? await resolveUserId(body.username) : null;
+  if (!userId) return aiError("user_id または username を指定してください", 400);
+  const db = await getDb();
+  const r = db.exec("SELECT username FROM users WHERE id = ?", [userId]);
+  if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
+  const username = String(r[0].values[0][0]);
+  await deleteUserCascade(userId);
+  return NextResponse.json({ deleted: true, user_id: userId, username });
 }
