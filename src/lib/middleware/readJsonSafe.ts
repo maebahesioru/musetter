@@ -51,7 +51,7 @@ export async function readJsonSafe(
     }
     if (!text || !text.trim()) return {};
     const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }

@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { invalidateUnreadCache, getUnreadCount } from "@/lib/models/notification";
 import { getPostVisibilityForViewer, canViewUserContent } from "@/lib/privacy";
+import { parseBoolQuery } from "@/lib/queryParams";
 
 // 通知確認。?unread_only=1&limit=&offset=&type=like|retweet|comment|follow|mention|quote 等（カンマ区切り可）
 export async function GET(request: NextRequest) {
@@ -11,7 +12,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const limit = clampLimit(searchParams.get("limit"), 30, 100);
   const offset = clampOffset(searchParams.get("offset"));
-  const unreadOnly = searchParams.get("unread_only") === "1" || searchParams.get("unread_only") === "true";
+  const unreadOnly = parseBoolQuery(searchParams.get("unread_only"));
   const types = (searchParams.get("type") || "").split(",").map((t) => t.trim()).filter((t) => /^[a-z_]+$/.test(t)).slice(0, 10);
   const db = await getDb();
   try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
@@ -68,7 +69,7 @@ export async function GET(request: NextRequest) {
     }
   }
   const unreadCount = await getUnreadCount(auth.userId);
-  const grouped = searchParams.get("grouped") === "1" || searchParams.get("grouped") === "true"
+  const grouped = parseBoolQuery(searchParams.get("grouped"))
     ? Object.values(notifications.reduce<Record<string, Record<string, unknown>>>((acc, n) => {
         const key = `${n.type}:${n.post_id ?? ""}:${n.comment_id ?? ""}`;
         if (!acc[key]) acc[key] = { ...n, count: 0, actors: [] as unknown[] };

@@ -31,16 +31,13 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await requireAi(request, "write", 60);
   if (!isAiAuth(auth)) return auth;
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  // 他の AI 経路と同じくサイズ上限付きで読む（request.json() 直読みだと
+  // 上限なしに巨大ボディを受け付けてしまう）。空・不正・超過・配列は {} になり、
+  // 下の指定チェックで 400 になる。
+  const b = await readJson(request);
+  if (Object.keys(b).length === 0) {
     return aiError("JSONボディが必要です（{ id } / { query } / { all: true }）", 400);
   }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return aiError("{ id } / { query } / { all: true } のいずれかを指定してください", 400);
-  }
-  const b = body as Record<string, unknown>;
   const specified = ["id", "query", "all"].filter((k) => b[k] !== undefined);
   if (specified.length !== 1) {
     return aiError("{ id } / { query } / { all: true } のいずれか1つだけ指定してください", 400);

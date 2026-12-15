@@ -5,6 +5,7 @@ import { sanitizeContent } from "@/lib/sanitize";
 import { rows } from "@/lib/aiOps";
 import { listLimit } from "@/lib/models/shop";
 import { parseAiUploadUrl } from "@/lib/aiPostInput";
+import { parseBoolQuery } from "@/lib/queryParams";
 
 const LIST_SELECT = `l.id, l.user_id, l.name, l.description, l.is_private, l.cover_image_url, l.created_at,
   u.username AS owner_username, u.display_name AS owner_display_name, u.avatar_url,
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
   const db = await getDb();
   const limit = clampLimit(searchParams.get("limit"), 50, 200);
   const offset = clampOffset(searchParams.get("offset"));
-  const mine = searchParams.get("mine") === "1";
+  const mine = parseBoolQuery(searchParams.get("mine"));
   const lists = searchParams.get("type") === "discover"
     ? rows(db, `SELECT ${LIST_SELECT},
         EXISTS(SELECT 1 FROM list_followers f WHERE f.list_id = l.id AND f.user_id = ?) AS is_following,

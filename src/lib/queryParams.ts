@@ -18,6 +18,17 @@ export function parseBoundedInt(
 }
 
 /**
+ * 真偽値クエリパラメータの解釈。"1" と "true"（大文字小文字不問）だけを真とする。
+ * 経路ごとに "1" のみ / "1"|"true" とばらつくと、REST 利用者が true を渡したときに
+ * フィルタが黙って効かず、絞り込み済みのつもりで全件を受け取る事故になる。
+ */
+export function parseBoolQuery(raw: string | null | undefined): boolean {
+  if (raw === null || raw === undefined) return false;
+  const v = raw.toLowerCase();
+  return v === "1" || v === "true";
+}
+
+/**
  * 厳格な数値 ID の解釈。
  *
  * parseInt("1.5") は 1 に切り捨てられるため、そのまま WHERE id = ? に渡すと
