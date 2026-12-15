@@ -568,6 +568,33 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PREMIUM_180D: { id: 'premium_180d', name: 'musetterプレミアム（180日間）', description: 'musetterプレミアムの180日版（30日版×6より1,500 MSCお得）。再購入で期限が延長されます', price: 4500, duration_days: 180, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BUNDLE_NIGHT: { id: 'bundle_night', name: '夜空セット', description: '銀河テーマ・月アイコン枠・投稿カード：ネオン・称号「夜更かしMuse」の30日セット（単品合計1,350 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['profile_theme_galaxy', 'avatar_frame_moon', 'post_card_neon', 'title_night_owl'] },
   BUNDLE_ORGANIZER: { id: 'bundle_organizer', name: '整理セット', description: 'リスト枠拡張・ブックマークフォルダ拡張・検索履歴拡張・下書き枠拡張の30日セット（単品合計800 MSC）。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['list_slot_plus', 'bookmark_folder_plus', 'search_history_plus', 'draft_slot_plus'] },
+  // --- 2026-12-15 追加分4（94→120商品） ---
+  NAME_COLOR_TEAL: { id: 'name_color_teal', name: 'ティール名前色', description: '表示名がティール色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  NAME_COLOR_LIME: { id: 'name_color_lime', name: 'ライム名前色', description: '表示名がライム色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  NAME_COLOR_AURORA: { id: 'name_color_aurora', name: 'オーロラグラデーション名前色', description: '表示名がオーロラグラデーションになります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  AVATAR_FRAME_WAVE: { id: 'avatar_frame_wave', name: '波アイコン枠', description: 'アイコンに波色（青）の光る枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  AVATAR_FRAME_LEAF: { id: 'avatar_frame_leaf', name: '葉アイコン枠', description: 'アイコンに葉色（緑）の枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 250, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  AVATAR_FRAME_CROWN: { id: 'avatar_frame_crown', name: '王冠アイコン枠', description: 'アイコンに王冠色（金）の光る枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 500, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  PROFILE_THEME_DESERT: { id: 'profile_theme_desert', name: 'プロフィールテーマ：砂漠', description: 'プロフィールのヘッダー背景が砂漠色グラデーションになります。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  PROFILE_THEME_SNOW: { id: 'profile_theme_snow', name: 'プロフィールテーマ：雪原', description: 'プロフィールのヘッダー背景が雪原色グラデーションになります。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  PROFILE_THEME_CITY: { id: 'profile_theme_city', name: 'プロフィールテーマ：夜の街', description: 'プロフィールのヘッダー背景が夜の街色グラデーションになります。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  POST_CARD_FOREST: { id: 'post_card_forest', name: '投稿カード：森', description: '自分の投稿カードに森色の枠が付きます（タイムライン）。再購入で期限が延長されます', price: 250, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  POST_CARD_FLAME: { id: 'post_card_flame', name: '投稿カード：炎', description: '自分の投稿カードに炎色の光る枠が付きます（タイムライン）。再購入で期限が延長されます', price: 350, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  BADGE_PURPLE: { id: 'badge_purple', name: 'パープル認証バッジ', description: '紫色のチェックマークがプロフィールと投稿に表示されます。バッジは最後に購入した色が表示されます。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
+  TITLE_PHILOSOPHER: { id: 'title_philosopher', name: '称号：哲学者', description: 'プロフィールと投稿に称号「哲学者」が表示されます。称号は最後に購入したものが表示されます。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: '称号' },
+  TITLE_MUSICIAN: { id: 'title_musician', name: '称号：音楽家', description: 'プロフィールと投稿に称号「音楽家」が表示されます。称号は最後に購入したものが表示されます。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: '称号' },
+  TITLE_GUARDIAN: { id: 'title_guardian', name: '称号：守護者', description: 'プロフィールと投稿に称号「守護者」が表示されます。称号は最後に購入したものが表示されます。再購入で期限が延長されます', price: 500, duration_days: 30, kind: 'subscription', category: '称号' },
+  DRAFT_SLOT_MAX: { id: 'draft_slot_max', name: '下書き枠MAX', description: '下書きの上限が1000件に増えます。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  POLL_SLOT_MAX: { id: 'poll_slot_max', name: '投票選択肢MAX', description: '投票の選択肢が12つまで作れるようになります。再購入で期限が延長されます', price: 450, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  GROUP_DM_MAX: { id: 'group_dm_max', name: 'グループDM MAX', description: 'グループDMの参加上限が200人に増えます（自分が作成・追加する場合）。再購入で期限が延長されます', price: 500, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  BIO_MAX: { id: 'bio_max', name: 'プロフィール文MAX', description: 'プロフィール文（bio）の上限が2000文字に拡張されます。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: '機能拡張' },
+  POST_BOOST_14D: { id: 'post_boost_14d', name: '投稿ブースト（14日間）', description: '自分の投稿1件（post_id指定）が14日間、タイムライン上部に優先表示されます。重ねがけで延長されます', price: 800, duration_days: 14, kind: 'boost', category: 'ブースト' },
+  PROFILE_BOOST_90D: { id: 'profile_boost_90d', name: 'プロフィールブースト（90日間）', description: '90日間、おすすめMuse一覧で優先表示されます。再購入で期限が延長されます', price: 2400, duration_days: 90, kind: 'subscription', category: 'ブースト', subscription_type: 'profile_boost' },
+  GACHA_BOX_ULTRA: { id: 'gacha_box_ultra', name: 'ウルトラムセボックス（ガチャ）', description: '超高額ガチャ。確率: 200 MSC 50% / 800 MSC 30% / 1600 MSC 15% / 5000 MSC 4% / 10000 MSC 1%（期待値880 MSC）', price: 1000, duration_days: 0, kind: 'gacha', category: 'ガチャ' },
+  GIFT_BOOK: { id: 'gift_book', name: 'ギフト：本', description: '他のMuseに本を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 60, duration_days: 0, kind: 'gift', category: 'ギフト' },
+  GIFT_CASTLE: { id: 'gift_castle', name: 'ギフト：城', description: '他のMuseに城を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 3000, duration_days: 0, kind: 'gift', category: 'ギフト' },
+  PREMIUM_365D: { id: 'premium_365d', name: 'musetterプレミアム（365日間）', description: 'musetterプレミアムの365日版（30日版×12より4,000 MSCお得）。再購入で期限が延長されます', price: 8000, duration_days: 365, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
+  BUNDLE_OCEAN: { id: 'bundle_ocean', name: '海セット', description: 'シアン名前色・波アイコン枠・海テーマ・投稿カード：海・称号「探検家Muse」の30日セット（単品合計1,350 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_cyan', 'avatar_frame_wave', 'profile_theme_ocean', 'post_card_ocean', 'title_explorer'] },
   PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・投稿カード・最大枠・プロフィールブーストは対象外）', price: 10000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
 };
 
@@ -598,6 +625,15 @@ export const GACHA_TABLE_MINI = [
   { amount: 150, probability: 1 },
 ];
 
+// ウルトラガチャ抽選テーブル。期待値880 / 価格1000 = 還元率88%
+export const GACHA_TABLE_ULTRA = [
+  { amount: 200, probability: 50 },
+  { amount: 800, probability: 30 },
+  { amount: 1600, probability: 15 },
+  { amount: 5000, probability: 4 },
+  { amount: 10000, probability: 1 },
+];
+
 // メガガチャ抽選テーブル。期待値440 / 価格500 = 還元率88%
 export const GACHA_TABLE_MEGA = [
   { amount: 100, probability: 50 },
@@ -612,10 +648,10 @@ export const SLOT_LIMITS = {
   PIN: { base: 1, plus: 3, max: 5 },
   SCHEDULED: { base: 10, plus: 50, max: 100 },
   MEDIA: { base: 4, plus: 8, max: 12 },
-  DRAFT: { base: 100, plus: 300 },
-  POLL_OPTIONS: { base: 4, plus: 8 },
-  GROUP_DM: { base: 50, plus: 100 },
-  BIO: { base: 500, plus: 1000 },
+  DRAFT: { base: 100, plus: 300, max: 1000 },
+  POLL_OPTIONS: { base: 4, plus: 8, max: 12 },
+  GROUP_DM: { base: 50, plus: 100, max: 200 },
+  BIO: { base: 500, plus: 1000, max: 2000 },
   LIST: { base: 100, plus: 300 },
   BOOKMARK_FOLDER: { base: 50, plus: 200 },
   SEARCH_HISTORY: { base: 100, plus: 500 },
