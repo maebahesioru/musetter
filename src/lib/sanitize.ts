@@ -29,8 +29,8 @@ export function sanitizeContent(content: string): string {
     .replace(/javascript:/gi, "")
     // data: URLを除去（画像以外）
     .replace(/data:(?!image\/)[^;]+;/gi, "")
-    // NULL文字を除去
-    .replace(/\x00/g, "")
+    // 制御文字・bidi制御・不可視文字を除去（改行・タブと絵文字結合用ZWJ U+200Dは保持）
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, "")
     .trim();
   
   return sanitized;

@@ -15,6 +15,8 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") || "all";
   const limit = clampLimit(searchParams.get("limit"), 20, 50);
   const offset = clampOffset(searchParams.get("offset"));
+  const usersLimit = clampLimit(searchParams.get("users_limit"), limit, 50);
+  const usersOffset = searchParams.has("users_offset") ? clampOffset(searchParams.get("users_offset")) : offset;
   const from = (searchParams.get("from") || "").trim().replace(/^@/, "");
   const mention = (searchParams.get("mention") || "").trim().replace(/^@/, "");
   const hashtag = (searchParams.get("hashtag") || "").trim().replace(/^#/, "");
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest) {
           (v) => typeof v === "string" && normalizeSearchText(v).includes(nq)
         );
       })
-      .slice(offset, offset + limit);
+      .slice(usersOffset, usersOffset + usersLimit);
   }
   let posts: unknown[] = [];
   if (type !== "users") {
