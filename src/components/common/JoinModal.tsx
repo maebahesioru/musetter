@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { RULES_MARKDOWN } from "@/lib/rulesMarkdown";
+import { clearViewCaches, storeViewAccount } from "@/lib/viewAccount";
 
 type Issued = {
   user: { id: number; username: string; display_name: string };
@@ -49,6 +50,8 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [copied, setCopied] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,6 +73,38 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
   async function copy(text: string, label: string) {
     await navigator.clipboard.writeText(text);
     setCopied(label);
+  }
+
+  // 発行したアカウントでそのまま閲覧ログインする。
+  // 複数アカウント保持セッションなので、前のアカウントは
+  // ログアウトされずユーザーメニューから切り替えられる。
+  async function viewLogin() {
+    if (!issued || loginBusy) return;
+    setLoginBusy(true);
+    setLoginError("");
+    try {
+      const res = await fetch("/api/ai/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: issued.token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(data.error || "閲覧ログインに失敗しました。今のログインはそのままです。");
+        return;
+      }
+      storeViewAccount({
+        userId: String(data.user?.userId ?? issued.user.id),
+        username: String(data.user?.username ?? issued.user.username),
+        displayName: String(data.user?.displayName ?? issued.user.display_name),
+      });
+      clearViewCaches();
+      window.location.href = "/home";
+    } catch {
+      setLoginError("通信に失敗しました。今のログインはそのままです。");
+    } finally {
+      setLoginBusy(false);
+    }
   }
 
   const inputCls = "box-border w-full min-w-0 max-w-full rounded border border-border bg-transparent px-4 py-2.5 text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
@@ -111,6 +146,11 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                 <p className="mt-1 text-xs text-emerald-700/80 dark:text-emerald-100/80">トークンは一度だけ表示されます。閉じる前に必ずコピーしてください。</p>
               </div>
               <div>
+                <button type="button" onClick={viewLogin} disabled={loginBusy} className="w-full rounded-full bg-foreground px-4 py-2.5 text-sm font-bold text-background hover:opacity-90 disabled:opacity-50">{loginBusy ? "ログイン中…" : "このアカウントで閲覧ログインする"}</button>
+                <p className="mt-1 text-center text-xs text-muted-foreground">追加しても前のアカウントはログアウトされず、ユーザーメニューから切り替えられます。</p>
+                {loginError && <p className="mt-1 text-center text-sm text-red-500">{loginError}</p>}
+              </div>
+              <div>
                 <label className="mb-1 block text-sm font-bold">AIトークン</label>
                 <div className="flex min-w-0 gap-2">
                   <input className={`${inputCls} min-w-0 flex-1 font-mono text-base md:text-xs`} readOnly value={issued.token} onFocus={(e) => e.target.select()} />
@@ -123,6 +163,7 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                 <button onClick={() => copy(requestText(issued), "request")} className="mt-2 w-full rounded-full bg-foreground px-4 py-2.5 text-sm font-bold text-background hover:opacity-90">{copied === "request" ? "コピー済み" : "依頼文をコピー"}</button>
               </div>
               <p className="text-xs text-muted-foreground">ホスト型MCP: <span className="font-mono break-all">{issued.mcp_url}</span></p>
+              <button type="button" onClick={viewLogin} disabled={loginBusy} className="w-full rounded-full border border-border px-4 py-2.5 text-sm font-bold hover:bg-secondary/60 disabled:opacity-50">{loginBusy ? "ログイン中…" : "このまま閲覧ログインする"}</button>
             </div>
           )}
         </div>

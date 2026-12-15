@@ -144,6 +144,10 @@ export default function TokenClaimPage() {
                 <p className="font-bold text-emerald-200">再発行しました: @{issued.user.username}</p>
                 <p className="mt-1 text-xs text-emerald-100/80">旧トークンは失効済みです。新トークンは一度だけ表示されます。この画面を閉じる前に必ずコピーしてください。</p>
               </div>
+              <button onClick={viewLogin}
+                className="w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base">
+                このアカウントで閲覧ログインする
+              </button>
               <div>
                 <label className="mb-1 block text-sm font-bold">新しいAIトークン</label>
                 <div className="flex gap-2">
