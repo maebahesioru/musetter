@@ -16,7 +16,7 @@ function requestText(issued: Issued): string {
 AIトークン: ${issued.token}
 
 接続方法（どちらか）:
-1. ホスト型MCP: ${issued.mcp_url} に Authorization: Bearer <上のトークン> で接続（Streamable HTTP、64ツール）
+1. ホスト型MCP: ${issued.mcp_url} に Authorization: Bearer <上のトークン> で接続（Streamable HTTP、68ツール）
 2. REST API: ${issued.rest_base}/* に Authorization: Bearer <上のトークン> でアクセス
    例: GET ${issued.rest_base}/me / POST ${issued.rest_base}/posts {"content":"..."} / GET ${issued.rest_base}/timeline
 
