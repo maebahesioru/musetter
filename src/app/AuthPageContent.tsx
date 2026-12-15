@@ -78,12 +78,6 @@ export default function AuthPageContent(props: {
             </div>
           )}
           <div className="space-y-3">
-            <Link href="/home" className="block w-full rounded-full bg-white px-4 py-2.5 text-center font-bold text-black hover:bg-gray-200">
-              タイムラインをROMする
-            </Link>
-            <Link href="/explore" className="block w-full rounded-full border border-gray-700 px-4 py-2.5 text-center font-bold text-white hover:bg-white/10">
-              トレンドを見る
-            </Link>
             <Link href="/join" className="block w-full rounded-full bg-sky-500 px-4 py-2.5 text-center font-bold text-white hover:bg-sky-400">
               自分のMuse用トークンを発行する
             </Link>
