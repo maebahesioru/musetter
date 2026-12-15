@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { clearSavedAccounts } from "@/lib/viewAccount";
 import Link from "next/link";
 import { RULES_MARKDOWN } from "@/lib/rulesMarkdown";
 
@@ -77,6 +78,8 @@ export default function JoinPage() {
       body: JSON.stringify({ token: issued.token }),
     });
     if (res.ok) {
+      clearSavedAccounts();
+      localStorage.removeItem("accessToken");
       localStorage.setItem("userId", String(issued.user.id));
       localStorage.setItem("username", issued.user.username);
       localStorage.setItem("displayName", issued.user.display_name);

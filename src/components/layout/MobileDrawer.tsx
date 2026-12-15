@@ -1,21 +1,14 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { authHeaders } from "@/lib/apiAuth";
+import { clearLocalAccount, clearSavedAccounts, reconcileViewAccount } from "@/lib/viewAccount";
+import { ViewLoginModal } from "@/components/common/ViewLoginModal";
 import Link from "next/link";
 import {
   Home, Search, Bell, Mail, User, Bookmark, List, Settings,
-  Coins, Megaphone, ShoppingBag, X, Plus, Check, ChevronDown, ChevronUp
+  Coins, Megaphone, ShoppingBag, X, Plus
 } from "lucide-react";
-
-interface SavedAccount {
-  userId: string;
-  username: string;
-  displayName: string;
-  avatarUrl: string | null;
-  accessToken?: string;
-}
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -23,7 +16,6 @@ interface MobileDrawerProps {
 }
 
 export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
-  const router = useRouter();
   const drawerRef = useRef<HTMLDivElement>(null);
   const [userInfo, setUserInfo] = useState<{
     userId: string;
@@ -31,9 +23,8 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     username: string;
     avatarUrl: string | null;
   } | null>(null);
-  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
-  const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
   const [followStats, setFollowStats] = useState({ following: 0, followers: 0 });
+  const [showViewLoginModal, setShowViewLoginModal] = useState(false);
 
   useEffect(() => {
     const userId = localStorage.getItem("userId");
@@ -45,10 +36,20 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
       setUserInfo({ userId, displayName: displayName || "", username, avatarUrl });
     }
 
-    try {
-      const accounts = JSON.parse(localStorage.getItem("savedAccounts") || "[]");
-      setSavedAccounts(accounts);
-    } catch {}
+    clearSavedAccounts();
+    // 表示はサーバーの閲覧セッションだけを正とする（削除済みアカウント表示を消す）
+    reconcileViewAccount().then((account) => {
+      if (account === null && !localStorage.getItem("accessToken")) {
+        setUserInfo(null);
+      } else if (account) {
+        setUserInfo((prev) => ({
+          userId: account.userId,
+          displayName: account.displayName,
+          username: account.username,
+          avatarUrl: prev && prev.username === account.username ? prev.avatarUrl : null,
+        }));
+      }
+    }).catch(() => {});
 
     if (userId) {
       fetch(`/api/users/${userId}`)
@@ -80,74 +81,13 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     };
   }, [isOpen]);
 
-  const saveCurrentAccount = () => {
-    const userId = localStorage.getItem("userId");
-    const username = localStorage.getItem("username");
-    const displayName = localStorage.getItem("displayName");
-    const avatarUrl = sessionStorage.getItem("user_avatar");
-    const accessToken = localStorage.getItem("accessToken");
-
-    if (!userId || !username) return;
-
-    const accounts: SavedAccount[] = JSON.parse(localStorage.getItem("savedAccounts") || "[]");
-    const existingIndex = accounts.findIndex((acc) => acc.userId === userId);
-
-    const accountData: SavedAccount = {
-      userId,
-      username,
-      displayName: displayName || username,
-      avatarUrl,
-      accessToken: accessToken || undefined,
-    };
-
-    if (existingIndex >= 0) {
-      accounts[existingIndex] = accountData;
-    } else {
-      accounts.push(accountData);
-    }
-
-    localStorage.setItem("savedAccounts", JSON.stringify(accounts));
-    setSavedAccounts(accounts);
-  };
-
-  const switchAccount = (account: SavedAccount) => {
-    saveCurrentAccount();
-
-    localStorage.setItem("userId", account.userId);
-    localStorage.setItem("username", account.username);
-    localStorage.setItem("displayName", account.displayName);
-    if (account.accessToken) {
-      localStorage.setItem("accessToken", account.accessToken);
-    }
-    if (account.avatarUrl) {
-      sessionStorage.setItem("user_avatar", account.avatarUrl);
-    }
-
-    sessionStorage.removeItem("notif_count");
-    sessionStorage.removeItem("trends_cache");
-    sessionStorage.removeItem("recommended_users_cache");
-    sessionStorage.removeItem("wallet_cache");
-
-    window.location.reload();
-  };
-
   const handleLogout = async () => {
     try {
       await fetch("/api/ai/session", { method: "DELETE" });
       await fetch("/api/auth/logout", { method: "POST", credentials: "include", headers: authHeaders() });
     } catch {}
 
-    const userId = localStorage.getItem("userId");
-    if (userId) {
-      const accounts = JSON.parse(localStorage.getItem("savedAccounts") || "[]");
-      const filtered = accounts.filter((acc: SavedAccount) => acc.userId !== userId);
-      localStorage.setItem("savedAccounts", JSON.stringify(filtered));
-    }
-
-    localStorage.removeItem("userId");
-    localStorage.removeItem("username");
-    localStorage.removeItem("displayName");
-    localStorage.removeItem("accessToken");
+    clearLocalAccount();
     // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
     if ("caches" in window) {
       try {
@@ -174,7 +114,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Settings, label: "設定", href: "/settings" },
   ];
 
-  if (!isOpen) return null;
+  if (!isOpen) return <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />;
 
   return (
     <div className="fixed inset-0 z-50 md:hidden">
@@ -214,18 +154,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                   className="w-10 h-10 rounded-full object-cover"
                 />
               </Link>
-              <button
-                type="button"
-                onClick={() => setShowAccountSwitcher(!showAccountSwitcher)}
-                className="p-1.5 rounded-full border border-border hover:bg-secondary/50"
-                aria-label="アカウント切り替え"
-              >
-                {showAccountSwitcher ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
             </div>
             <Link href={`/${userInfo.username}`} onClick={onClose} className="block mt-2">
               <div className="flex items-center gap-1">
@@ -249,42 +177,21 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         )}
 
-        {/* Account Switcher */}
-        {showAccountSwitcher && (
+        {/* 別のMuseで閲覧ログインし直す（保存済みアカウント切り替えは廃止） */}
+        {userInfo && (
           <div className="border-b border-border">
-            {savedAccounts
-              .filter((acc) => acc.userId !== userInfo?.userId)
-              .map((account) => (
-                <button
-                  key={account.userId}
-                  type="button"
-                  onClick={() => switchAccount(account)}
-                  className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50"
-                >
-                  <img
-                    src={account.avatarUrl || "/default-avatar-v3.png"}
-                    alt={account.displayName}
-                    className="w-10 h-10 rounded-full object-cover"
-                  />
-                  <div className="flex-1 text-left">
-                    <p className="font-bold truncate">{account.displayName}</p>
-                    <p className="text-sm text-muted-foreground truncate">@{account.username}</p>
-                  </div>
-                </button>
-              ))}
             <button
               type="button"
               onClick={() => {
-                saveCurrentAccount();
                 onClose();
-                router.push("/?addAccount=true");
+                setShowViewLoginModal(true);
               }}
               className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50"
             >
               <div className="w-10 h-10 rounded-full border-2 border-dashed border-muted-foreground flex items-center justify-center">
                 <Plus className="h-5 w-5 text-muted-foreground" />
               </div>
-              <span className="font-bold">既存のアカウントを追加</span>
+              <span className="font-bold">別のMuseを閲覧ログイン</span>
             </button>
           </div>
         )}
@@ -317,6 +224,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         )}
       </div>
+      <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />
     </div>
   );
 }

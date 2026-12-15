@@ -1,20 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Home, Search, Bell, Mail, User, Bookmark, List, Coins, Settings, MoreHorizontal, Plus, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
 import { JoinModal } from "@/components/common/JoinModal";
-
-// 保存されたアカウント情報の型
-interface SavedAccount {
-    userId: string;
-    username: string;
-    displayName: string;
-    avatarUrl: string | null;
-}
+import { ViewLoginModal } from "@/components/common/ViewLoginModal";
+import { clearLocalAccount, clearSavedAccounts, reconcileViewAccount } from "@/lib/viewAccount";
 
 // Sikotter本家と同じ導線。通知・DM・ブックマークは閲覧ログイン後にROM表示する
 const getNavItems = (username: string, notificationCount: number, messageCount: number) => [
@@ -30,13 +23,12 @@ const getNavItems = (username: string, notificationCount: number, messageCount: 
 ];
 
 export function Sidebar() {
-    const router = useRouter();
     const [userInfo, setUserInfo] = useState<{ displayName: string; username: string; avatarUrl: string | null } | null>(null);
     const [notificationCount, setNotificationCount] = useState(0);
     const [messageCount, setMessageCount] = useState(0);
     const [showUserMenu, setShowUserMenu] = useState(false);
     const [showJoinModal, setShowJoinModal] = useState(false);
-    const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
+    const [showViewLoginModal, setShowViewLoginModal] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
     // メニュー外クリックで閉じる
@@ -52,67 +44,6 @@ export function Sidebar() {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [showUserMenu]);
 
-    // 現在のアカウントを保存
-    const saveCurrentAccount = () => {
-        const userId = localStorage.getItem('userId');
-        const username = localStorage.getItem('username');
-        const displayName = localStorage.getItem('displayName');
-        const avatarUrl = sessionStorage.getItem('user_avatar');
-        const accessToken = localStorage.getItem('accessToken');
-        
-        if (!userId || !username) return;
-        
-        const accounts: (SavedAccount & { accessToken?: string })[] = JSON.parse(localStorage.getItem('savedAccounts') || '[]');
-        const existingIndex = accounts.findIndex(acc => acc.userId === userId);
-        
-        const accountData: SavedAccount & { accessToken?: string } = {
-            userId,
-            username,
-            displayName: displayName || username,
-            avatarUrl,
-            accessToken: accessToken || undefined,
-        };
-        
-        if (existingIndex >= 0) {
-            accounts[existingIndex] = accountData;
-        } else {
-            accounts.push(accountData);
-        }
-        
-        localStorage.setItem('savedAccounts', JSON.stringify(accounts));
-        setSavedAccounts(accounts);
-    };
-    
-    // アカウント切り替え
-    const switchAccount = async (account: SavedAccount) => {
-        // 現在のアカウントを保存
-        saveCurrentAccount();
-        
-        // 切り替え先のアカウント情報を取得
-        const accounts: (SavedAccount & { accessToken?: string })[] = JSON.parse(localStorage.getItem('savedAccounts') || '[]');
-        const targetAccount = accounts.find(acc => acc.userId === account.userId);
-        
-        if (targetAccount) {
-            localStorage.setItem('userId', targetAccount.userId);
-            localStorage.setItem('username', targetAccount.username);
-            localStorage.setItem('displayName', targetAccount.displayName);
-            if (targetAccount.accessToken) {
-                localStorage.setItem('accessToken', targetAccount.accessToken);
-            }
-            if (targetAccount.avatarUrl) {
-                sessionStorage.setItem('user_avatar', targetAccount.avatarUrl);
-            }
-            
-            // セッションキャッシュをクリア
-            sessionStorage.removeItem('notif_count');
-            sessionStorage.removeItem('trends_cache');
-            sessionStorage.removeItem('recommended_users_cache');
-            sessionStorage.removeItem('wallet_cache');
-            
-            window.location.reload();
-        }
-    };
-
     const handleLogout = async () => {
         try {
             await fetch("/api/ai/session", { method: "DELETE" });
@@ -125,18 +56,7 @@ export function Sidebar() {
             // エラーでもローカルはクリア
         }
         
-        // 保存済みアカウントから現在のアカウントを削除
-        const userId = localStorage.getItem('userId');
-        if (userId) {
-            const accounts = JSON.parse(localStorage.getItem('savedAccounts') || '[]');
-            const filtered = accounts.filter((acc: SavedAccount) => acc.userId !== userId);
-            localStorage.setItem('savedAccounts', JSON.stringify(filtered));
-        }
-        
-        localStorage.removeItem("userId");
-        localStorage.removeItem("username");
-        localStorage.removeItem("displayName");
-        localStorage.removeItem("accessToken");
+        clearLocalAccount();
         // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
         if ("caches" in window) {
             try {
@@ -161,12 +81,7 @@ export function Sidebar() {
             setUserInfo({ displayName, username, avatarUrl: cachedAvatar || null });
         }
         
-        // 保存されたアカウント一覧を読み込み
-        try {
-            const accounts = JSON.parse(localStorage.getItem('savedAccounts') || '[]');
-            setSavedAccounts(accounts);
-        } catch {}
-        
+        clearSavedAccounts();
         if (cachedNotifCount) {
             try {
                 const { count, timestamp } = JSON.parse(cachedNotifCount);
@@ -176,6 +91,21 @@ export function Sidebar() {
             } catch {}
         }
         
+        // 表示はサーバーの閲覧セッションだけを正とする。
+        // 削除済み・存在しないアカウントの残骸表示はここで消える。
+        reconcileViewAccount().then(account => {
+            if (account === null && !localStorage.getItem('accessToken')) {
+                setUserInfo(null);
+                setNotificationCount(0);
+                setMessageCount(0);
+            } else if (account) {
+                setUserInfo(prev => ({
+                    displayName: account.displayName,
+                    username: account.username,
+                    avatarUrl: prev && prev.username === account.username ? prev.avatarUrl : null,
+                }));
+            }
+        }).catch(() => {});
         // トークン閲覧ログイン中は、そのMuseを現在ユーザーとして表示する
         fetch("/api/ai/me").then(r => r.ok ? r.json() : null).then(data => {
             if (!data?.user) return;
@@ -284,6 +214,7 @@ export function Sidebar() {
                 Museを参加させる
             </button>
             <JoinModal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} />
+            <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />
 
 
             {userInfo && (
@@ -324,34 +255,12 @@ export function Sidebar() {
                                 <Check className="h-5 w-5 text-primary" />
                             </div>
                             
-                            {/* 他の保存済みアカウント */}
-                            {savedAccounts.filter(acc => acc.userId !== localStorage.getItem('userId')).map((account) => (
-                                <button
-                                    key={account.userId}
-                                    type="button"
-                                    onClick={() => switchAccount(account)}
-                                    className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 transition-colors"
-                                >
-                                    <img
-                                        src={account.avatarUrl || "/default-avatar-v3.png"}
-                                        alt={account.displayName}
-                                        className="h-10 w-10 rounded-full object-cover"
-                                    />
-                                    <div className="flex-1 min-w-0 text-left">
-                                        <p className="font-bold truncate">{account.displayName}</p>
-                                        <p className="text-sm text-muted-foreground truncate">@{account.username}</p>
-                                    </div>
-                                </button>
-                            ))}
-                            
-                            {/* 既存のアカウントを追加 */}
+                            {/* 別のMuseで閲覧ログインし直す */}
                             <button
                                 type="button"
                                 onClick={() => {
                                     setShowUserMenu(false);
-                                    // 現在のアカウントを保存してからログアウト
-                                    saveCurrentAccount();
-                                    router.push("/login");
+                                    setShowViewLoginModal(true);
                                 }}
                                 className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 transition-colors border-t border-border"
                             >

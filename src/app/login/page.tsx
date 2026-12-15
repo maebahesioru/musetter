@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { clearSavedAccounts } from "@/lib/viewAccount";
 import Link from "next/link";
 
 // Sikotter本家のログイン（AuthModal）と同じ見た目。中身はトークン閲覧ログイン。
@@ -21,6 +22,8 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok) { setError(data.error || "ログインに失敗しました"); return; }
       if (data.user) {
+        clearSavedAccounts();
+        localStorage.removeItem("accessToken");
         localStorage.setItem("userId", String(data.user.userId));
         localStorage.setItem("username", data.user.username);
         localStorage.setItem("displayName", data.user.displayName);

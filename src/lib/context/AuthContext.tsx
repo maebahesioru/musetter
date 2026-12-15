@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { installAuthFetchInterceptor, refreshSessionTokens, AUTH_TOKEN_REFRESHED_EVENT } from "@/lib/authFetchInterceptor";
 import { detachDevicePushSubscription } from "@/lib/pushClient";
+import { clearSavedAccounts, reconcileViewAccount } from "@/lib/viewAccount";
 
 interface User {
   id: number;
@@ -127,6 +128,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setIsLoading(false);
 
+    // 閲覧ログイン表示はサーバーセッションを正とする。
+    // 削除済み・存在しないアカウントが localStorage に残っていても消える。
+    reconcileViewAccount().then((account) => {
+      if (account === null && !localStorage.getItem("accessToken")) {
+        setUser(null);
+        setAccessToken(null);
+      } else if (account && account.userId !== userId) {
+        setUser({ id: parseInt(account.userId), username: account.username, displayName: account.displayName, avatarUrl: null });
+      }
+    }).catch(() => {});
+
     // トークンがあれば設定、なければリフレッシュを試みる（バックグラウンド）
     // CSRFトークンがない場合もリフレッシュを試みる
     const csrfToken = document.cookie
@@ -167,6 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           localStorage.removeItem("username");
           localStorage.removeItem("displayName");
           localStorage.removeItem("accessToken");
+          clearSavedAccounts();
           setUser(null);
           setAccessToken(null);
         }
@@ -203,24 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setUser({ id: userId, username, displayName, avatarUrl: null });
     
-    // アカウントを保存済みリストに追加
-    try {
-      const accounts = JSON.parse(localStorage.getItem('savedAccounts') || '[]');
-      const existingIndex = accounts.findIndex((acc: { userId: string }) => acc.userId === userId.toString());
-      const accountData = {
-        userId: userId.toString(),
-        username,
-        displayName,
-        avatarUrl: null,
-        accessToken: token,
-      };
-      if (existingIndex >= 0) {
-        accounts[existingIndex] = accountData;
-      } else {
-        accounts.push(accountData);
-      }
-      localStorage.setItem('savedAccounts', JSON.stringify(accounts));
-    } catch {}
+    clearSavedAccounts();
     
     // CSRFトークンがない場合はリフレッシュを試みる（Cookieを設定するため）
     const csrfToken = document.cookie
@@ -264,6 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("username");
     localStorage.removeItem("displayName");
     localStorage.removeItem("accessToken");
+    clearSavedAccounts();
     setUser(null);
     setAccessToken(null);
   }, [buildLogoutHeaders]);
@@ -284,6 +281,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("username");
     localStorage.removeItem("displayName");
     localStorage.removeItem("accessToken");
+    clearSavedAccounts();
     setUser(null);
     setAccessToken(null);
   }, [buildLogoutHeaders]);
