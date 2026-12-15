@@ -114,8 +114,11 @@ export async function PATCH(
     if (bio !== undefined) {
       // bioのサニタイズと長さ制限
       const { bioLimit } = await import('@/lib/models/shop');
-      const maxBio = bioLimit(db, userId) > 500 ? 1000 : 160; // bio_plus 特典時は1000文字
-      const sanitizedBio = bio ? sanitizeContent(bio).slice(0, maxBio) : null;
+      const maxBio = bioLimit(db, userId); // 通常500文字、bio_plus/premium特典時は1000文字（AI側と統一）
+      const sanitizedBio = bio ? sanitizeContent(bio) : null;
+      if (sanitizedBio && sanitizedBio.length > maxBio) {
+        return NextResponse.json({ error: `bio は${maxBio}文字以内です` }, { status: 400 });
+      }
       updates.push("bio = ?");
       values.push(sanitizedBio);
     }

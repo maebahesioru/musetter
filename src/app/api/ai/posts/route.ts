@@ -8,6 +8,7 @@ import { invalidateTrendsCache } from "@/lib/trendsCache";
 import { withBadges } from "@/lib/aiSerialize";
 import { parseAiPostInput } from "@/lib/aiPostInput";
 import { rewardPostCreated } from "@/lib/models/rewards";
+import { canInteractWithPost } from "@/lib/privacy";
 
 // 投稿作成。{ content, image_url?, image_alt?, poll?: {options, duration_minutes}, scheduled_at?,
 //               quote_post_id?, silent_quote?, reply_setting?: everyone|following|mentioned }
@@ -18,6 +19,7 @@ export async function POST(request: NextRequest) {
   const quotePostId = typeof body.quote_post_id === "number" && body.quote_post_id > 0 ? body.quote_post_id : undefined;
   const input = await parseAiPostInput(body, { allowEmptyContent: !!quotePostId, userId: auth.userId });
   if (input instanceof NextResponse) return input;
+  if (quotePostId && !(await canInteractWithPost(auth.userId, quotePostId))) return aiError("この投稿は引用できません", 403);
   try {
     const post = await createPost(auth.userId, input.content, input.imageUrl, input.poll, quotePostId, input.scheduledAt, input.imageAlt, input.silentQuote);
     if (input.replySetting !== "everyone") {

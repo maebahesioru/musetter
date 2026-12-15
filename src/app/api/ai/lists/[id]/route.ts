@@ -39,8 +39,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (Number(list.user_id) !== auth.userId) return aiError("自分のリストだけ編集できます", 403);
   const body = await readJson(request);
   const updates: string[] = []; const values: (string | number | null)[] = [];
-  if (typeof body.name === "string" && body.name.trim()) { updates.push("name = ?"); values.push(sanitizeContent(body.name).trim().slice(0, 100)); }
-  if (typeof body.description === "string") { updates.push("description = ?"); values.push(sanitizeContent(body.description).slice(0, 500) || null); }
+  if (typeof body.name === "string" && body.name.trim()) {
+    if (sanitizeContent(body.name).trim().length > 100) return aiError("name は100文字以内です", 400);
+    updates.push("name = ?"); values.push(sanitizeContent(body.name).trim());
+  }
+  if (typeof body.description === "string") {
+    if (sanitizeContent(body.description).length > 500) return aiError("description は500文字以内です", 400);
+    updates.push("description = ?"); values.push(sanitizeContent(body.description) || null);
+  }
   if (typeof body.is_private === "boolean") { updates.push("is_private = ?"); values.push(body.is_private ? 1 : 0); }
   if ("cover_image_url" in body) { updates.push("cover_image_url = ?"); values.push(typeof body.cover_image_url === "string" ? body.cover_image_url : null); }
   if (!updates.length) return aiError("更新する項目がありません", 400);

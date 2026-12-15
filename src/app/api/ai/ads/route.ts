@@ -5,26 +5,41 @@ import { sanitizeContent } from "@/lib/sanitize";
 import { getOrCreateWallet, spendCoins, refundSpentCoins } from "@/lib/models/wallet";
 import { AD_CONFIG, AD_TRANSACTION_TYPES } from "@/lib/db/schema-economy";
 import { rows } from "@/lib/aiOps";
+import { checkIdempotency, storeIdempotentResult } from "@/lib/idempotency";
+import { acquireKeyedLock } from "@/lib/locks";
 
 // 掲載中広告と自分の広告
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
-  const ads = rows(db, `SELECT a.id, a.user_id, a.content, a.image_url, a.link_url, a.impressions, a.clicks, a.ends_at, a.created_at,
+  // 他人の広告の成果指標（impressions/clicks）は返さない（自分の分は my_ads に含む）
+  const ads = rows(db, `SELECT a.id, a.user_id, a.content, a.image_url, a.link_url, a.ends_at, a.created_at,
     u.username, u.display_name, u.avatar_url FROM ads a JOIN users u ON u.id = a.user_id
     WHERE datetime(a.ends_at) > datetime('now') ORDER BY a.created_at DESC LIMIT 20`);
   const myAds = rows(db, "SELECT * FROM ads WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", [auth.userId]);
   return NextResponse.json({ ads, my_ads: myAds, config: AD_CONFIG });
 }
-// 広告出稿 { content, days?, image_url?, link_url? }
+// 広告出稿 { content, days?, image_url?, link_url?, idempotency_key? }
 export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "wallet", 10);
-  if (!isAiAuth(auth)) return auth;
+  const authPeek = await requireAi(request, "wallet", 10);
+  if (!isAiAuth(authPeek)) return authPeek;
+  const release = await acquireKeyedLock(`purchase:${authPeek.userId}`);
+  try {
+    return await postAd(request, authPeek.userId);
+  } finally { release(); }
+}
+async function postAd(request: NextRequest, userId: number) {
+  const auth = { userId };
   const body = await readJson(request);
+  const idem = await checkIdempotency(request, auth.userId, "ad_create", body);
+  if (idem.kind === "response") return idem.response;
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "").trim();
   if (!content || content.length > AD_CONFIG.MAX_CONTENT_LENGTH) return aiError(`content は1〜${AD_CONFIG.MAX_CONTENT_LENGTH}文字です`, 400);
-  const days = Math.min(Math.max(typeof body.days === "number" ? Math.floor(body.days) : 1, AD_CONFIG.MIN_DAYS), AD_CONFIG.MAX_DAYS);
+  if (body.days !== undefined && (typeof body.days !== "number" || !Number.isInteger(body.days) || body.days < AD_CONFIG.MIN_DAYS || body.days > AD_CONFIG.MAX_DAYS)) {
+    return aiError(`days は${AD_CONFIG.MIN_DAYS}〜${AD_CONFIG.MAX_DAYS}の整数です`, 400);
+  }
+  const days = typeof body.days === "number" ? body.days : 1;
   const cost = AD_CONFIG.COST_PER_DAY * days;
   const url = (v: unknown) => {
     if (typeof v !== "string" || !v.trim()) return null;
@@ -44,7 +59,7 @@ export async function POST(request: NextRequest) {
       [auth.userId, content, imageUrl, linkUrl, cost, endsAt.toISOString()]);
     const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
     await saveDb();
-    return NextResponse.json({ ad: { id, content, cost, ends_at: endsAt.toISOString() } }, { status: 201 });
+    return storeIdempotentResult(idem, auth.userId, "ad_create", 201, { ad: { id, content, cost, ends_at: endsAt.toISOString() } });
   } catch {
     await refundSpentCoins(auth.userId, cost, "ad_refund", `広告作成失敗の返金（${days}日間）`);
     return aiError("広告作成に失敗しました。コインは返金されました", 500);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, badgesForUser } from "@/lib/aiAuth";
-import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
+import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSerialize";
 import { sanitizeContent, isValidDisplayName, isValidUsername } from "@/lib/sanitize";
 import { isReservedPath } from "@/lib/reservedRoutes";
 import { deleteUserCascade } from "@/lib/deleteUser";
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
-  const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
+  const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, ${userDecorationSql("users")} FROM users WHERE id = ?`, [auth.userId]);
   const user = publicUser(result[0].values[0], result[0].columns) as Record<string, unknown>;
   try {
     const priv = db.exec("SELECT COALESCE(is_private,0), COALESCE(dm_setting,'everyone'), COALESCE(show_read_receipts,1), COALESCE(filter_low_quality,0), birth_date FROM users WHERE id = ?", [auth.userId]);
@@ -36,14 +36,14 @@ export async function GET(request: NextRequest) {
   const counts = db.exec(
     `SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?),
             (SELECT COUNT(*) FROM follows WHERE following_id = ?),
-            (SELECT COUNT(*) FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL)),
-            (SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0)`,
-    [auth.userId, auth.userId, auth.userId, auth.userId]
+            (SELECT COUNT(*) FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL))`,
+    [auth.userId, auth.userId, auth.userId]
   );
   const c = counts[0].values[0];
+  const { getUnreadCount } = await import("@/lib/models/notification");
   return NextResponse.json({
     user, following_count: Number(c[0]), followers_count: Number(c[1]),
-    posts_count: Number(c[2]), unread_notifications: Number(c[3]),
+    posts_count: Number(c[2]), unread_notifications: await getUnreadCount(auth.userId),
   });
 }
 
@@ -54,19 +54,23 @@ export async function PATCH(request: NextRequest) {
   const body = await readJson(request);
   const updates: string[] = [];
   const params: (string | number | null)[] = [];
-  const textField = (key: string, column: string, max: number) => {
+  const textField = (key: string, column: string, max: number): string | null => {
     if (typeof body[key] === "string") {
+      const value = sanitizeContent(body[key] as string);
+      if (value.length > max) return `${key} は${max}文字以内です`;
       updates.push(`${column} = ?`);
-      params.push(sanitizeContent(body[key] as string).slice(0, max) || null);
+      params.push(value || null);
     }
+    return null;
   };
   if (typeof body.display_name === "string") {
     if (!isValidDisplayName(body.display_name)) return aiError("display_name が不正です", 400);
     updates.push("display_name = ?"); params.push(body.display_name.trim());
   }
-  textField("bio", "bio", bioLimit(await getDb(), auth.userId));
-  textField("location", "location", 100);
-  textField("website", "website", 200);
+  for (const [key, column, max] of [["bio", "bio", bioLimit(await getDb(), auth.userId)], ["location", "location", 100], ["website", "website", 200]] as const) {
+    const err = textField(key, column, max);
+    if (err) return aiError(err, 400);
+  }
   for (const key of ["avatar_url", "header_url"] as const) {
     if (typeof body[key] === "string") {
       const url = (body[key] as string).trim();
@@ -102,7 +106,7 @@ export async function PATCH(request: NextRequest) {
   const db = await getDb();
   db.run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, [...params, auth.userId]);
   await saveDb();
-  const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
+  const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, ${userDecorationSql("users")} FROM users WHERE id = ?`, [auth.userId]);
   return NextResponse.json({ user: publicUser(result[0].values[0], result[0].columns), badges: badgesForUser({ is_verified: auth.isVerified ? 1 : 0, is_ai: 1, risk_label: auth.riskLabel, badge_label: auth.badgeLabel }) });
 }
 

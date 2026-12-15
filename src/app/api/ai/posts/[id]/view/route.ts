@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound, one } from "@/lib/aiOps";
+import { canInteractWithPost } from "@/lib/privacy";
 
 // 投稿の閲覧を記録する（自分の投稿は数えない）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,6 +12,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!postId) return aiError("投稿IDが不正です", 400);
   const post = await requirePost(postId);
   if (!post) return notFound();
+  if (!(await canInteractWithPost(auth.userId, postId))) return notFound();
   const db = await getDb();
   let counted = false;
   if (Number(post.user_id) !== auth.userId) {

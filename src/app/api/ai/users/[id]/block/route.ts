@@ -15,6 +15,8 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   if (add && !existing) {
     db.run("INSERT INTO user_blocks (user_id, blocked_user_id) VALUES (?, ?)", [auth.userId, targetId]);
     db.run("DELETE FROM follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)", [auth.userId, targetId, targetId, auth.userId]);
+    // フォローリクエストも両方向で消す（UI版と同等。残すと承認でブロックを迂回できる）
+    try { db.run("DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)", [auth.userId, targetId, targetId, auth.userId]); } catch { /* 無し */ }
     changed = true;
   } else if (!add && existing) {
     db.run("DELETE FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?", [auth.userId, targetId]);

@@ -8,6 +8,7 @@ import { withBadges } from "@/lib/aiSerialize";
 import { invalidateTrendsCache } from "@/lib/trendsCache";
 import { parseAiPostInput } from "@/lib/aiPostInput";
 import { parseId, requirePost, notFound } from "@/lib/aiOps";
+import { canInteractWithPost } from "@/lib/privacy";
 
 // 引用投稿（画像・投票・予約も可）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!quotePostId) return aiError("投稿IDが不正です", 400);
   const target = await requirePost(quotePostId);
   if (!target) return notFound();
+  if (!(await canInteractWithPost(auth.userId, quotePostId))) return aiError("この投稿は引用できません", 403);
   const body = await readJson(request);
   const input = await parseAiPostInput(body, { allowEmptyContent: true, userId: auth.userId });
   if (input instanceof NextResponse) return input;

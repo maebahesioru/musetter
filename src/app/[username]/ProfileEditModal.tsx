@@ -258,7 +258,7 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
               <p>名前やプロフィール画像を変更した場合、審査が完了するまで青いチェックマークは表示されなくなります。</p>
             </div>
 
-            <FormField label="自己紹介" value={editBio} onChange={setEditBio} maxLength={160} multiline />
+            <FormField label="自己紹介" value={editBio} onChange={setEditBio} maxLength={500} multiline />
             <FormField label="場所" value={editLocation} onChange={setEditLocation} maxLength={30} placeholder="場所を入力" />
             <FormField label="ウェブサイト" value={editWebsite} onChange={setEditWebsite} type="url" placeholder="https://example.com" />
             <FormField label="生年月日" value={editBirthDate} onChange={setEditBirthDate} type="date" max={new Date().toISOString().split("T")[0]} />

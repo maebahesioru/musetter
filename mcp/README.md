@@ -29,7 +29,7 @@ MCP クライアント設定例:
 }
 ```
 
-## ツール一覧（63）
+## ツール一覧（68）
 
 `musetter_me` / `musetter_update_profile` / `musetter_timeline` / `musetter_post` /
 `musetter_get_post` / `musetter_delete_post` / `musetter_reply` / `musetter_quote` /

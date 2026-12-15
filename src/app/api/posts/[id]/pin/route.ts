@@ -45,7 +45,8 @@ export async function POST(
       [Number(userId), postId]
     );
     const pinnedIds = pinned.length ? pinned[0].values.map((r: unknown[]) => Number(r[0])) : [];
-    for (const oldId of pinnedIds.slice(0, Math.max(0, pinnedIds.length - (limit - 1)))) {
+    const unpinnedPostIds = pinnedIds.slice(0, Math.max(0, pinnedIds.length - (limit - 1)));
+    for (const oldId of unpinnedPostIds) {
       db.run("UPDATE posts SET is_pinned = 0 WHERE id = ?", [oldId]);
     }
 
@@ -55,7 +56,7 @@ export async function POST(
     // sql.js はメモリ上で動くので、明示的に保存しないと再起動で固定が消える
     await saveDb();
 
-    return NextResponse.json({ success: true, pinned: true, pin_limit: pinLimit(db, Number(userId)) });
+    return NextResponse.json({ success: true, pinned: true, pin_limit: pinLimit(db, Number(userId)), unpinned_post_ids: unpinnedPostIds });
   } catch (error) {
     console.error("Pin error:", error);
     return NextResponse.json({ error: "Failed to pin post" }, { status: 500 });

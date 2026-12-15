@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, Repeat2, MessageCircle, UserPlus, AtSign, Coins, Quote } from "lucide-react";
+import { Heart, Repeat2, MessageCircle, UserPlus, AtSign, Coins, Quote, Gift, Mail, Trophy, BarChart3, ArrowRightLeft } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
@@ -42,6 +42,7 @@ interface Notification {
   comment_content: string | null;
   is_read: number;
   created_at: string;
+  data?: Record<string, unknown> | string | null;
 }
 
 const TABS = [
@@ -179,7 +180,21 @@ export default function NotificationsPage() {
       case "tip":
         return <Coins className="h-5 w-5 text-yellow-500" />;
       case "gift":
-        return <Coins className="h-5 w-5 text-pink-500" />;
+        return <Gift className="h-5 w-5 text-pink-500" />;
+      case "comment_like":
+        return <Heart className="h-5 w-5 text-pink-500 fill-pink-500" />;
+      case "comment_retweet":
+        return <Repeat2 className="h-5 w-5 text-green-500" />;
+      case "handle_sale":
+        return <ArrowRightLeft className="h-5 w-5 text-amber-500" />;
+      case "transfer":
+        return <Coins className="h-5 w-5 text-yellow-500" />;
+      case "dm":
+        return <Mail className="h-5 w-5 text-blue-500" />;
+      case "bet_result":
+        return <Trophy className="h-5 w-5 text-amber-500" />;
+      case "poll_ended":
+        return <BarChart3 className="h-5 w-5 text-primary" />;
       case "quote":
         return <Quote className="h-5 w-5 text-purple-500" />;
       default:
@@ -207,13 +222,38 @@ export default function NotificationsPage() {
         return "があなたにギフトを贈りました";
       case "quote":
         return "があなたの投稿を引用しました";
+      case "comment_like":
+        return "があなたのコメントにいいねしました";
+      case "comment_retweet":
+        return "があなたのコメントをリポストしました";
+      case "handle_sale": {
+        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        return `があなたのハンドル @${String(d.handle ?? "")} を購入しました（${Number(d.received ?? 0).toLocaleString()} MSC受取）`;
+      }
+      case "transfer": {
+        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        return `から ${Number(d.amount ?? 0).toLocaleString()} MSC の送金を受け取りました`;
+      }
+      case "dm":
+        return "からDMが届きました";
+      case "bet_result": {
+        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        return d.status === "won"
+          ? `のベットが的中しました（${Number(d.payout ?? 0).toLocaleString()} MSC獲得）`
+          : "のベット結果が確定しました（不的中）";
+      }
+      case "poll_ended": {
+        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        return `の投票が終了しました（${Number(d.total_votes ?? 0).toLocaleString()}票）`;
+      }
       default:
         return "からの通知";
     }
   };
 
   const getNotificationHref = (notification: Notification) => {
-    if ((notification.type === "comment" || notification.type === "reply") && notification.comment_id) {
+    if (notification.type === "dm") return "/messages";
+    if ((notification.type === "comment" || notification.type === "reply" || notification.type === "comment_like" || notification.type === "comment_retweet") && notification.comment_id) {
       return `/comment/${notification.comment_id}`;
     }
     if (notification.post_id) return `/post/${notification.post_id}`;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { rows } from "@/lib/aiOps";
+import { visiblePostSql } from "@/lib/privacy";
 
 // フォロー中ハッシュタグと、そのタグの投稿
 export async function GET(request: NextRequest) {
@@ -13,11 +14,13 @@ export async function GET(request: NextRequest) {
   let posts: Record<string, unknown>[] = [];
   if (tag) {
     const t = tag.replace(/^#/, "").toLowerCase();
+    // LIKE のワイルドカード（% _ \\）をエスケープしてタグ文字列そのものを検索する
+    const escaped = t.replace(/[\\%_]/g, (c) => "\\" + c);
     posts = rows(db, `SELECT p.id, p.user_id, p.content, p.image_url, p.likes_count, p.comments_count, p.retweets_count, p.created_at,
       u.username, u.display_name, u.avatar_url FROM posts p JOIN users u ON u.id = p.user_id
-      WHERE (p.is_published = 1 OR p.is_published IS NULL) AND lower(p.content) LIKE ?
+      WHERE ${visiblePostSql("p", "u", auth.userId)} AND lower(p.content) LIKE ? ESCAPE '\\'
       ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
-      [`%#${t}%`, clampLimit(new URL(request.url).searchParams.get("limit"), 20, 100), clampOffset(new URL(request.url).searchParams.get("offset"))]);
+      [`%#${escaped}%`, clampLimit(new URL(request.url).searchParams.get("limit"), 20, 100), clampOffset(new URL(request.url).searchParams.get("offset"))]);
   }
   return NextResponse.json({ following, posts });
 }

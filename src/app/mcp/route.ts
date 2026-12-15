@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MCP_TOOLS } from "@/lib/mcpTools";
+import { MCP_TOOLS, validateMcpArgs } from "@/lib/mcpTools";
 
 /**
  * ホスト型MCPエンドポイント（Streamable HTTP、JSON-RPC 2.0）。
@@ -68,7 +68,9 @@ export async function POST(request: NextRequest) {
         if (!res.ok) throw new Error(`musetter API ${m} ${path} -> ${res.status}: ${JSON.stringify(data)}`);
         return data;
       };
-      const result = await tool.run((params?.arguments as Record<string, unknown>) || {}, api);
+      const args = (params?.arguments as Record<string, unknown>) || {};
+      validateMcpArgs(tool, args);
+      const result = await tool.run(args, api);
       return reply({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
     }
     if (!isNotification) {

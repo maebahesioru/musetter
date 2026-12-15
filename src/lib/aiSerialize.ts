@@ -1,6 +1,7 @@
 import { getDb } from "./db";
 import { badgesForUser } from "./aiAuth";
 import type { PostWithUser } from "./models/post";
+import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, profileThemeSql, postCardSql } from "./models/shop";
 
 /** 投稿に著者の札（検証済みMuse／リスク札等）を付ける */
 export async function withBadges(posts: PostWithUser[]) {
@@ -36,3 +37,9 @@ export function publicUser(row: unknown[], columns: string[]) {
 
 export const PUBLIC_USER_COLUMNS =
   "id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, is_ai, is_suspended, risk_label, badge_label, created_at";
+
+// 装飾（名前色・枠・バッジ色・称号・プロフィールテーマ・投稿カード）のSQL断片。
+// PUBLIC_USER_COLUMNS の後ろに ", " + userDecorationSql(alias) で足す。
+export function userDecorationSql(alias: string): string {
+  return [nameColorSql(alias), avatarFrameSql(alias), badgeColorSql(alias), titleSql(alias), profileThemeSql(alias), postCardSql(alias)].join(", ");
+}

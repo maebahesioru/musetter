@@ -7,6 +7,8 @@ import { SHOP_TRANSACTION_TYPES, HANDLE_MARKET_CONFIG } from "@/lib/db/schema-ec
 import { handleFeePercent } from "@/lib/models/shop";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
+import { isBlockedBetween } from "@/lib/privacy";
+import { createNotification } from "@/lib/models/notification";
 
 // ハンドルマーケット一覧
 export async function GET(request: NextRequest) {
@@ -96,6 +98,7 @@ export async function POST(request: NextRequest) {
       }
       const sellerId = Number(listing.seller_id);
       if (sellerId === auth.userId) return aiError("自分の出品は買えません", 400);
+      if (await isBlockedBetween(auth.userId, sellerId)) return aiError("ブロック関係の相手のハンドルは購入できません", 403);
       const price = Number(listing.price);
       const handle = String(listing.username);
       const seller = one(db, "SELECT username FROM users WHERE id = ?", [sellerId]);
@@ -128,11 +131,13 @@ export async function POST(request: NextRequest) {
       let swapCompleted = false;
       let cancelledListingIds: number[] = [];
 
-      const listingTxExists = (userId: number, type: string, positive: boolean): boolean => {
+      // 台帳の純額（SUM）で補償要否を判定する。過去の失敗試行の返金行が残っていても、
+      // 今回の課金分が純額に残るため取りこぼさない（存在有無判定の穴）。
+      const listingTxNet = (userId: number, type: string): number => {
         const r = db.exec(
-          `SELECT 1 FROM transactions WHERE user_id = ? AND type = ? AND related_post_id = ? AND amount ${positive ? ">" : "<"} 0 LIMIT 1`,
+          "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE user_id = ? AND type = ? AND related_post_id = ?",
           [userId, type, listingId]);
-        return r.length > 0 && r[0].values.length > 0;
+        return r.length && r[0].values.length ? Number(r[0].values[0][0]) : 0;
       };
       const resetListingToActive = async (): Promise<boolean> => {
         try {
@@ -181,20 +186,24 @@ export async function POST(request: NextRequest) {
         db.run("UPDATE handle_listings SET status = 'cancelled', updated_at = datetime('now') WHERE seller_id = ? AND status = 'active'", [auth.userId]);
 
         await saveDb();
+        await createNotification(sellerId, auth.userId, "handle_sale", undefined, undefined,
+          { data: { handle, price, received: sellerReceives, fee } });
         return NextResponse.json({ purchased: handle, price, new_username: handle, old_username: buyerUsername, fee_percent: feePercent });
       } catch (operationError) {
         console.error("Handle purchase operation error:", operationError);
         // 会計は throw しても内部で巻き戻る場合があるため、取引行を見て補償要否を決める
-        spent = listingTxExists(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, false)
-          && !listingTxExists(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, true);
-        credited = listingTxExists(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE, true)
-          && !listingTxExists(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE, false);
+        const purchaseNet = listingTxNet(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE);
+        const saleNet = listingTxNet(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE);
+        spent = purchaseNet < 0;
+        credited = saleNet > 0;
+        const refundAmount = Math.abs(purchaseNet);
+        const reverseAmount = saleNet;
 
         const restored = (swapAttempted || swapCompleted) ? restoreUsernames() : true;
         let refunded = true;
         if (spent) {
           try {
-            await refundSpentCoins(auth.userId, price, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
+            await refundSpentCoins(auth.userId, refundAmount, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
               `ハンドル @${handle} 購入失敗の返金`, sellerId, listingId);
             spent = false;
           } catch (e) { console.error("Handle buyer refund error:", e); refunded = false; }
@@ -202,7 +211,7 @@ export async function POST(request: NextRequest) {
         let reversed = true;
         if (credited) {
           try {
-            await reverseEarnedCoins(sellerId, sellerReceives, SHOP_TRANSACTION_TYPES.HANDLE_SALE,
+            await reverseEarnedCoins(sellerId, reverseAmount, SHOP_TRANSACTION_TYPES.HANDLE_SALE,
               `ハンドル @${handle} 売却失敗の返金`, auth.userId, listingId);
             credited = false;
           } catch (e) { console.error("Handle seller reversal error:", e); reversed = false; }

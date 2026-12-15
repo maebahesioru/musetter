@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { getPollByPostId } from "@/lib/models/poll";
 import { parseDbDate } from "@/lib/utils/date";
 import { parseId, requirePost, notFound, one } from "@/lib/aiOps";
+import { canInteractWithPost, getPostVisibilityForViewer } from "@/lib/privacy";
 
 // 投票の取得
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,7 +12,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!isAiAuth(auth)) return auth;
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
-  if (!(await requirePost(postId))) return notFound();
+  const vis = await getPostVisibilityForViewer(auth.userId, postId);
+  if (!vis.exists || !vis.visible) return notFound();
   const poll = await getPollByPostId(postId, auth.userId);
   if (!poll) return aiError("この投稿に投票はありません", 404);
   return NextResponse.json({ poll });
@@ -24,6 +26,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   if (!(await requirePost(postId))) return notFound();
+  if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投票には参加できません", 403);
   const body = await readJson(request);
   const optionId = typeof body.option_id === "number" ? body.option_id : typeof body.optionId === "number" ? body.optionId : null;
   if (!optionId || !Number.isInteger(optionId) || optionId <= 0) return aiError("option_id が不正です", 400);

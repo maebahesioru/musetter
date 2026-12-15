@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { Database } from "sql.js";
 import { isUploadReferenced, resolveUploadPath } from "./uploadCleanup";
+import { refundActiveBetsSync } from "./models/wallet/betRefund";
 
 /**
  * 投稿に紐づく子データを一括削除する。
@@ -47,14 +48,8 @@ export function purgePostChildren(db: Database, postId: number): void {
   // 通知（いいね・返信・メンション等すべて post_id で紐づく）
   try { db.run("DELETE FROM notifications WHERE post_id = ?", [postId]); } catch { /* noop */ }
   // ベット・チップ（sql.js は外部キーが無効なので ON DELETE CASCADE / SET NULL は動かない）。
-  // 投稿を消すと精算対象（JOIN posts）から外れ、active のまま永久に残って
-  // 賭けたコインだけが消える。削除時点で敗北として確定させる。
-  try {
-    db.run(
-      "UPDATE bets SET status = 'lost', payout = 0, settled_at = CURRENT_TIMESTAMP WHERE post_id = ? AND status IN ('active', 'settling')",
-      [postId]
-    );
-  } catch { /* noop */ }
+  // 投稿を消すと精算対象（JOIN posts）から外れるため、active ベットは全額返金する。
+  refundActiveBetsSync(db, "post_id = ?", [postId]);
   try { db.run("UPDATE tips SET post_id = NULL WHERE post_id = ?", [postId]); } catch { /* noop */ }
 
   // 投票
@@ -195,6 +190,9 @@ export function purgeUserData(db: Database, userId: number): void {
   // 列名が user_id でないテーブル。user_id で消すと "no such column" が握り潰され、
   // 退会したユーザーの金銭・取引・出品が孤児として残り続ける。
   const byColumn: Array<[string, string[]]> = [
+    ["shop_gifts", ["sender_id", "receiver_id"]],
+    ["idempotency_keys", ["user_id"]],
+    ["ad_clicks", ["user_id"]],
     ["tips", ["sender_id", "receiver_id"]],
     ["transfers", ["sender_id", "receiver_id"]],
     ["coin_transfer_idempotency", ["sender_id", "receiver_id"]],

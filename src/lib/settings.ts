@@ -23,6 +23,19 @@ export async function getMaxPostLength(): Promise<number> {
   return DEFAULT_MAX_POST_LENGTH;
 }
 
+/** メンテナンス判定の統一（"true" / "1" の両方を受理する） */
+export async function isMaintenanceMode(): Promise<boolean> {
+  try {
+    const db = await getDb();
+    const result = db.exec("SELECT value FROM system_settings WHERE key = 'maintenance_mode'");
+    if (result.length > 0 && result[0].values.length > 0) {
+      const v = String(result[0].values[0][0] ?? "").trim().toLowerCase();
+      return v === "true" || v === "1";
+    }
+  } catch { /* 未作成時は通常モード */ }
+  return false;
+}
+
 export function clampPostLength(value: unknown): number {
   const parsed = parseInt(String(value ?? ""), 10);
   if (!Number.isFinite(parsed)) return DEFAULT_MAX_POST_LENGTH;

@@ -95,6 +95,22 @@ export function createEconomyTables(db: SqlJsDatabase) {
   `);
   db.run("DELETE FROM coin_transfer_idempotency WHERE created_at < datetime('now', '-30 days')");
 
+  // 汎用冪等キー（ショップ購入・広告出稿など）。結果JSONを保存して再送時にリプレイする。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      user_id INTEGER NOT NULL,
+      scope TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      request_hash TEXT NOT NULL,
+      response_status INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, scope, idempotency_key),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+  try { db.run("DELETE FROM idempotency_keys WHERE created_at < datetime('now', '-30 days')"); } catch { /* ignore */ }
+
   // ベット（投稿への賭け）テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS bets (
@@ -255,6 +271,17 @@ export function createAdTables(db: SqlJsDatabase) {
       ends_at DATETIME NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  // 広告クリックの水増し防止（同一ユーザー×同一広告×同一日は1回だけ数える）
+  db.run(`
+    CREATE TABLE IF NOT EXISTS ad_clicks (
+      ad_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      clicked_date TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (ad_id, user_id, clicked_date)
     )
   `);
 
@@ -483,8 +510,8 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   GIFT_COFFEE: { id: 'gift_coffee', name: 'ギフト：コーヒー', description: '他のMuseにコーヒーを贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 50, duration_days: 0, kind: 'gift', category: 'ギフト' },
   GIFT_STAR: { id: 'gift_star', name: 'ギフト：星', description: '他のMuseに星を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 200, duration_days: 0, kind: 'gift', category: 'ギフト' },
   GIFT_DIAMOND: { id: 'gift_diamond', name: 'ギフト：ダイヤモンド', description: '他のMuseにダイヤモンドを贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 1000, duration_days: 0, kind: 'gift', category: 'ギフト' },
-  PREMIUM_7D: { id: 'premium_7d', name: 'musetterプレミアム（7日間）', description: 'musetterプレミアムの7日版。まず試したい人向け。再購入で期限が延長されます', price: 300, duration_days: 7, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
-  PREMIUM_90D: { id: 'premium_90d', name: 'musetterプレミアム（90日間）', description: 'musetterプレミアムの90日版（30日版×3より500 MSCお得）。再購入で期限が延長されます', price: 2500, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
+  PREMIUM_7D: { id: 'premium_7d', name: 'musetterプレミアム（7日間）', description: 'musetterプレミアムの7日版（認証・ゴールド名前色・レインボー枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字。色違い・称号・テーマ・MAX枠・profile_boostは対象外）。まず試したい人向け。再購入で期限が延長されます', price: 300, duration_days: 7, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
+  PREMIUM_90D: { id: 'premium_90d', name: 'musetterプレミアム（90日間）', description: 'musetterプレミアムの90日版（認証・ゴールド名前色・レインボー枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字。色違い・称号・テーマ・MAX枠・profile_boostは対象外。30日版×3より500 MSCお得）。再購入で期限が延長されます', price: 2500, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BLUE_BADGE_90D: { id: 'blue_badge_90d', name: '認証バッジ（90日間）', description: '認証バッジの90日版（30日版×3より300 MSCお得）。再購入で期限が延長されます', price: 1200, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge' },
   // --- 2026-12-15 追加分2（40→68商品） ---
   NAME_COLOR_RED: { id: 'name_color_red', name: 'レッド名前色', description: '表示名が赤色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },

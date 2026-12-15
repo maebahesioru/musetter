@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
 import { parseId, rows, one } from "@/lib/aiOps";
+import { visibleUserListSql } from "@/lib/privacy";
 
 async function ownList(id: number, userId: number) {
   const db = await getDb();
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) return aiError("リストが見つかりません", 404);
   const db = await getDb();
   const members = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url, u.is_verified
-    FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? ORDER BY m.created_at ASC LIMIT 500`, [id]);
+    FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY m.created_at ASC LIMIT 500`, [id]);
   return NextResponse.json({ members, count: members.length });
 }
 // メンバー追加 { user: "@username"|id } または { users: [...] }（usernames は別名）
@@ -33,10 +34,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     : Array.isArray(body.usernames) ? body.usernames
     : body.user !== undefined ? [body.user] : [];
   if (!targets.length) return aiError("users（または usernames / user）に 追加する @username かIDを指定してください", 400);
+  if (targets.length > 100) return aiError("一度に追加できるのは最大100件です", 400);
   const db = await getDb();
   let added = 0;
   const skipped: { user: string; reason: string }[] = [];
-  for (const raw of targets.slice(0, 100)) {
+  for (const raw of targets) {
     if (typeof raw !== "string" && typeof raw !== "number") {
       skipped.push({ user: String(raw), reason: "指定形式が不正です" });
       continue;

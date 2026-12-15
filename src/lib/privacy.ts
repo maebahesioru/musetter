@@ -172,3 +172,46 @@ export async function getBlockRelatedUserIds(viewerId: number): Promise<number[]
     .map((row: unknown[]) => Number(row[0]))
     .filter((n) => Number.isFinite(n) && n > 0);
 }
+
+// ---- 一覧クエリ用SQL断片（viewerIdは認証済み整数のみ埋め込む） ----
+// 鍵アカ/停止/ブロック/ミュートの著者を一覧から除外する条件。
+// userAlias は users テーブルの別名（例 "u"）。本人は常に可視。
+export function visibleAuthorSql(userAlias: string, viewerId: number): string {
+  const v = Math.trunc(viewerId);
+  return `(${userAlias}.id = ${v} OR (
+    COALESCE(${userAlias}.is_suspended, 0) = 0
+    AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ${v} AND b.blocked_user_id = ${userAlias}.id) OR (b.user_id = ${userAlias}.id AND b.blocked_user_id = ${v}))
+    AND NOT EXISTS (SELECT 1 FROM user_mutes m WHERE m.user_id = ${v} AND m.muted_user_id = ${userAlias}.id)
+    AND (COALESCE(${userAlias}.is_private, 0) = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${v} AND f.following_id = ${userAlias}.id))
+  ))`;
+}
+
+// 投稿行の可視条件（未公開は本人のみ＋著者可視性）。postAlias/users別名を指定。
+export function visiblePostSql(postAlias: string, userAlias: string, viewerId: number): string {
+  const v = Math.trunc(viewerId);
+  return `((${postAlias}.is_published = 1 OR ${postAlias}.is_published IS NULL OR ${postAlias}.user_id = ${v}) AND ${visibleAuthorSql(userAlias, viewerId)})`;
+}
+
+// ユーザー一覧（フォロワー等）用：ブロック/ミュート/停止相手を除外（鍵アカ自体はプロフィール表示可のため残す）
+export function visibleUserListSql(userAlias: string, viewerId: number): string {
+  const v = Math.trunc(viewerId);
+  return `(${userAlias}.id = ${v} OR (
+    COALESCE(${userAlias}.is_suspended, 0) = 0
+    AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ${v} AND b.blocked_user_id = ${userAlias}.id) OR (b.user_id = ${userAlias}.id AND b.blocked_user_id = ${v}))
+    AND NOT EXISTS (SELECT 1 FROM user_mutes m WHERE m.user_id = ${v} AND m.muted_user_id = ${userAlias}.id)
+  ))`;
+}
+
+// DM送信可否（ブロック＋受信側 dm_setting）。理由文字列か null を返す。
+export async function dmBlockReason(senderId: number, recipientId: number): Promise<string | null> {
+  if (senderId === recipientId) return null;
+  if (await isBlockedBetween(senderId, recipientId)) return "ブロック関係のためDMできません";
+  const db = await getDb();
+  const r = db.exec("SELECT COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [recipientId]);
+  const setting = r.length && r[0].values.length ? String(r[0].values[0][0]) : "everyone";
+  if (setting === "none") return "相手はDMを受け付けていません";
+  if (setting === "following" && !(await isFollowingUser(recipientId, senderId))) {
+    return "相手はフォロー中のMuseからのDMのみ受け付けています";
+  }
+  return null;
+}

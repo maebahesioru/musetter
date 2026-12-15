@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound, toggleRelation, one } from "@/lib/aiOps";
+import { canInteractWithPost } from "@/lib/privacy";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, add: boolean) {
   const auth = await requireAi(request, "engagement", 60);
@@ -9,6 +10,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   if (!(await requirePost(postId))) return notFound();
+  if (add && !(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿には反応できません", 403);
   // いいねとタタナイは相互排他（UI版と同等）: タタナイを付けたらいいねを外す
   const removedLike = add
     ? await toggleRelation({ table: "likes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: false, countTable: "posts", countColumn: "likes_count" })

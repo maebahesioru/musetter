@@ -179,7 +179,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'リンクURLは http:// または https:// で始まるURLを指定してください' }, { status: 400 });
     }
     
-    const daysNum = Math.min(Math.max(parseInt(days) || AD_CONFIG.MIN_DAYS, AD_CONFIG.MIN_DAYS), AD_CONFIG.MAX_DAYS);
+    if (days !== undefined && days !== null && (!Number.isInteger(Number(days)) || Number(days) < AD_CONFIG.MIN_DAYS || Number(days) > AD_CONFIG.MAX_DAYS)) {
+      return NextResponse.json({ error: `days は${AD_CONFIG.MIN_DAYS}〜${AD_CONFIG.MAX_DAYS}の整数です` }, { status: 400 });
+    }
+    const daysNum = days === undefined || days === null ? AD_CONFIG.MIN_DAYS : Number(days);
     const cost = AD_CONFIG.COST_PER_DAY * daysNum;
     
     // ウォレット残高確認

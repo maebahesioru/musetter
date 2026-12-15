@@ -9,7 +9,11 @@ import { getDb, saveDb } from '@/lib/db';
  * blue_badge は 2025-12-28 に期限切れ、is_verified=1 のまま）。
  * 管理者付与（is_admin / 有効な user_verifications）は対象外。
  */
-export async function expireStaleBlueBadges(): Promise<number> {
+let lastExpireRun = 0;
+export async function expireStaleBlueBadges(force = false): Promise<number> {
+  // 高頻度呼び出し（認証ごと等）でも60秒に1回まで
+  if (!force && Date.now() - lastExpireRun < 60_000) return 0;
+  lastExpireRun = Date.now();
   const db = await getDb();
   db.run(`
     UPDATE users SET is_verified = 0

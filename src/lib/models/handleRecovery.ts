@@ -61,34 +61,29 @@ export async function recoverProcessingHandleListings(): Promise<{
     const sellerId = Number(listing.seller_id);
     const username = String(listing.username ?? "");
 
-    const txs = selectRows(
+    // 台帳の純額（ユーザー×種別でSUM）で補償要否を判定する。
+    // 過去の失敗試行で返金行が残っていても、今回の課金分は純額に残る。
+    const nets = selectRows(
       db,
-      `SELECT user_id, type, amount
+      `SELECT user_id, type, COALESCE(SUM(amount), 0) AS net
        FROM transactions
        WHERE related_post_id = ? AND type IN (?, ?)
-       ORDER BY id ASC`,
+       GROUP BY user_id, type`,
       [listingId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, SHOP_TRANSACTION_TYPES.HANDLE_SALE]
     );
-
-    const purchase = txs.find((tx) =>
-      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE && Number(tx.amount) < 0
+    const purchaseNet = nets.find((tx) =>
+      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE && Number(tx.net) < 0
     );
-    const purchaseRefund = txs.find((tx) =>
-      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE && Number(tx.amount) > 0
-    );
-    const sale = txs.find((tx) =>
-      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_SALE && Number(tx.amount) > 0
-    );
-    const saleReversal = txs.find((tx) =>
-      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_SALE && Number(tx.amount) < 0
+    const saleNet = nets.find((tx) =>
+      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_SALE && Number(tx.net) > 0
     );
 
-    if (purchase && !purchaseRefund) {
-      const buyerId = Number(purchase.user_id);
+    if (purchaseNet) {
+      const buyerId = Number(purchaseNet.user_id);
       if (await userExists(buyerId)) {
         await refundSpentCoins(
           buyerId,
-          Math.abs(Number(purchase.amount)),
+          Math.abs(Number(purchaseNet.net)),
           SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
           `ハンドル「@${username}」購入中断の返金`,
           sellerId,
@@ -100,15 +95,15 @@ export async function recoverProcessingHandleListings(): Promise<{
       }
     }
 
-    if (sale && !saleReversal) {
-      const creditedUserId = Number(sale.user_id);
+    if (saleNet) {
+      const creditedUserId = Number(saleNet.user_id);
       if (await userExists(creditedUserId)) {
         await reverseEarnedCoins(
           creditedUserId,
-          Number(sale.amount),
+          Number(saleNet.net),
           SHOP_TRANSACTION_TYPES.HANDLE_SALE,
           `ハンドル「@${username}」売却中断の返金`,
-          Number(purchase?.user_id ?? listing.buyer_id ?? 0) || undefined,
+          Number(purchaseNet?.user_id ?? listing.buyer_id ?? 0) || undefined,
           listingId
         );
         clawedBack += 1;

@@ -85,6 +85,11 @@ export async function POST(request: NextRequest) {
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
+    if (!result.duplicate) {
+      const { createNotification } = await import('@/lib/models/notification');
+      await createNotification(receiverId, auth.userId, 'transfer', undefined, undefined,
+        { data: { amount: parsedAmount, message: transferMessage ?? null } });
+    }
 
     return NextResponse.json({ 
       message: `${parsedAmount}ムセコインを送金しました`,

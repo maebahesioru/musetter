@@ -1,17 +1,30 @@
 import { getDb, saveDb } from "../db";
 import { sendPushToUser } from "../push";
 
-export type NotificationType = "like" | "retweet" | "comment" | "reply" | "follow" | "mention" | "tip" | "quote" | "gift";
+export type NotificationType =
+  | "like" | "retweet" | "comment" | "reply" | "follow" | "mention" | "tip" | "quote" | "gift"
+  | "comment_like" | "comment_retweet" | "handle_sale" | "transfer" | "dm" | "bet_result" | "poll_ended";
+
+// イベント系（金銭・結果）は重複抑制の対象外。同じ相手から連続しても毎回通知する。
+const EVENT_TYPES = new Set<NotificationType>(["gift", "tip", "transfer", "handle_sale", "bet_result", "poll_ended"]);
+
+export interface NotificationOptions {
+  /** notifications.data に保存するJSON（金額・会話ID・結果など） */
+  data?: Record<string, unknown>;
+  /** actor=自分 の通知を許可（ベット結果・投票終了など自分宛てイベント） */
+  allowSelf?: boolean;
+}
 
 export async function createNotification(
   userId: number,
   actorId: number,
   type: NotificationType,
   postId?: number,
-  commentId?: number
+  commentId?: number,
+  options?: NotificationOptions
 ): Promise<void> {
-  // 自分自身への通知は作成しない
-  if (userId === actorId) return;
+  // 自分自身への通知は作成しない（allowSelf の自分宛てイベントを除く）
+  if (userId === actorId && !options?.allowSelf) return;
 
   const db = await getDb();
 
@@ -23,7 +36,9 @@ export async function createNotification(
   );
   if (blocked.length > 0 && blocked[0].values.length > 0) return;
 
-  // 受信者の通知設定を尊重する（オフにされている種類は作らない）
+  // 受信者の通知設定を尊重する（オフにされている種類は作らない）。
+  // 新規種別（comment_like/comment_retweet/handle_sale/transfer/dm/bet_result/poll_ended）と
+  // tip/quote/gift は設定トグルが無く常時ON（gift と同じ扱い）。
   const settingColumn: Record<string, string> = {
     like: "likes",
     retweet: "retweets",
@@ -47,8 +62,9 @@ export async function createNotification(
     }
   }
 
-  // 重複チェック（同じ通知が既にある場合はスキップ）
-  const existing = db.exec(`
+  // 重複チェック（同じ通知が既にある場合はスキップ）。イベント系は除外。
+  // dm は post/comment が NULL のため「同一送信者から1時間に1件」になる。
+  const existing = EVENT_TYPES.has(type) ? [] : db.exec(`
     SELECT id FROM notifications 
     WHERE user_id = ? AND actor_id = ? AND type = ? 
     AND (post_id = ? OR (post_id IS NULL AND ? IS NULL))
@@ -60,10 +76,11 @@ export async function createNotification(
     return; // 既に同じ通知がある
   }
 
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
   db.run(`
-    INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id)
-    VALUES (?, ?, ?, ?, ?)
-  `, [userId, actorId, type, postId || null, commentId || null]);
+    INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, data)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `, [userId, actorId, type, postId || null, commentId || null, options?.data ? JSON.stringify(options.data) : null]);
 
   // キャッシュを無効化
   invalidateUnreadCache(userId);
@@ -88,8 +105,17 @@ export async function createNotification(
       tip: `${actor}さんがあなたにチップを送りました`,
       quote: `${actor}さんがあなたのポストを引用しました`,
       gift: `${actor}さんがあなたにギフトを贈りました`,
+      comment_like: `${actor}さんがあなたのコメントにいいねしました`,
+      comment_retweet: `${actor}さんがあなたのコメントをリポストしました`,
+      handle_sale: `${actor}さんがあなたのハンドルを購入しました`,
+      transfer: `${actor}さんから送金を受け取りました`,
+      dm: `${actor}さんからDMが届きました`,
+      bet_result: `ベット結果が確定しました`,
+      poll_ended: `あなたの投票が終了しました`,
     };
-    const url = type === "follow" ? "/notifications" : commentId ? `/comment/${commentId}` : postId ? `/post/${postId}` : "/notifications";
+    const url = type === "dm" ? "/messages"
+      : type === "follow" || type === "transfer" || type === "handle_sale" || type === "bet_result" ? "/notifications"
+      : commentId ? `/comment/${commentId}` : postId ? `/post/${postId}` : "/notifications";
     void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });
   } catch {
     // プッシュ通知の失敗で通知作成自体を失敗させない
@@ -139,4 +165,67 @@ export async function getUnreadCount(userId: number): Promise<number> {
 // 通知作成時にキャッシュを無効化
 export function invalidateUnreadCache(userId: number): void {
   unreadCountCache.delete(userId);
+}
+
+/** コメント/返信本文の @メンション通知（投稿者本人・除外ID・自分は除く、最大10件） */
+export async function notifyMentions(
+  content: string,
+  actorId: number,
+  postId: number,
+  commentId?: number,
+  excludeIds: number[] = []
+): Promise<void> {
+  const names = [...new Set((content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()))].slice(0, 10);
+  if (!names.length) return;
+  const db = await getDb();
+  for (const name of names) {
+    const r = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [name]);
+    if (!r.length || !r[0].values.length) continue;
+    const target = Number(r[0].values[0][0]);
+    if (target === actorId || excludeIds.includes(target)) continue;
+    await createNotification(target, actorId, "mention", postId, commentId);
+  }
+}
+
+/**
+ * 終了した投票の投稿者へ poll_ended 通知を送るスイープ。
+ * polls.notified_at で一度だけ通知し、既終了分はマイグレーション時に
+ * notified_at を埋めて洪水を防ぐ（schema-extended 参照）。
+ * poll_boost で期限が延びた場合はブースト側で notified_at を NULL に戻す。
+ */
+export async function sweepEndedPolls(): Promise<number> {
+  const db = await getDb();
+  try { db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME"); } catch { /* 既存 */ }
+  const r = db.exec(
+    `SELECT p.id, p.post_id, po.user_id FROM polls p JOIN posts po ON po.id = p.post_id
+     WHERE p.notified_at IS NULL AND datetime(p.ends_at) <= datetime('now')
+       AND (po.is_published = 1 OR po.is_published IS NULL)
+     ORDER BY p.id ASC LIMIT 100`
+  );
+  if (!r.length || !r[0].values.length) return 0;
+  let sent = 0;
+  for (const row of r[0].values) {
+    const pollId = Number(row[0]);
+    const postId = Number(row[1]);
+    const ownerId = Number(row[2]);
+    // 先に notified_at を奪取して二重通知を防ぐ
+    const claimed = db.exec(
+      "UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE id = ? AND notified_at IS NULL RETURNING id",
+      [pollId]
+    );
+    if (!claimed.length || !claimed[0].values.length) continue;
+    const opts = db.exec(
+      "SELECT option_text, votes_count FROM poll_options WHERE poll_id = ? ORDER BY votes_count DESC, id ASC",
+      [pollId]
+    );
+    const options = opts.length ? opts[0].values.map((v) => ({ option_text: String(v[0]), votes_count: Number(v[1] ?? 0) })) : [];
+    const totalVotes = options.reduce((a, o) => a + o.votes_count, 0);
+    await createNotification(ownerId, ownerId, "poll_ended", postId, undefined, {
+      allowSelf: true,
+      data: { poll_id: pollId, total_votes: totalVotes, options },
+    });
+    sent++;
+  }
+  if (sent > 0) await saveDb();
+  return sent;
 }

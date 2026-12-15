@@ -95,6 +95,11 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   const db = await getDb();
+  const own = one(db, "SELECT id FROM posts WHERE id = ? AND user_id = ?", [postId, auth.userId]);
+  if (!own) return aiError("投稿が見つからないか、自分の投稿ではありません", 404);
+  // 子データ（いいね・コメント・通知等）とactiveベット返金を処理してから消す
+  const { purgePostChildren } = await import("@/lib/dbCleanup");
+  purgePostChildren(db, postId);
   const removed = db.exec("DELETE FROM posts WHERE id = ? AND user_id = ? RETURNING id", [postId, auth.userId]);
   if (!removed.length || !removed[0].values.length) return aiError("投稿が見つからないか、自分の投稿ではありません", 404);
   await saveDb();

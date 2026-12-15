@@ -314,6 +314,10 @@ export async function POST(
       const postOwnerId = postOwnerResult[0].values[0][0] as number;
 
       await createNotification(postOwnerId, userId, 'comment', postId, createdCommentId ?? undefined);
+      {
+        const { notifyMentions } = await import('@/lib/models/notification');
+        await notifyMentions(sanitizedContent, userId, postId, createdCommentId ?? undefined, [postOwnerId]);
+      }
       
       // 投稿者にコメント報酬を付与（自分自身へのコメントは除外、同じユーザーからの重複報酬も除外）
       if (postOwnerId !== userId) {

@@ -4,6 +4,8 @@ import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset, resolv
 import { sanitizeContent } from "@/lib/sanitize";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { groupDmLimit } from "@/lib/models/shop";
+import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
+import { createNotification } from "@/lib/models/notification";
 
 async function participant(conversationId: number, userId: number) {
   const db = await getDb();
@@ -53,11 +55,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!content && !imageUrl) return aiError("content か image_url が必要です", 400);
   if (content.length > 2000) return aiError("content は2000文字以内です", 400);
   const db = await getDb();
+  // 既存会話でもブロック/dm_settingを再検査する（1対1は相手、グループはブロック相手が居れば不可）
+  const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
+  const others = rows(db, "SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?", [id, auth.userId]);
+  if (Number(conv?.is_group ?? 0) !== 1) {
+    for (const o of others) {
+      const reason = await dmBlockReason(auth.userId, Number(o.user_id));
+      if (reason) return aiError(reason, 403);
+    }
+  } else {
+    for (const o of others) {
+      if (await isBlockedBetween(auth.userId, Number(o.user_id))) return aiError("ブロック関係の相手が参加しているため送信できません", 403);
+    }
+  }
   db.run("INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?)", [id, auth.userId, content, imageUrl]);
   const messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
   db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, id, auth.userId]);
   await saveDb();
+  // DM受信通知（同一送信者から1時間に1件まで抑制）
+  for (const o of others) {
+    await createNotification(Number(o.user_id), auth.userId, "dm", undefined, undefined, { data: { conversation_id: id, message_id: messageId } });
+  }
   return NextResponse.json({ message: { id: messageId, conversation_id: id, content, image_url: imageUrl } }, { status: 201 });
 }
 // 自分のメッセージ削除 { message_id } / 会話から退出 { leave: true }
@@ -109,16 +128,24 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const current = one(db, "SELECT COUNT(*) AS c FROM conversation_participants WHERE conversation_id = ?", [id]);
     const remaining = Math.max(0, groupDmLimit(db, auth.userId) - Number(current?.c ?? 0));
     if (remaining === 0) return aiError(`グループDMの参加上限（${groupDmLimit(db, auth.userId)}人）に達しています`, 400);
-    for (const raw of body.add_members.slice(0, remaining)) {
+    if (body.add_members.length > remaining) return aiError(`追加できるのはあと${remaining}人までです（上限${groupDmLimit(db, auth.userId)}人）`, 400);
+    const existingIds = rows(db, "SELECT user_id FROM conversation_participants WHERE conversation_id = ?", [id]).map((r) => Number(r.user_id));
+    for (const raw of body.add_members) {
       const uid = await resolveUserId(String(raw));
-      if (uid && uid !== auth.userId) {
-        try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); } catch { /* 既に参加 */ }
+      if (!uid) return aiError(`ユーザーが見つかりません: ${String(raw)}`, 404);
+      if (uid === auth.userId || existingIds.includes(uid)) continue;
+      const reason = await dmBlockReason(auth.userId, uid);
+      if (reason) return aiError(reason, 403);
+      for (const otherId of existingIds) {
+        if (await isBlockedBetween(uid, otherId)) return aiError("ブロック関係にあるユーザー同士は同じグループに追加できません", 403);
       }
+      try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); existingIds.push(uid); } catch { /* 既に参加 */ }
     }
   }
   let groupName: string | null = null;
   if (typeof body.group_name === "string") {
-    groupName = sanitizeContent(body.group_name).slice(0, 100) || null;
+    if (sanitizeContent(body.group_name).length > 100) return aiError("group_name は100文字以内です", 400);
+    groupName = sanitizeContent(body.group_name) || null;
     db.run("UPDATE conversations SET group_name = ? WHERE id = ?", [groupName, id]);
   }
   if (!added.length && typeof body.group_name !== "string") return aiError("add_members か group_name が必要です", 400);

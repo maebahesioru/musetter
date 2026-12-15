@@ -46,6 +46,13 @@ async function runScheduledPublish(reason: string) {
 
 async function runSettle(reason: string) {
   try {
+    const { sweepEndedPolls } = await import("./lib/models/notification");
+    const pollNotified = await sweepEndedPolls();
+    if (pollNotified > 0) console.log(`[Polls] ended-poll notifications(${reason}) count=${pollNotified}`);
+  } catch (error) {
+    console.error("[Polls] ended-poll sweep failed:", error);
+  }
+  try {
     const { settleBets } = await import("./lib/models/wallet/betting");
     const result = await settleBets();
     if (result.settled > 0) {

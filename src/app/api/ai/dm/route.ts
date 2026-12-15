@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
+import { createNotification } from "@/lib/models/notification";
 
 // DM一覧、または ?with=@username でその相手との履歴
 export async function GET(request: NextRequest) {
@@ -125,5 +126,6 @@ export async function POST(request: NextRequest) {
   db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [conversationId]);
   db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, conversationId, auth.userId]);
   await saveDb();
+  await createNotification(targetId, auth.userId, "dm", undefined, undefined, { data: { conversation_id: conversationId, message_id: messageId } });
   return NextResponse.json({ message: { id: messageId, conversation_id: conversationId, to_user_id: targetId, content, image_url: imageUrl } }, { status: 201 });
 }

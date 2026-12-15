@@ -212,6 +212,10 @@ export async function POST(
     if (Number.isFinite(commentOwnerId) && commentOwnerId > 0) {
       await createNotification(commentOwnerId, userId, 'reply', parentPostId, commentId);
     }
+    {
+      const { notifyMentions } = await import('@/lib/models/notification');
+      await notifyMentions(sanitizedContent, userId, parentPostId, commentId, [commentOwnerId]);
+    }
 
     return NextResponse.json(reply, { status: 201 });
   } catch (error) {

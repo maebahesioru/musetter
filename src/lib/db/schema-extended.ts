@@ -12,6 +12,12 @@ export function createPollTables(db: SqlJsDatabase) {
       FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
     )
   `);
+  // 投票終了通知の送信済み印。列追加時点で既に終了している投票は
+  // notified_at を埋めて通知の洪水を防ぐ（新規終了分だけ通知する）。
+  try {
+    db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME");
+    db.run("UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE datetime(ends_at) <= datetime('now')");
+  } catch { /* 既存 */ }
 
   db.run(`
     CREATE TABLE IF NOT EXISTS poll_options (
@@ -224,6 +230,7 @@ export function createSocialTables(db: SqlJsDatabase) {
     )
   `);
 
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(user_id, is_read)");

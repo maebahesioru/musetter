@@ -28,7 +28,14 @@ export function ShopContent() {
         if (!res.ok) { setError("読み込めませんでした"); return; }
         const data = await res.json();
         setItems(Object.values(data.items ?? {}));
-        setGifts(data.gifts_received ?? []);
+        // gifts_received は1件ごとの行（count無し）のため item_id で集計する
+        {
+          const counts = new Map<string, number>();
+          for (const g of (data.gifts_received ?? []) as { item_id: string; count?: number }[]) {
+            counts.set(g.item_id, (counts.get(g.item_id) ?? 0) + (typeof g.count === "number" ? g.count : 1));
+          }
+          setGifts([...counts.entries()].map(([item_id, count]) => ({ item_id, count })));
+        }
         setSubs(data.subscriptions ?? []);
         setListings(data.handle_listings ?? []);
         setMyListings(data.my_handle_listings ?? []);

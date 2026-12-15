@@ -134,6 +134,13 @@ export async function POST(
     );
 
     await saveDb();
+    {
+      const owner = db.exec('SELECT user_id, post_id FROM comments WHERE id = ?', [commentId]);
+      if (owner.length > 0 && owner[0].values.length > 0) {
+        const { createNotification } = await import('@/lib/models/notification');
+        await createNotification(Number(owner[0].values[0][0]), userId, 'comment_like', Number(owner[0].values[0][1]), commentId);
+      }
+    }
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Like comment error:', error);

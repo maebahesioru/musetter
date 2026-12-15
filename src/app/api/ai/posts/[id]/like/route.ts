@@ -5,6 +5,8 @@ import { addLike, removeLike } from "@/lib/models/like";
 import { createNotification } from "@/lib/models/notification";
 import { rewardLikeReceived } from "@/lib/models/rewards";
 import { toggleRelation, one } from "@/lib/aiOps";
+import { canInteractWithPost } from "@/lib/privacy";
+import { hasActiveBetOnPost } from "@/lib/models/wallet/betting";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, like: boolean) {
   const auth = await requireAi(request, "engagement", 60);
@@ -15,6 +17,11 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
   const db = await getDb();
   const target = db.exec("SELECT user_id, likes_count FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
+  if (like) {
+    if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿にはいいねできません", 403);
+    // ベット中はいいね数が判定材料になるため自分のいいね操作を禁止（UI版と同等）
+    if (await hasActiveBetOnPost(auth.userId, postId)) return aiError("ベット中の投稿にはいいねできません", 403);
+  }
   // いいねとタタナイは相互排他（UI版と同等）: いいねを付けたらタタナイを外す
   const removedDislike = like
     ? await toggleRelation({ table: "dislikes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: false, countTable: "posts", countColumn: "dislikes_count" })

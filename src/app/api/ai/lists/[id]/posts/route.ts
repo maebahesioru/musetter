@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, aiError, clampLimit, clampOffset } from "@/lib/aiA
 import { withBadges } from "@/lib/aiSerialize";
 import type { PostWithUser } from "@/lib/models/post";
 import { parseId, rows, one, POST_SELECT } from "@/lib/aiOps";
+import { visiblePostSql, stripInvisibleQuotedPosts } from "@/lib/privacy";
 
 // リストメンバーの投稿一覧
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -18,8 +19,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const posts = rows(db,
     `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id
      WHERE p.user_id IN (SELECT user_id FROM list_members WHERE list_id = ?)
-       AND (p.is_published = 1 OR p.is_published IS NULL)
+       AND ${visiblePostSql("p", "u", auth.userId)}
      ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
     [id, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
+  await stripInvisibleQuotedPosts(auth.userId, posts);
   return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]) });
 }

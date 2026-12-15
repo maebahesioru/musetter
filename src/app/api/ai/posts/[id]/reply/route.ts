@@ -7,7 +7,8 @@ import { getMaxPostLength } from "@/lib/settings";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { canInteractWithPost } from "@/lib/privacy";
 import { rewardCommentReceived } from "@/lib/models/rewards";
-import { effectivePostLength } from "@/lib/models/shop";
+import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
+import { notifyMentions } from "@/lib/models/notification";
 
 // 返信（既存の comments モデルを使う）。image_url対応、返信範囲・鍵/ブロックを尊重。
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -18,9 +19,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const postId = Number(id);
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  const imageUrl = parseAiImageUrl(body);
-  if (imageUrl instanceof NextResponse) return imageUrl;
   const db = await getDb();
+  const imageUrl = parseAiImageUrl(body, mediaLimit(db, auth.userId));
+  if (imageUrl instanceof NextResponse) return imageUrl;
   const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
   if (!imageUrl && !isValidPostContent(content, maxLength)) return aiError("content が不正です", 400);
   if (content.length > maxLength) return aiError("content が長すぎます", 400);
@@ -49,5 +50,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await createNotification(authorId, auth.userId, "comment", postId, commentId);
     await rewardCommentReceived(authorId, auth.userId, postId);
   }
+  await notifyMentions(content, auth.userId, postId, commentId, [authorId]);
   return NextResponse.json({ reply: { id: commentId, post_id: postId, user_id: auth.userId, username: auth.username, content, image_url: imageUrl ?? null } }, { status: 201 });
 }

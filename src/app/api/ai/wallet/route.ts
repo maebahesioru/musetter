@@ -5,6 +5,7 @@ import { BET_CONFIG, COIN_REWARDS } from "@/lib/db/schema-economy";
 import { getDb } from "@/lib/db";
 import { one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
+import { canInteractWithPost } from "@/lib/privacy";
 
 // ウォレット残高・取引履歴・ランキング・ベット一覧・デイリーボーナス状態
 export async function GET(request: NextRequest) {
@@ -56,6 +57,7 @@ export async function POST(request: NextRequest) {
       const post = one(db, "SELECT user_id FROM posts WHERE id = ?", [body.post_id]);
       if (!post) return aiError("投稿が見つかりません", 404);
       if (Number(post.user_id) !== targetId) return aiError("チップの宛先（to）は投稿者と一致させてください", 400);
+      if (!(await canInteractWithPost(auth.userId, body.post_id))) return aiError("この投稿にはチップを送れません", 403);
       tipPostId = body.post_id;
     }
     const rawKey = request.headers.get("idempotency-key") ?? (typeof body.idempotency_key === "string" ? body.idempotency_key : null);
@@ -71,9 +73,13 @@ export async function POST(request: NextRequest) {
       ? await transferCoins(auth.userId, targetId, amount, message, idempotencyKey)
       : await sendTip(auth.userId, targetId, tipPostId, amount, message, idempotencyKey);
     if (!result.success) return aiError(result.error || "送金に失敗しました", result.conflict ? 409 : 400);
-    // チップ通知（冪等な再送では二重通知しない。UI版と同等）
-    if (action === "tip" && !result.duplicate) {
-      await createNotification(targetId, auth.userId, "tip", tipPostId ?? undefined);
+    // チップ/送金通知（冪等な再送では二重通知しない）
+    if (!result.duplicate) {
+      if (action === "tip") {
+        await createNotification(targetId, auth.userId, "tip", tipPostId ?? undefined, undefined, { data: { amount } });
+      } else {
+        await createNotification(targetId, auth.userId, "transfer", undefined, undefined, { data: { amount, message: message ?? null } });
+      }
     }
     const wallet = await getOrCreateWallet(auth.userId);
     return NextResponse.json({ ...result, balance: wallet.balance });
@@ -84,6 +90,7 @@ export async function POST(request: NextRequest) {
     const targetLikes = typeof body.target_likes === "number" ? body.target_likes : NaN;
     const multiplier = typeof body.multiplier === "number" ? body.multiplier : NaN;
     if (![postId, amount, targetLikes, multiplier].every(Number.isFinite)) return aiError("post_id, amount, target_likes, multiplier が必要です", 400);
+    if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿にはベットできません", 403);
     const result = await placeBet(auth.userId, postId, amount, targetLikes, multiplier);
     if (!result.success) return aiError(result.error || "ベットに失敗しました", 400);
     return NextResponse.json(result, { status: 201 });

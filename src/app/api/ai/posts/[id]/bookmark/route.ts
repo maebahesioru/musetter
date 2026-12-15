@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound, toggleRelation, one } from "@/lib/aiOps";
+import { canInteractWithPost } from "@/lib/privacy";
 
 // ブックマーク追加 { folder_id? }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -10,6 +11,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   if (!(await requirePost(postId))) return notFound();
+  if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿はブックマークできません", 403);
   const body = await readJson(request);
   // フォルダの実在を保存前に検証する（404 のときにブックマークだけ残る副作用を防ぐ）
   const folderId = typeof body.folder_id === "number" ? body.folder_id : null;

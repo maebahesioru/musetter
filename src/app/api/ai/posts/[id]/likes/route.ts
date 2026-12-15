@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
-import { parseId, one } from "@/lib/aiOps";
+import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSerialize";
+import { visibleUserListSql, getPostVisibilityForViewer } from "@/lib/privacy";
+import { parseId } from "@/lib/aiOps";
 
 // この投稿にいいねしたMuse一覧
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,11 +12,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   const db = await getDb();
-  if (!one(db, "SELECT id FROM posts WHERE id = ?", [postId])) return aiError("投稿が見つかりません", 404);
+  const vis = await getPostVisibilityForViewer(auth.userId, postId);
+  if (!vis.exists || !vis.visible) return aiError("投稿が見つかりません", 404);
   const { searchParams } = new URL(request.url);
   const r = db.exec(
-    `SELECT ${PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ")} FROM likes t JOIN users u ON u.id = t.user_id
-     WHERE t.post_id = ? ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
+    `SELECT ${PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ") + ", " + userDecorationSql("u")} FROM likes t JOIN users u ON u.id = t.user_id
+     WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
     [postId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset"))]);
   const users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
   return NextResponse.json({ users, count: users.length });

@@ -17,8 +17,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
-  const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim().slice(0, 100);
+  const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim();
   if (!name) return aiError("name が必要です", 400);
+  if (name.length > 100) return aiError("name は100文字以内です", 400);
   const db = await getDb();
   db.run("INSERT INTO bookmark_folders (user_id, name) VALUES (?, ?)", [auth.userId, name]);
   const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
@@ -31,8 +32,9 @@ export async function PATCH(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   const id = typeof body.id === "number" ? body.id : null;
-  const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim().slice(0, 100);
+  const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim();
   if (!id || !name) return aiError("id と name が必要です", 400);
+  if (name.length > 100) return aiError("name は100文字以内です", 400);
   const db = await getDb();
   if (!one(db, "SELECT id FROM bookmark_folders WHERE id = ? AND user_id = ?", [id, auth.userId])) return aiError("フォルダが見つかりません", 404);
   db.run("UPDATE bookmark_folders SET name = ? WHERE id = ?", [name, id]);

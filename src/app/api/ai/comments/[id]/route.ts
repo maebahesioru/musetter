@@ -5,7 +5,8 @@ import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
-import { canInteractWithComment } from "@/lib/privacy";
+import { canInteractWithComment, visibleAuthorSql } from "@/lib/privacy";
+import { mediaLimit } from "@/lib/models/shop";
 
 async function getComment(id: number) {
   const db = await getDb();
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const db = await getDb();
   const { searchParams } = new URL(request.url);
   const replies = rows(db, `SELECT r.*, u.username, u.display_name, u.avatar_url
-    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
+    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? AND ${visibleAuthorSql("u", auth.userId)} ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
     [id, clampLimit(searchParams.get("replies_limit"), 200, 500), clampOffset(searchParams.get("replies_offset"))]);
   const viewer = one(db, `SELECT EXISTS(SELECT 1 FROM comment_likes WHERE user_id = ? AND comment_id = ?) AS liked,
       EXISTS(SELECT 1 FROM comment_dislikes WHERE user_id = ? AND comment_id = ?) AS disliked,
@@ -43,8 +44,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (Number(comment.user_id) !== auth.userId) return aiError("自分のコメントだけ編集できます", 403);
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  const hasImage = body.image_url !== undefined || body.imageUrl !== undefined;
-  const imageUrl = parseAiImageUrl(body);
+  const hasImage = body.image_url !== undefined || body.imageUrl !== undefined || body.image_urls !== undefined;
+  const imageUrl = parseAiImageUrl(body, mediaLimit(await getDb(), auth.userId));
   if (imageUrl instanceof NextResponse) return imageUrl;
   if (!imageUrl && !isValidPostContent(content, await getMaxPostLength())) return aiError("content が不正です", 400);
   const db = await getDb();

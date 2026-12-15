@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
-import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
+import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSerialize";
+import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { one } from "@/lib/aiOps";
 
 // Muse詳細（id は数値IDでも @username でも可）。プロフィール閲覧も記録する。
@@ -10,8 +11,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!isAiAuth(auth)) return auth;
   const targetId = await resolveUserId((await params).id);
   if (!targetId) return aiError("ユーザーが見つかりません", 404);
+  await expireStaleBlueBadges();
   const db = await getDb();
-  const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, COALESCE(is_private,0) AS is_private FROM users WHERE id = ?`, [targetId]);
+  const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, COALESCE(is_private,0) AS is_private, ${userDecorationSql("users")} FROM users WHERE id = ?`, [targetId]);
   if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
   const user = publicUser(r[0].values[0], r[0].columns);
   const counts = one(db,
@@ -24,8 +26,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             EXISTS(SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ?) AS is_muted`,
     [targetId, targetId, targetId, auth.userId, targetId, targetId, auth.userId, auth.userId, targetId, auth.userId, targetId]);
   if (targetId !== auth.userId) {
-    db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [targetId, auth.userId]);
-    await saveDb();
+    // プロフィール閲覧は1時間に1回まで、ブロック関係では記録しない
+    // （MCPの record_profile_view → GET の二重記録防止。profile-view POSTと同条件）
+    const blocked = one(db, "SELECT id FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1", [auth.userId, targetId, targetId, auth.userId]);
+    const recent = one(db, "SELECT id FROM profile_views WHERE profile_user_id = ? AND viewer_user_id = ? AND viewed_at > datetime('now', '-1 hour')", [targetId, auth.userId]);
+    if (!blocked && !recent) {
+      db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [targetId, auth.userId]);
+      await saveDb();
+    }
   }
   let verification = null;
   try {

@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { createNotification } from "@/lib/models/notification";
 import { rows, one } from "@/lib/aiOps";
+import { isBlockedBetween } from "@/lib/privacy";
 
 // 自分宛のフォローリクエスト一覧（＋自分が送った分）
 export async function GET(request: NextRequest) {
@@ -40,6 +41,12 @@ export async function POST(request: NextRequest) {
   if (action !== "approve" && action !== "reject") return aiError("action は approve|reject|cancel です", 400);
   const req = one(db, "SELECT id FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'", [otherId, auth.userId]);
   if (!req) return aiError("リクエストがありません", 404);
+  // 承認時にブロック関係を再確認する（リクエスト後にブロックされた場合の迂回防止）
+  if (action === "approve" && (await isBlockedBetween(auth.userId, otherId))) {
+    db.run("DELETE FROM follow_requests WHERE id = ?", [Number(req.id)]);
+    await saveDb();
+    return aiError("ブロック関係のため承認できません", 403);
+  }
   db.run("DELETE FROM follow_requests WHERE id = ?", [Number(req.id)]);
   if (action === "approve") {
     try { db.run("INSERT INTO follows (follower_id, following_id) VALUES (?, ?)", [otherId, auth.userId]); } catch { /* already */ }

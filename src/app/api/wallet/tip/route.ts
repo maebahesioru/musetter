@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
 
     // 通知を作成（冪等な再送では二重通知しない）
     if (!result.duplicate) {
-      await createNotification(receiverId, auth.userId, 'tip', numericPostId);
+      await createNotification(receiverId, auth.userId, 'tip', numericPostId, undefined, { data: { amount: parsedAmount } });
     }
 
     return NextResponse.json({ 

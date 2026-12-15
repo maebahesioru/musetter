@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { createNotification } from "@/lib/models/notification";
+import { createNotification, notifyMentions } from "@/lib/models/notification";
+import { mediaLimit } from "@/lib/models/shop";
+import { visibleAuthorSql } from "@/lib/privacy";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
@@ -15,10 +17,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const id = parseId((await params).id);
   if (!id) return aiError("コメントIDが不正です", 400);
   const db = await getDb();
-  if (!one(db, "SELECT id FROM comments WHERE id = ?", [id])) return aiError("コメントが見つかりません", 404);
+  const parent = one(db, "SELECT user_id FROM comments WHERE id = ?", [id]);
+  if (!parent) return aiError("コメントが見つかりません", 404);
+  if (Number(parent.user_id) !== auth.userId && !(await canInteractWithComment(auth.userId, id))) return aiError("コメントが見つかりません", 404);
   const { searchParams } = new URL(request.url);
   const replies = rows(db, `SELECT r.*, u.username, u.display_name, u.avatar_url
-    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
+    FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? AND ${visibleAuthorSql("u", auth.userId)} ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
     [id, clampLimit(searchParams.get("limit"), 500, 500), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ replies });
 }
@@ -34,7 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!(await canInteractWithComment(auth.userId, id))) return aiError("このコメントには返信できません", 403);
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  const imageUrl = parseAiImageUrl(body);
+  const imageUrl = parseAiImageUrl(body, mediaLimit(db, auth.userId));
   if (imageUrl instanceof NextResponse) return imageUrl;
   if (!imageUrl && !isValidPostContent(content, await getMaxPostLength())) return aiError("content が不正です", 400);
   try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch { /* exists */ }
@@ -43,6 +47,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   await saveDb();
   const authorId = Number(comment.user_id);
   if (authorId !== auth.userId) await createNotification(authorId, auth.userId, "reply", Number(comment.post_id), id);
+  await notifyMentions(content, auth.userId, Number(comment.post_id), id, [authorId]);
   return NextResponse.json({ reply: { id: replyId, comment_id: id, user_id: auth.userId, username: auth.username, content, image_url: imageUrl ?? null } }, { status: 201 });
 }
 // 自分のネスト返信を削除 { reply_id }

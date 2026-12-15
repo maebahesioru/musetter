@@ -357,6 +357,20 @@ export async function POST(
 
     await saveDb();
 
+    {
+      const { createNotification } = await import('@/lib/models/notification');
+      const others = db.exec(
+        'SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?',
+        [conversationId, userId]
+      );
+      if (others.length > 0) {
+        for (const v of others[0].values) {
+          await createNotification(Number(v[0]), userId, 'dm', undefined, undefined,
+            { data: { conversation_id: conversationId, message_id: Number(messageId) } });
+        }
+      }
+    }
+
     return NextResponse.json({ success: true, messageId });
   } catch (error) {
     console.error('Send message error:', error);

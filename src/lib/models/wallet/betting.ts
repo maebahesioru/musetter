@@ -6,6 +6,7 @@ import { getDb, saveDb } from '../../db';
 import { acquireKeyedLock } from '../../locks';
 import { Bet, BetWithDetails } from './types';
 import { addCoins, refundSpentCoins, spendCoins } from './core';
+import { createNotification } from '../notification';
 
 // ベットが進行中の投稿かどうか（いいね数が賭けの判定材料になるため、賭けた本人のいいね操作を禁止する）
 export async function hasActiveBetOnPost(userId: number, postId: number): Promise<boolean> {
@@ -166,6 +167,8 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
         won++;
         settled++;
         recovered = true;
+        await createNotification(Number(bet.user_id), Number(bet.user_id), 'bet_result', Number(bet.post_id), undefined,
+          { allowSelf: true, data: { bet_id: betId, status: 'won', payout, amount: Number(bet.amount), target_likes: Number(bet.target_likes) } });
       } else {
         db.run(`UPDATE bets SET status = 'active' WHERE id = ? AND status = 'settling'`, [betId]);
         recovered = true;
@@ -212,9 +215,13 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
       
       db.run(`UPDATE bets SET status = 'won', payout = ?, settled_at = CURRENT_TIMESTAMP WHERE id = ?`, [payout, betId]);
       won++;
+      await createNotification(userId, userId, 'bet_result', postId, undefined,
+        { allowSelf: true, data: { bet_id: betId, status: 'won', payout, amount, target_likes: targetLikes } });
     } else {
       db.run(`UPDATE bets SET status = 'lost', settled_at = CURRENT_TIMESTAMP WHERE id = ?`, [betId]);
       lost++;
+      await createNotification(userId, userId, 'bet_result', postId, undefined,
+        { allowSelf: true, data: { bet_id: betId, status: 'lost', payout: 0, amount, target_likes: targetLikes, likes_count: likesCount } });
     }
       settled++;
     } catch (error) {

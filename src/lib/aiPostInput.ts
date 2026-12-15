@@ -87,6 +87,14 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
 }
 
 export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): string | undefined | ReturnType<typeof aiError> {
+  // image_urls 配列も受け付ける（コメント系でも投稿と同じ複数メディア指定）
+  if (Array.isArray(body.image_urls) && body.image_urls.length) {
+    const urls = body.image_urls.filter((u): u is string => typeof u === "string").map((u) => u.trim()).filter(Boolean);
+    if (!urls.length || urls.length > maxMedia || urls.some((u) => (!u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) || u.includes(",") || u.includes(".."))) {
+      return aiError(`image_urls は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
+    }
+    return urls.join(",");
+  }
   const raw = body.image_url ?? body.imageUrl;
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (typeof raw !== "string") return aiError("image_url が不正です", 400);

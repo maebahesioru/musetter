@@ -183,6 +183,12 @@ export async function POST(request: NextRequest) {
       if (sellerId === auth.userId) {
         return NextResponse.json({ error: '自分の出品は購入できません' }, { status: 400 });
       }
+      {
+        const { isBlockedBetween } = await import('@/lib/privacy');
+        if (await isBlockedBetween(auth.userId, sellerId)) {
+          return NextResponse.json({ error: 'ブロック関係の相手のハンドルは購入できません' }, { status: 403 });
+        }
+      }
 
       // 出品時点のユーザー名が売り手の現在のユーザー名と一致しているか
       // （出品後に売り手が改名していると、無関係の第三者のハンドルを奪う事故になる）
@@ -244,12 +250,15 @@ export async function POST(request: NextRequest) {
       let swapCompleted = false;
       let cancelledListingIds: number[] = [];
 
-      const listingTxExists = (userId: number, type: string, positive: boolean): boolean => {
+      // 台帳の純額（SUM）で補償要否を判定する（過去試行の返金行に惑わされない）
+      let refundAmount = handlePrice;
+      let reverseAmount = sellerReceives;
+      const listingTxNet = (userId: number, type: string): number => {
         const result = db.exec(
-          `SELECT 1 FROM transactions WHERE user_id = ? AND type = ? AND related_post_id = ? AND amount ${positive ? '>' : '<'} 0 LIMIT 1`,
+          `SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE user_id = ? AND type = ? AND related_post_id = ?`,
           [userId, type, listingId]
         );
-        return result.length > 0 && result[0].values.length > 0;
+        return result.length > 0 && result[0].values.length > 0 ? Number(result[0].values[0][0]) : 0;
       };
 
       const resetListingToActive = async (): Promise<boolean> => {
@@ -268,7 +277,7 @@ export async function POST(request: NextRequest) {
         try {
           await refundSpentCoins(
             auth.userId,
-            handlePrice,
+            refundAmount,
             SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
             `ハンドル「@${handleUsername}」購入失敗の返金`,
             sellerId,
@@ -287,7 +296,7 @@ export async function POST(request: NextRequest) {
         try {
           await reverseEarnedCoins(
             sellerId,
-            sellerReceives,
+            reverseAmount,
             SHOP_TRANSACTION_TYPES.HANDLE_SALE,
             `ハンドル「@${handleUsername}」売却失敗の返金`,
             auth.userId,
@@ -369,6 +378,11 @@ export async function POST(request: NextRequest) {
         `, [auth.userId]);
 
         await saveDb();
+        {
+          const { createNotification } = await import('@/lib/models/notification');
+          await createNotification(sellerId, auth.userId, 'handle_sale', undefined, undefined,
+            { data: { handle: handleUsername, price: handlePrice, received: sellerReceives, fee: platformFee } });
+        }
 
         return NextResponse.json({
           success: true,
@@ -381,12 +395,12 @@ export async function POST(request: NextRequest) {
 
         // 会計は呼び出しが throw しても内部で巻き戻る場合があるため、
         // 実際の取引行を見て返金・取消の要否を決める（二重返金の防止）。
-        const buyerCharged = listingTxExists(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, false);
-        const buyerRefunded = listingTxExists(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, true);
-        spent = buyerCharged && !buyerRefunded;
-        const sellerCredited = listingTxExists(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE, true);
-        const sellerReversed = listingTxExists(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE, false);
-        credited = sellerCredited && !sellerReversed;
+        const purchaseNet = listingTxNet(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE);
+        const saleNet = listingTxNet(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE);
+        spent = purchaseNet < 0;
+        credited = saleNet > 0;
+        refundAmount = Math.abs(purchaseNet);
+        reverseAmount = saleNet;
 
         const restored = (swapAttempted || swapCompleted) ? restoreUsernames() : true;
         const refunded = await refundBuyer();

@@ -1,4 +1,5 @@
 import { getDb, saveDb } from "./db";
+import { refundActiveBetsSync } from "./models/wallet/betRefund";
 
 /** ユーザーと参照行を明示的に削除する（本人削除・管理者削除共通）。 */
 export async function deleteUserCascade(userId: number): Promise<void> {
@@ -10,6 +11,8 @@ export async function deleteUserCascade(userId: number): Promise<void> {
   const ownComments = "(SELECT id FROM comments WHERE user_id = ? OR post_id IN " + ownPosts + ")";
   const ownLists = "(SELECT id FROM lists WHERE user_id = ?)";
   const ownPolls = "(SELECT id FROM polls WHERE post_id IN " + ownPosts + ")";
+  // 自分の投稿への他者のactiveベットは削除前に全額返金する（自分のベットは消滅でよい）
+  refundActiveBetsSync(db, `post_id IN ${ownPosts}`, [uid], uid, "アカウント削除に伴うベット返金");
   const statements: Array<[string, unknown[]]> = [
     // 自分の投稿にぶら下がる行
     [`DELETE FROM poll_votes WHERE poll_id IN ${ownPolls} OR user_id = ?`, [uid, uid]],
@@ -49,6 +52,9 @@ export async function deleteUserCascade(userId: number): Promise<void> {
     ["DELETE FROM conversation_participants WHERE user_id = ?", [uid]],
     ["DELETE FROM conversations WHERE id NOT IN (SELECT conversation_id FROM conversation_participants)", []],
     // 経済系
+    ["DELETE FROM shop_gifts WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
+    ["DELETE FROM idempotency_keys WHERE user_id = ?", [uid]],
+    ["DELETE FROM ad_clicks WHERE user_id = ?", [uid]],
     ["DELETE FROM transfers WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
     ["DELETE FROM tips WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
     ["DELETE FROM coin_transfer_idempotency WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
