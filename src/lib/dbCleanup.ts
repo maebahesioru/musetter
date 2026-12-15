@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import type { Database } from "sql.js";
-import { isUploadReferenced, resolveUploadPath } from "./uploadCleanup";
+import { isUploadReferenced, resolveUploadPaths } from "./uploadCleanup";
 import { refundActiveBetsSync } from "./models/wallet/betRefund";
 
 /**
@@ -263,11 +263,10 @@ export function purgeUserData(db: Database, userId: number): void {
     if (!url) continue;
     try {
       if (isUploadReferenced(db, url)) continue;
-      const resolved = resolveUploadPath(url);
-      if (resolved) {
-        fs.unlinkSync(resolved.absolutePath);
-        // data/uploads の実ファイルを消した時だけ台帳からも外す。
-        // public/uploads の旧ファイルは台帳（data/uploads 専用）の対象外。
+      // data/uploads と public/uploads の両方に実ファイルがあり得るため両方消す
+      // （配信が両方をフォールバックで探すので、片方残ると配信され続ける）。
+      for (const resolved of resolveUploadPaths(url)) {
+        try { fs.unlinkSync(resolved.absolutePath); } catch { /* 無ければよい */ }
         if (resolved.ledger) {
           try {
             db.run("DELETE FROM upload_files WHERE path = ?", [resolved.rel]);

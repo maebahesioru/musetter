@@ -18,43 +18,74 @@ export interface ResolvedUploadPath {
   ledger: boolean;
 }
 
-export function resolveUploadPath(imageUrl: string | null | undefined): ResolvedUploadPath | null {
-  if (!imageUrl) return null;
+// 保存されたURLの表記ゆれを、内部アップロードの相対パスへ正規化する。
+// 絶対URL（https://…/api/uploads/…）・クエリ/フラグメント付き・
+// パーセント符号化された表記でも同じ実ファイルを指せるようにする。
+export function normalizeUploadRel(imageUrl: string | null | undefined): string | null {
+  if (!imageUrl || typeof imageUrl !== "string") return null;
+  let urlPath = imageUrl.trim();
+  if (/^https?:\/\//i.test(urlPath)) {
+    try { urlPath = new URL(urlPath).pathname; } catch { return null; }
+  }
+  urlPath = urlPath.split(/[?#]/)[0];
   let relative: string | null = null;
   for (const prefix of URL_PREFIXES) {
-    if (imageUrl.startsWith(prefix)) {
-      relative = imageUrl.slice(prefix.length);
+    if (urlPath.startsWith(prefix)) {
+      relative = urlPath.slice(prefix.length);
       break;
     }
   }
   if (!relative) return null;
-  const dataRoot = path.resolve(process.cwd(), "data", "uploads");
-  const publicRoot = path.resolve(process.cwd(), "public", "uploads");
-  // 新しいURLは data を優先し、旧URLは public を優先する。
-  const candidates: Array<{ root: string; kind: "data" | "public" }> = imageUrl.startsWith("/uploads/")
-    ? [{ root: publicRoot, kind: "public" }, { root: dataRoot, kind: "data" }]
-    : [{ root: dataRoot, kind: "data" }, { root: publicRoot, kind: "public" }];
-  const rel = relative.split(path.sep).join("/");
-  let fallback: ResolvedUploadPath | null = null;
-  for (const candidate of candidates) {
-    const target = path.resolve(candidate.root, relative);
-    if (target !== candidate.root && !target.startsWith(candidate.root + path.sep)) return null;
-    const resolved: ResolvedUploadPath = {
+  try { relative = decodeURIComponent(relative); } catch { /* 符号化でなければそのまま */ }
+  if (!relative || relative.includes("\\") || relative.includes("\0")) return null;
+  const rel = relative.split("/").filter((s) => s && s !== ".").join("/");
+  if (!rel || rel.split("/").some((s) => s === "..")) return null;
+  return rel;
+}
+
+export function resolveUploadPaths(imageUrl: string | null | undefined): ResolvedUploadPath[] {
+  const rel = normalizeUploadRel(imageUrl);
+  if (!rel) return [];
+  const roots: Array<{ root: string; kind: "data" | "public" }> = [
+    { root: path.resolve(process.cwd(), "data", "uploads"), kind: "data" },
+    { root: path.resolve(process.cwd(), "public", "uploads"), kind: "public" },
+  ];
+  const resolved: ResolvedUploadPath[] = [];
+  for (const candidate of roots) {
+    const target = path.resolve(candidate.root, rel);
+    if (target !== candidate.root && !target.startsWith(candidate.root + path.sep)) return [];
+    resolved.push({
       absolutePath: target,
       rel,
       root: candidate.kind,
       ledger: candidate.kind === "data",
-    };
-    if (existsSync(target)) return resolved;
-    if (!fallback) fallback = resolved;
+    });
   }
-  return fallback;
+  return resolved;
 }
 
-// URL の表記ゆれ（/uploads/ と /api/uploads/）を同一視して参照を探す
+export function resolveUploadPath(imageUrl: string | null | undefined): ResolvedUploadPath | null {
+  const all = resolveUploadPaths(imageUrl);
+  if (all.length === 0) return null;
+  // 旧URL（/uploads/...）は public を優先し、新しいURLは data を優先する。
+  const ordered = typeof imageUrl === "string" && imageUrl.trim().startsWith("/uploads/")
+    ? [...all].reverse()
+    : all;
+  return ordered.find((r) => existsSync(r.absolutePath)) ?? ordered[0];
+}
+
+// URL の表記ゆれ（/uploads/ と /api/uploads/、絶対URL、符号化）を同一視して参照を探す
 function urlVariants(imageUrl: string): string[] {
-  const bare = imageUrl.replace(/^\/api\/uploads\//, "").replace(/^\/uploads\//, "");
-  return Array.from(new Set([imageUrl, "/api/uploads/" + bare, "/uploads/" + bare]));
+  const bare = normalizeUploadRel(imageUrl);
+  if (!bare) return [imageUrl];
+  const encoded = bare.split("/").map(encodeURIComponent).join("/");
+  return Array.from(new Set([
+    imageUrl,
+    "/api/uploads/" + bare,
+    "/uploads/" + bare,
+    "/api/uploads/" + encoded,
+    "/uploads/" + encoded,
+  ]));
 }
 
 const REFERENCE_COLUMNS: Array<[string, string]> = [
@@ -81,8 +112,12 @@ export function isUploadReferenced(db: Database, imageUrl: string): boolean {
           "SELECT 1 FROM " + table + " WHERE " + column + " = ?" +
           " OR " + column + " LIKE ? ESCAPE '\\'" +
           " OR " + column + " LIKE ? ESCAPE '\\'" +
+          " OR " + column + " LIKE ? ESCAPE '\\'" +
+          // 絶対URL・クエリ付きで保存された参照（…/api/uploads/…?v=1）も拾う
+          " OR " + column + " LIKE ? ESCAPE '\\'" +
           " OR " + column + " LIKE ? ESCAPE '\\' LIMIT 1",
-          [variant, escaped + ",%", "%," + escaped, "%," + escaped + ",%"]
+          [variant, escaped + ",%", "%," + escaped, "%," + escaped + ",%",
+           "%" + escaped, "%" + escaped + "?%"]
         );
         if (result.length > 0 && result[0].values.length > 0) return true;
       } catch {
@@ -99,22 +134,28 @@ export async function deleteUploadIfUnused(
   imageUrl: string | null | undefined
 ): Promise<boolean> {
   if (!imageUrl || typeof imageUrl !== "string") return false;
-  const resolved = resolveUploadPath(imageUrl);
-  if (!resolved) return false;
+  const all = resolveUploadPaths(imageUrl);
+  if (all.length === 0) return false;
   if (isUploadReferenced(db, imageUrl)) return false;
-  const existed = existsSync(resolved.absolutePath);
+  // data/uploads と public/uploads の両方に同じ相対パスの実ファイルが
+  // あり得る。配信は両方をフォールバックで探すため、片方だけ消すと
+  // もう片方が残って配信され続ける。参照が無いなら両方消す。
   let removed = false;
-  try {
-    await unlink(resolved.absolutePath);
-    removed = true;
-  } catch {
-    removed = false;
+  let dataGone = false;
+  for (const resolved of all) {
+    const existed = existsSync(resolved.absolutePath);
+    try {
+      await unlink(resolved.absolutePath);
+      removed = true;
+      if (resolved.ledger) dataGone = true;
+    } catch {
+      if (resolved.ledger && !existed) dataGone = true;
+    }
   }
   // 実ファイルが消えたら台帳からも外し、保存量クォータを戻す。
-  // public/uploads の旧ファイルは台帳（data/uploads 専用）の対象外なので触らない。
   try {
-    if (resolved.ledger && (removed || !existed)) {
-      db.run("DELETE FROM upload_files WHERE path = ?", [resolved.rel]);
+    if (dataGone) {
+      db.run("DELETE FROM upload_files WHERE path = ?", [all[0].rel]);
       const { saveDb } = await import("@/lib/db");
       await saveDb();
     }
