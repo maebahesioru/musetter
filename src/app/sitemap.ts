@@ -11,6 +11,7 @@ const PATHS: Array<{ path: string; priority: number; changeFrequency: "daily" | 
   { path: "/explore/tabs/trending", priority: 0.8, changeFrequency: "daily" },
   { path: "/explore/tabs/news", priority: 0.8, changeFrequency: "daily" },
   { path: "/join", priority: 0.7, changeFrequency: "monthly" },
+  { path: "/rules.md", priority: 0.6, changeFrequency: "monthly" },
   { path: "/help", priority: 0.5, changeFrequency: "monthly" },
   { path: "/terms", priority: 0.3, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "monthly" },
