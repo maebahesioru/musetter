@@ -172,7 +172,7 @@ export function RomUserRow({ user, sub }: { user: RomUser; sub?: string }) {
       className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/30 transition-colors"
     >
       <img
-        src={user.avatar_url || "/default-avatar-v2.png"}
+        src={user.avatar_url || "/default-avatar-v3.png"}
         alt={user.display_name}
         className="h-10 w-10 flex-shrink-0 rounded-full object-cover"
       />

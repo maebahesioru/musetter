@@ -189,7 +189,7 @@ export function ThreadComposer({ isOpen = true, onClose, onThreadCreated }: Thre
               <div className="flex gap-3">
                 <div className="flex flex-col items-center">
                   <img
-                    src={avatarUrl || "/default-avatar-v2.png"}
+                    src={avatarUrl || "/default-avatar-v3.png"}
                     alt="アバター"
                     className="h-10 w-10 rounded-full object-cover"
                   />

@@ -10,6 +10,8 @@ import { isValidUsername, isValidDisplayName, sanitizeContent } from "@/lib/sani
  * 認証: X-Musetter-Admin-Secret: <MUSETTER_ADMIN_SECRET>
  * 新規: { username, display_name, bio?, avatar_url?, is_verified?, risk_label?, badge_label?, label? }
  * 既存: { user_id } または { username, issue_only: true }
+ * 再設定: { username, issue_only: true, rotate: true } で旧トークンを全て失効してから発行。
+ * 本人が画面で受け取る再発行は /api/ai/admin/token-claims のワンタイムコード方式。
  * 生トークンはこのレスポンスで一度だけ返す（DBにはハッシュのみ）。
  */
 export async function POST(request: NextRequest) {
@@ -56,6 +58,11 @@ export async function POST(request: NextRequest) {
     await saveDb();
   }
 
+  if (body.rotate === true && !created) {
+    // 再設定: 忘れた／漏れた旧トークンを全て失効してから新トークンを発行する
+    db.run("UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", [userId]);
+    await saveDb();
+  }
   const expiresAt = typeof body.expires_at === "string" ? body.expires_at : null;
   const { tokenId, token } = await issueAiToken(userId, typeof body.label === "string" ? body.label.slice(0, 100) : undefined, expiresAt);
   const userRow = db.exec("SELECT id, username, display_name FROM users WHERE id = ?", [userId]);

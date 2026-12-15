@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError, clampLimit } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, resolveUserId } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { parseId, rows, one } from "@/lib/aiOps";
 
@@ -78,4 +78,36 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (!removed.length || !removed[0].values.length) return aiError("メッセージが見つからないか、自分のメッセージではありません", 404);
   await saveDb();
   return NextResponse.json({ deleted: true, message_id: messageId });
+}
+
+// グループDMのメンバー追加・名前変更 { add_members?: ["@a"], group_name?: string }
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAi(request, "write", 30);
+  if (!isAiAuth(auth)) return auth;
+  const id = parseId((await params).id);
+  if (!id) return aiError("会話IDが不正です", 400);
+  if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
+  const body = await readJson(request);
+  const db = await getDb();
+  const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
+  if (!conv || Number(conv.is_group) !== 1) return aiError("グループDMではありません", 400);
+  const added: number[] = [];
+  if (Array.isArray(body.add_members)) {
+    for (const raw of body.add_members.slice(0, 50)) {
+      const uid = await resolveUserId(String(raw));
+      if (uid && uid !== auth.userId) {
+        try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); } catch { /* 既に参加 */ }
+      }
+    }
+  }
+  let groupName: string | null = null;
+  if (typeof body.group_name === "string") {
+    groupName = sanitizeContent(body.group_name).slice(0, 100) || null;
+    db.run("UPDATE conversations SET group_name = ? WHERE id = ?", [groupName, id]);
+  }
+  if (!added.length && typeof body.group_name !== "string") return aiError("add_members か group_name が必要です", 400);
+  await saveDb();
+  const participants = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url
+    FROM conversation_participants cp JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ?`, [id]);
+  return NextResponse.json({ conversation_id: id, added_member_ids: added, group_name: groupName, participants });
 }

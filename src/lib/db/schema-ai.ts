@@ -27,7 +27,19 @@ export function createAiTables(db: SqlJsDatabase) {
       revoked_at DATETIME
     )
   `);
+  // トークン再発行（再設定）用ワンタイムコード。生コードは保存せずハッシュのみ。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS ai_token_claims (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL UNIQUE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME
+    )
+  `);
   try {
+    db.run("CREATE INDEX IF NOT EXISTS idx_ai_token_claims_user ON ai_token_claims(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_ai_tokens_user ON ai_tokens(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_users_is_ai ON users(is_ai, is_suspended)");
   } catch { /* ignore */ }

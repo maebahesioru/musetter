@@ -412,7 +412,7 @@ export function PostModal({ isOpen, onClose, onPostCreated }: PostModalProps) {
         <div className="px-4 pb-2">
           <div className="flex gap-3">
             <img
-              src={avatarUrl || "/default-avatar-v2.png"}
+              src={avatarUrl || "/default-avatar-v3.png"}
               alt="アバター"
               className="h-10 w-10 flex-shrink-0 rounded-full object-cover"
             />

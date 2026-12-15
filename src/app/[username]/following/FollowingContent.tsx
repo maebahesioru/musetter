@@ -127,7 +127,7 @@ export default function FollowingPage({ username }: { username: string }) {
             >
               <Link href={`/${user.username}`}>
                 <img
-                  src={user.avatar_url || "/default-avatar-v2.png"}
+                  src={user.avatar_url || "/default-avatar-v3.png"}
                   alt=""
                   className="h-10 w-10 rounded-full object-cover"
                 />

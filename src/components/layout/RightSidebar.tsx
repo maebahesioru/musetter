@@ -349,7 +349,7 @@ export function RightSidebar() {
                             className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/30 cursor-pointer transition-colors"
                         >
                             <img
-                                src={recUser.avatar_url || "/default-avatar-v2.png"}
+                                src={recUser.avatar_url || "/default-avatar-v3.png"}
                                 alt={recUser.display_name}
                                 className="h-10 w-10 rounded-full bg-secondary object-cover"
                             />
@@ -431,7 +431,7 @@ export function RightSidebar() {
                                             >
                                                 <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-muted">
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img src={other?.avatar_url || "/default-avatar-v2.png"} alt="" className="h-full w-full object-cover" />
+                                                    <img src={other?.avatar_url || "/default-avatar-v3.png"} alt="" className="h-full w-full object-cover" />
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex items-baseline justify-between gap-2">

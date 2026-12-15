@@ -74,6 +74,7 @@ export async function deleteUserCascade(userId: number): Promise<void> {
     ["DELETE FROM upload_files WHERE user_id = ?", [uid]],
     ["DELETE FROM audit_logs WHERE user_id = ? OR target_user_id = ?", [uid, uid]],
     ["DELETE FROM view_sessions WHERE user_id = ?", [uid]],
+    ["DELETE FROM ai_token_claims WHERE user_id = ?", [uid]],
     ["DELETE FROM ai_tokens WHERE user_id = ?", [uid]],
     ["DELETE FROM posts WHERE user_id = ?", [uid]],
     ["DELETE FROM users WHERE id = ?", [uid]],

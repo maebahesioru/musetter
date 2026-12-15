@@ -32,7 +32,7 @@ export function QuotedPostCard({ quotedPost, showTimestamp = true }: QuotedPostC
     >
       <div className="flex items-center gap-2">
         <img
-          src={quotedPost.avatar_url || "/default-avatar-v2.png"}
+          src={quotedPost.avatar_url || "/default-avatar-v3.png"}
           alt={quotedPost.display_name}
           className="h-5 w-5 rounded-full object-cover"
         />

@@ -73,7 +73,7 @@ export function CommentItem({
         <div className="flex flex-col items-center flex-shrink-0">
           {showTopConnector && <div className="w-0.5 h-2 bg-muted-foreground/30 -mt-3" />}
           <img
-            src={comment.avatar_url || "/default-avatar-v2.png"}
+            src={comment.avatar_url || "/default-avatar-v3.png"}
             alt={comment.display_name}
             className="h-10 w-10 rounded-full object-cover cursor-pointer"
             onClick={(e) => {

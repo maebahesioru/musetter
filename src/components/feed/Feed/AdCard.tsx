@@ -21,7 +21,7 @@ export function AdCard({ ad }: AdCardProps) {
             </div>
             <div className="flex gap-3">
                 <img
-                    src={ad.avatar_url || "/default-avatar-v2.png"}
+                    src={ad.avatar_url || "/default-avatar-v3.png"}
                     alt={ad.display_name}
                     className="h-10 w-10 rounded-full object-cover flex-shrink-0"
                 />

@@ -3,13 +3,13 @@
  * オフライン対応とプッシュ通知
  */
 
-const CACHE_NAME = 'musetter-v6';
+const CACHE_NAME = 'musetter-v7';
 
 // HTML（ページ）はここに入れない。入れると cache-first になり、
 // デプロイ後も古いアプリシェル（古いJSチャンク参照）を配ってしまい
 // 画面が壊れる。ページは常にネットワーク優先で扱う。
 const STATIC_ASSETS = [
-  '/default-avatar-v2.png',
+  '/default-avatar-v3.png',
   '/logo.png',
   '/manifest.json',
   '/icon-192.png',

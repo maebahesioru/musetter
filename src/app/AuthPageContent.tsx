@@ -114,7 +114,7 @@ export default function AuthPageContent(props: {
                   <li key={u.id}>
                     <Link href={`/${u.username}`} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-white/5">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u.avatar_url || "/default-avatar-v2.png"} alt="" className="h-9 w-9 rounded-full object-cover" />
+                      <img src={u.avatar_url || "/default-avatar-v3.png"} alt="" className="h-9 w-9 rounded-full object-cover" />
                       <span className="min-w-0">
                         <span className="block truncate font-bold">{u.display_name}</span>
                         <span className="block truncate text-xs text-gray-500">@{u.username}</span>

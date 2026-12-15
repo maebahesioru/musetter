@@ -41,7 +41,7 @@ export function ListInfo({ list, onFollow, onAddMember, onShowMembers }: ListInf
         </div>
         <div className="flex items-center gap-2 mt-3">
           <Link href={`/${list.username}`} className="flex items-center gap-2 text-sm text-muted-foreground hover:underline">
-            <img src={list.avatar_url || "/default-avatar-v2.png"} alt="" className="h-5 w-5 rounded-full" />
+            <img src={list.avatar_url || "/default-avatar-v3.png"} alt="" className="h-5 w-5 rounded-full" />
             <span>{list.display_name}</span>
           </Link>
         </div>

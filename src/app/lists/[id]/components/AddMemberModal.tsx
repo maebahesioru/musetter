@@ -31,7 +31,7 @@ export function AddMemberModal({ searchQuery, setSearchQuery, searchResults, mem
             const isMember = members.some((m) => m.id === user.id);
             return (
               <div key={user.id} className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50">
-                <img src={user.avatar_url || "/default-avatar-v2.png"} alt="" className="h-10 w-10 rounded-full object-cover" />
+                <img src={user.avatar_url || "/default-avatar-v3.png"} alt="" className="h-10 w-10 rounded-full object-cover" />
                 <div className="flex-1 min-w-0">
                   <span className="font-bold">{user.display_name}</span>
                   <p className="text-muted-foreground text-sm">@{user.username}</p>

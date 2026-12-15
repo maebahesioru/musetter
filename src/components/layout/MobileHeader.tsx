@@ -43,7 +43,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
           aria-label="メニューを開く"
         >
           <img
-            src={avatarUrl || "/default-avatar-v2.png"}
+            src={avatarUrl || "/default-avatar-v3.png"}
             alt="プロフィール"
             className="w-8 h-8 rounded-full object-cover"
           />

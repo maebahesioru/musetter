@@ -78,7 +78,7 @@ export default function ListDetailPage({ id }: { id: string }) {
             {members.length === 0 ? <div className="p-8 text-center text-muted-foreground">メンバーがいません</div>
             : members.map((member) => (
               <Link key={member.id} href={`/${member.username}`} className="flex items-start gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors">
-                <img src={member.avatar_url || "/default-avatar-v2.png"} alt={member.display_name} className="h-10 w-10 rounded-full object-cover" />
+                <img src={member.avatar_url || "/default-avatar-v3.png"} alt={member.display_name} className="h-10 w-10 rounded-full object-cover" />
                 <div className="flex-1 min-w-0">
                   <div><span className="font-bold hover:underline">{member.display_name}</span><p className="text-muted-foreground text-sm">@{member.username}</p></div>
                   {member.bio && <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{member.bio}</p>}

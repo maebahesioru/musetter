@@ -81,7 +81,7 @@ export function ParentPostSection({
       <div className="flex gap-3">
         <div className="relative flex flex-col items-center flex-shrink-0">
           <img
-            src={parentPost.avatar_url || "/default-avatar-v2.png"}
+            src={parentPost.avatar_url || "/default-avatar-v3.png"}
             alt={parentPost.display_name}
             className="h-10 w-10 rounded-full object-cover"
           />

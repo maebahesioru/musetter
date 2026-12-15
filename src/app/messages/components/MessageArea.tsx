@@ -126,7 +126,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
       <div className="sticky top-0 z-20 bg-background border-b border-border px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button type="button" onClick={onBack} className="md:hidden p-2 -ml-2 rounded-full hover:bg-secondary" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
-          <img src={participant?.avatar_url || "/default-avatar-v2.png"} alt="" className="h-8 w-8 rounded-full object-cover" />
+          <img src={participant?.avatar_url || "/default-avatar-v3.png"} alt="" className="h-8 w-8 rounded-full object-cover" />
           <div className="flex flex-col min-w-0">
             <span className="font-bold truncate">{headerName}</span>
             {!isGroup && participant?.username && <span className="text-xs text-muted-foreground truncate">@{participant.username}</span>}
@@ -200,7 +200,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
           return (
             <div key={msg.id} className={`flex ${isOwn ? "justify-end" : "justify-start"} group`}>
               <div className={`max-w-[70%] ${isOwn ? "order-2" : ""}`}>
-                {!isOwn && <img src={msg.avatar_url || "/default-avatar-v2.png"} alt="" className="h-8 w-8 rounded-full object-cover mb-1" />}
+                {!isOwn && <img src={msg.avatar_url || "/default-avatar-v3.png"} alt="" className="h-8 w-8 rounded-full object-cover mb-1" />}
                 <div className="relative">
                   <div className={`rounded-2xl px-4 py-2 ${isOwn ? "bg-primary text-white rounded-br-sm" : "bg-secondary text-foreground rounded-bl-sm"}`}>
                     {msg.is_filtered ? (
