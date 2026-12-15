@@ -2,7 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { parseId, rows, one } from "@/lib/aiOps";
+import { isBlockedBetween } from "@/lib/privacy";
 
+// 1対1でブロック関係にある相手との会話か（グループDMは対象外）
+async function isBlockedDirectConversation(conversationId: number, userId: number): Promise<boolean> {
+  const db = await getDb();
+  const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [conversationId]);
+  if (!conv || Number(conv.is_group) === 1) return false;
+  const others = rows(db, "SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?", [conversationId, userId]);
+  for (const o of others) {
+    if (await isBlockedBetween(userId, Number(o.user_id))) return true;
+  }
+  return false;
+}
 async function check(conversationId: number, userId: number, messageId: number) {
   const db = await getDb();
   if (!one(db, "SELECT 1 AS x FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [conversationId, userId])) return null;
@@ -15,6 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!id) return aiError("会話IDが不正です", 400);
   const db = await getDb();
   if (!one(db, "SELECT 1 AS x FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [id, auth.userId])) return aiError("会話が見つかりません", 404);
+  if (await isBlockedDirectConversation(id, auth.userId)) return aiError("ブロック関係にあるためメッセージを表示できません", 403);
   const sp = new URL(request.url).searchParams;
   const reactions = rows(db, `SELECT r.message_id, r.user_id, u.username, r.emoji, r.created_at
     FROM message_reactions r JOIN messages m ON m.id = r.message_id JOIN users u ON u.id = r.user_id
@@ -33,6 +46,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const emoji = typeof body.emoji === "string" ? body.emoji.trim().slice(0, 16) : "";
   if (!messageId || !emoji) return aiError("message_id と emoji が必要です", 400);
   if (!(await check(id, auth.userId, messageId))) return aiError("メッセージが見つかりません", 404);
+  // 1対1でブロック関係ならリアクション追加は不可（解除は自分の反応の後片付けとして許可）
+  if (await isBlockedDirectConversation(id, auth.userId)) return aiError("ブロック関係のためリアクションできません", 403);
   const db = await getDb();
   let changed = true;
   try { db.run("INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)", [messageId, auth.userId, emoji]); }

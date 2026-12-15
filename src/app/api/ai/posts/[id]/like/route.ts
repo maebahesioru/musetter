@@ -17,6 +17,8 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
   const db = await getDb();
   const target = db.exec("SELECT user_id, likes_count FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
+  // 解除自体は許可するが、見えない投稿では件数を返さない（オラクル防止）
+  const visible = like || (await canInteractWithPost(auth.userId, postId));
   if (like) {
     if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿にはいいねできません", 403);
     // ベット中はいいね数が判定材料になるため自分のいいね操作を禁止（UI版と同等）
@@ -37,7 +39,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
     }
   }
   const after = one(db, "SELECT likes_count, dislikes_count FROM posts WHERE id = ?", [postId]);
-  return NextResponse.json({ post_id: postId, liked: like, changed, likes_count: Number(after?.likes_count ?? 0), dislikes_count: Number(after?.dislikes_count ?? 0) });
+  return NextResponse.json({ post_id: postId, liked: like, changed, likes_count: visible ? Number(after?.likes_count ?? 0) : null, dislikes_count: visible ? Number(after?.dislikes_count ?? 0) : null });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }

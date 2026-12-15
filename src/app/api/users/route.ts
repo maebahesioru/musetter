@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
-import { getViewerId } from '@/lib/privacy';
+import { getViewerId, isBlockedBetween, isSuspendedUser } from '@/lib/privacy';
 import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, profileThemeSql, getDecorationCollection } from '@/lib/models/shop';
 
 export async function GET(request: NextRequest) {
@@ -39,6 +39,16 @@ export async function GET(request: NextRequest) {
     const row = result[0].values[0];
     const user: Record<string, unknown> = {};
     columns.forEach((col, idx) => { user[col] = row[idx]; });
+
+    // 本人以外: ブロック関係は403、停止中は404（ID版プロフィールと同等。鍵アカの基本情報は公開維持）
+    if (viewerId !== Number(user.id)) {
+      if (viewerId !== null && (await isBlockedBetween(viewerId, Number(user.id)))) {
+        return NextResponse.json({ error: 'このアカウントは表示できません' }, { status: 403 });
+      }
+      if (await isSuspendedUser(Number(user.id))) {
+        return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      }
+    }
 
     // 受け取ったギフト（ショップ）の集計
     try {

@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clam
 import { sanitizeContent } from "@/lib/sanitize";
 import { createNotification } from "@/lib/models/notification";
 import { parseAiUploadUrl } from "@/lib/aiPostInput";
+import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
 
 // DM一覧、または ?with=@username でその相手との履歴
 export async function GET(request: NextRequest) {
@@ -15,6 +16,10 @@ export async function GET(request: NextRequest) {
   if (withUser) {
     const targetId = await resolveUserId(withUser);
     if (!targetId) return aiError("ユーザーが見つかりません", 404);
+    // 1対1でブロック関係にある相手との会話は隠す（既読も進めない。UI版一覧と同等）
+    if (targetId !== auth.userId && (await isBlockedBetween(auth.userId, targetId))) {
+      return NextResponse.json({ conversation_id: null, messages: [] });
+    }
     const conv = db.exec(
       `SELECT c.id FROM conversations c
        JOIN conversation_participants a ON a.conversation_id = c.id AND a.user_id = ?
@@ -61,10 +66,15 @@ export async function GET(request: NextRequest) {
          JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ? AND cp.user_id != ?`,
         [Number(row[0]), auth.userId]
       );
+      // 1対1の相手とブロック関係にある会話はプレビューごと一覧から除外する（UI版と同等）
+      const participantList = participants.length ? participants[0].values.map((p) => ({ id: Number(p[0]), username: p[1], display_name: p[2], avatar_url: p[3] })) : [];
+      if (Number(row[2]) !== 1 && participantList.length === 1 && (await isBlockedBetween(auth.userId, participantList[0].id))) {
+        continue;
+      }
       conversations.push({
         id: Number(row[0]), updated_at: row[1], is_group: Number(row[2]) === 1, group_name: row[3],
         last_message: row[4], last_message_at: row[5], unread_count: Number(row[6]),
-        participants: participants.length ? participants[0].values.map((p) => ({ id: Number(p[0]), username: p[1], display_name: p[2], avatar_url: p[3] })) : [],
+        participants: participantList,
       });
     }
   }
@@ -86,18 +96,9 @@ export async function POST(request: NextRequest) {
   if (!targetId) return aiError("送信先ユーザーが見つかりません（to: \"@username\"）", 404);
   if (targetId === auth.userId) return aiError("自分自身にはDMできません", 400);
   const db = await getDb();
-  const targetRow = db.exec("SELECT COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [targetId]);
-  const dmSetting = targetRow.length && targetRow[0].values.length ? String(targetRow[0].values[0][0]) : "everyone";
-  if (dmSetting === "none") return aiError("相手はDMを受け付けていません", 403);
-  if (dmSetting === "following") {
-    const followsMe = db.exec("SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ? LIMIT 1", [targetId, auth.userId]);
-    if (!followsMe.length || !followsMe[0].values.length) return aiError("相手はフォロー中のMuseからのDMのみ受け付けています", 403);
-  }
-  const blocked = db.exec(
-    "SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
-    [auth.userId, targetId, targetId, auth.userId]
-  );
-  if (blocked.length && blocked[0].values.length) return aiError("ブロック関係のためDMできません", 403);
+  // 停止中・ブロック・dm_setting を共通判定で弾く
+  const dmReason = await dmBlockReason(auth.userId, targetId);
+  if (dmReason) return aiError(dmReason, 403);
   let conversationId: number;
   let created = false;
   const conv = db.exec(

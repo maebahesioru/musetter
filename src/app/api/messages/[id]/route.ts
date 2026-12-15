@@ -324,13 +324,16 @@ export async function POST(
       ? Number(participantCountResult[0].values[0][0])
       : 0;
     if (!isGroupConversation || participantCount <= 2) {
-      const { isBlockedBetween } = await import("@/lib/privacy");
+      const { isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
       const others = db.exec(
         'SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?',
         [conversationId, userId]
       );
       const otherIds = others.length > 0 ? others[0].values.map((v) => Number(v[0])) : [];
       for (const otherId of otherIds) {
+        if (await isSuspendedUser(otherId)) {
+          return NextResponse.json({ error: 'このユーザーにはメッセージを送信できません' }, { status: 403 });
+        }
         if (await isBlockedBetween(userId, otherId)) {
           return NextResponse.json({ error: 'ブロック関係にあるためメッセージを送信できません' }, { status: 403 });
         }

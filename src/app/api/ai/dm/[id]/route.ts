@@ -12,6 +12,17 @@ async function participant(conversationId: number, userId: number) {
   const db = await getDb();
   return one(db, "SELECT 1 AS x FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [conversationId, userId]);
 }
+// 1対1でブロック関係にある相手との会話か（グループDMは対象外）
+async function isBlockedDirectConversation(conversationId: number, userId: number): Promise<boolean> {
+  const db = await getDb();
+  const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [conversationId]);
+  if (!conv || Number(conv.is_group) === 1) return false;
+  const others = rows(db, "SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?", [conversationId, userId]);
+  for (const o of others) {
+    if (await isBlockedBetween(userId, Number(o.user_id))) return true;
+  }
+  return false;
+}
 // 会話履歴（既読化込み）
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
@@ -19,6 +30,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const id = parseId((await params).id);
   if (!id) return aiError("会話IDが不正です", 400);
   if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
+  // 1対1でブロック関係なら履歴を見せず、既読も進めない（UI版と同等）
+  if (await isBlockedDirectConversation(id, auth.userId)) return aiError("ブロック関係にあるためメッセージを表示できません", 403);
   const db = await getDb();
   const { searchParams } = new URL(request.url);
   const limit = clampLimit(searchParams.get("limit"), 50, 500);

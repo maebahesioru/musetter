@@ -3,7 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { parseId, rows, one } from "@/lib/aiOps";
-import { visibleUserListSql } from "@/lib/privacy";
+import { visibleUserListSql, canViewUserContent } from "@/lib/privacy";
 import { parseAiUploadUrl } from "@/lib/aiPostInput";
 
 async function getList(id: number, viewerId: number) {
@@ -16,6 +16,8 @@ async function getList(id: number, viewerId: number) {
     FROM lists l JOIN users u ON u.id = l.user_id WHERE l.id = ?`, [viewerId, viewerId, id]);
   if (!list) return null;
   if (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== viewerId) return null;
+  // 所有者のコンテンツが見えない場合（ブロック/停止/鍵アカ非フォロワー）はリスト自体を伏せる。自分のリストは例外
+  if (Number(list.user_id) !== viewerId && !(await canViewUserContent(viewerId, Number(list.user_id)))) return null;
   return list;
 }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

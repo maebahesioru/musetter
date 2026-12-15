@@ -7,10 +7,10 @@ import { parseBoundedInt } from '@/lib/queryParams';
 // トレンドキャッシュ（10分間有効）は src/lib/trendsCache.ts が保持する。
 // 投稿の作成・削除時は invalidateTrendsCache() で明示的に破棄される。
 
-export async function GET(request?: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     // トレンドは最大10件の集計結果。limit/offset はその範囲内のスライス。
-    const sp = request ? new URL(request.url).searchParams : null;
+    const sp = new URL(request.url).searchParams;
     const sliceTrends = (items: unknown[]): unknown[] => {
       if (!sp || (!sp.has('limit') && !sp.has('offset'))) return items;
       const limit = parseBoundedInt(sp.get('limit'), 10, 1, 10);

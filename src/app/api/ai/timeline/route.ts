@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, clampLimit, clampOffset, aiError } from "@/lib/aiAuth";
-import { getBlockRelatedUserIds, stripInvisibleQuotedPosts } from "@/lib/privacy";
+import { getBlockRelatedUserIds, stripInvisibleQuotedPosts, canViewUserContent } from "@/lib/privacy";
 import { one } from "@/lib/aiOps";
 import { getAllPosts } from "@/lib/models/post";
 import { withBadges } from "@/lib/aiSerialize";
@@ -39,6 +39,9 @@ export async function GET(request: NextRequest) {
       const listId = Number(searchParams.get("list_id")) || 0;
       const list = one(db, "SELECT id, user_id, is_private FROM lists WHERE id = ?", [listId]);
       if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) {
+        return aiError("リストが見つかりません", 404);
+      }
+      if (Number(list.user_id) !== auth.userId && !(await canViewUserContent(auth.userId, Number(list.user_id)))) {
         return aiError("リストが見つかりません", 404);
       }
       const result = db.exec("SELECT user_id FROM list_members WHERE list_id = ?", [listId]);

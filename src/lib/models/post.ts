@@ -246,6 +246,8 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     const mirrorCondition = options.hideMirror ? "AND users.username NOT LIKE 'x_%'" : '';
     const mirrorConditionPost = options.hideMirror ? "AND post_users.username NOT LIKE 'x_%'" : '';
     const excludeCondition = excludePlaceholders ? `AND posts.user_id NOT IN (${excludePlaceholders})` : '';
+    // リポスト者自身も除外対象（ブロック/ミュート/鍵アカ非フォロワー等は呼び出し側が excludeUserIds に集約、停止中は下のSQLで除外）
+    const excludeRepostCondition = excludePlaceholders ? `AND retweets.user_id NOT IN (${excludePlaceholders})` : '';
     
     const params: (string | number)[] = [];
     
@@ -253,9 +255,9 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     params.push(...options.followingUserIds);
     if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
     
-    // リポストのパラメータ
+    // リポストのパラメータ（投稿者除外＋リポスト者除外の2回分）
     params.push(...options.followingUserIds);
-    if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
+    if (options.excludeUserIds?.length) params.push(...options.excludeUserIds, ...options.excludeUserIds);
     
     // LIMIT, OFFSET
     params.push(limit, offset);
@@ -311,6 +313,7 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
           AND COALESCE(repost_users.is_suspended, 0) = 0
           AND retweets.user_id IN (${followingPlaceholders})
           ${excludeCondition}
+          ${excludeRepostCondition}
           ${mirrorConditionPost}
       ) combined
       ORDER BY sort_time DESC, id DESC

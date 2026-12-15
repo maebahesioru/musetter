@@ -94,8 +94,12 @@ export async function POST(
       return NextResponse.json({ error: "自分自身をフォローすることはできません" }, { status: 400 });
     }
 
+    // 停止中のアカウントは存在を伏せてフォローできない
+    const { isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
+    if (await isSuspendedUser(targetUserId)) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
     // ブロック関係にある場合はフォローできない
-    const { isBlockedBetween } = await import("@/lib/privacy");
     if (await isBlockedBetween(followerId, targetUserId)) {
       return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
     }

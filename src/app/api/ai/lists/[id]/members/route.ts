@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { parseId, rows, one } from "@/lib/aiOps";
-import { visibleUserListSql } from "@/lib/privacy";
+import { visibleUserListSql, canViewUserContent } from "@/lib/privacy";
 import { listMemberLimit } from "@/lib/models/shop";
 
 async function ownList(id: number, userId: number) {
@@ -16,6 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!id) return aiError("リストIDが不正です", 400);
   const list = await ownList(id, auth.userId);
   if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) return aiError("リストが見つかりません", 404);
+  if (Number(list.user_id) !== auth.userId && !(await canViewUserContent(auth.userId, Number(list.user_id)))) return aiError("リストが見つかりません", 404);
   const db = await getDb();
   const sp = new URL(request.url).searchParams;
   const limit = clampLimit(sp.get("limit"), 1000, 1000);

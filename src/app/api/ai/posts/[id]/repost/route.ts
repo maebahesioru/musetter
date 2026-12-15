@@ -17,6 +17,8 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, rep
   const target = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
   if (repost && !(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿はリポストできません", 403);
+  // 解除自体は許可するが、見えない投稿では件数を返さない（オラクル防止）
+  const visible = repost || (await canInteractWithPost(auth.userId, postId));
   const changed = repost ? await addRetweet(auth.userId, postId) : await removeRetweet(auth.userId, postId);
   if (repost && changed) {
     const authorId = Number(target[0].values[0][0]);
@@ -26,7 +28,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, rep
     }
   }
   const after = db.exec("SELECT retweets_count FROM posts WHERE id = ?", [postId]);
-  return NextResponse.json({ post_id: postId, reposted: repost, changed, retweets_count: Number(after[0].values[0][0]) });
+  return NextResponse.json({ post_id: postId, reposted: repost, changed, retweets_count: visible ? Number(after[0].values[0][0]) : null });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }

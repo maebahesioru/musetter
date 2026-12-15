@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, one } from "@/lib/aiOps";
+import { canViewUserContent } from "@/lib/privacy";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, add: boolean) {
   const auth = await requireAi(request, "engagement", 60);
@@ -11,6 +12,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   const db = await getDb();
   const list = one(db, "SELECT id, user_id, is_private FROM lists WHERE id = ?", [id]);
   if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) return aiError("リストが見つかりません", 404);
+  if (Number(list.user_id) !== auth.userId && !(await canViewUserContent(auth.userId, Number(list.user_id)))) return aiError("リストが見つかりません", 404);
   const existing = one(db, "SELECT 1 AS x FROM list_followers WHERE list_id = ? AND user_id = ?", [id, auth.userId]);
   let changed = false;
   if (add && !existing) { db.run("INSERT INTO list_followers (list_id, user_id) VALUES (?, ?)", [id, auth.userId]); changed = true; }

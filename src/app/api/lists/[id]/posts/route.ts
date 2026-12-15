@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
-import { getViewerId, getBlockRelatedUserIds } from "@/lib/privacy";
+import { getViewerId, getBlockRelatedUserIds, canViewUserContent } from "@/lib/privacy";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 export async function GET(
@@ -31,6 +31,11 @@ export async function GET(
         return NextResponse.json({ error: "This list is private" }, { status: 403 });
       }
     }
+    // 所有者のコンテンツが見えない場合（ブロック/停止/鍵アカ非フォロワー）はリスト自体を伏せる。自分のリストは例外
+    const viewerId = await getViewerId(request);
+    if (viewerId !== listOwnerId && !(await canViewUserContent(viewerId, listOwnerId))) {
+      return NextResponse.json({ error: "List not found" }, { status: 404 });
+    }
 
     // リストメンバーのIDを取得
     const membersResult = db.exec(
@@ -44,7 +49,6 @@ export async function GET(
 
     const memberIds = membersResult[0].values.map((v) => v[0] as number);
     const placeholders = memberIds.map(() => "?").join(",");
-    const viewerId = await getViewerId(request);
 
     // 可視性とブロック関係を LIMIT 前に除外する。LIMIT 後に filter すると、
     // 非表示の投稿が枠を消費して古い公開投稿が返らなくなる。

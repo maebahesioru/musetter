@@ -5,7 +5,7 @@ import { GET as publicTrends } from "@/app/api/trends/route";
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
-  const res = await publicTrends();
+  const res = await publicTrends(new NextRequest(new URL("/api/trends", request.url)));
   const data = await res.json();
   // トレンドは最大10件の集計結果。limit/offset はその範囲内のスライス。
   const sp = new URL(request.url).searchParams;

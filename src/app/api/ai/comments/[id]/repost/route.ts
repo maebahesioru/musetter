@@ -14,12 +14,14 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   const comment = one(db, "SELECT user_id, post_id FROM comments WHERE id = ?", [id]);
   if (!comment) return aiError("コメントが見つかりません", 404);
   if (add && !(await canInteractWithComment(auth.userId, id))) return aiError("このコメントには反応できません", 403);
+  // 解除自体は許可するが、見えないコメントでは件数を返さない（オラクル防止）
+  const visible = add || (await canInteractWithComment(auth.userId, id));
   const changed = await toggleRelation({ table: "comment_retweets", userId: auth.userId, targetColumn: "comment_id", targetId: id, add, countTable: "comments", countColumn: "retweets_count" });
   if (add && changed && Number(comment.user_id) !== auth.userId) {
     await createNotification(Number(comment.user_id), auth.userId, "comment_retweet", Number(comment.post_id), id);
   }
   const row = one(db, "SELECT retweets_count AS c FROM comments WHERE id = ?", [id]);
-  return NextResponse.json({ comment_id: id, active: add, changed, count: row ? Number(row.c ?? 0) : undefined });
+  return NextResponse.json({ comment_id: id, active: add, changed, count: visible && row ? Number(row.c ?? 0) : null });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }

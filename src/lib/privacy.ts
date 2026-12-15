@@ -205,6 +205,7 @@ export function visibleUserListSql(userAlias: string, viewerId: number): string 
 // DM送信可否（ブロック＋受信側 dm_setting）。理由文字列か null を返す。
 export async function dmBlockReason(senderId: number, recipientId: number): Promise<string | null> {
   if (senderId === recipientId) return null;
+  if (await isSuspendedUser(recipientId)) return "このユーザーにはDMできません";
   if (await isBlockedBetween(senderId, recipientId)) return "ブロック関係のためDMできません";
   const db = await getDb();
   const r = db.exec("SELECT COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [recipientId]);

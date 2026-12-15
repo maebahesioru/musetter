@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getViewerId, getBlockRelatedUserIds } from "@/lib/privacy";
+import { getViewerId, getBlockRelatedUserIds, canViewUserContent } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { acquireKeyedLock } from "@/lib/locks";
@@ -39,6 +39,11 @@ export async function GET(
     // プライベートリストの場合、所有者のみアクセス可能
     if (isPrivate && viewerId !== listOwnerId) {
       return NextResponse.json({ error: "This list is private" }, { status: 403 });
+    }
+
+    // 所有者のコンテンツが見えない場合（ブロック/停止/鍵アカ非フォロワー）はリスト自体を伏せる。自分のリストは例外
+    if (viewerId !== Number(listOwnerId) && !(await canViewUserContent(viewerId, Number(listOwnerId)))) {
+      return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
 
     // 公開リストでも、非公開アカウントのメンバーシップとプロフィールは

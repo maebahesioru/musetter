@@ -116,7 +116,10 @@ export async function POST(
     }
 
     // ブロック関係にある場合はリクエストを送れない（/api/users/[id]/follow と同じ扱い）
-    const { isBlockedBetween } = await import("@/lib/privacy");
+    const { isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
+    if (await isSuspendedUser(targetUserId)) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
     if (await isBlockedBetween(requesterId, targetUserId)) {
       return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
     }

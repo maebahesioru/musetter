@@ -176,10 +176,13 @@ export async function POST(request: NextRequest) {
       }
       // 実在し、ブロック関係やDM受信設定に問題がないユーザーだけを参加させる
       const validMembers: number[] = [];
-      const { isFollowingUser, isBlockedBetween } = await import("@/lib/privacy");
+      const { isFollowingUser, isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
       for (const memberId of uniqueMemberIds) {
         const found = db.exec('SELECT username, dm_setting FROM users WHERE id = ?', [memberId]);
         if (found.length === 0 || found[0].values.length === 0) continue;
+        if (await isSuspendedUser(memberId)) {
+          return NextResponse.json({ error: "指定されたユーザーにはメッセージを送信できません" }, { status: 403 });
+        }
         const memberName = String(found[0].values[0][0] ?? "");
         if (await isBlockedBetween(Number(userId), memberId)) {
           return NextResponse.json({ error: "@" + memberName + " とはブロック関係にあるためグループに追加できません" }, { status: 403 });
@@ -262,7 +265,10 @@ export async function POST(request: NextRequest) {
 
     // DM受信設定とブロック関係を尊重する（設定画面の「DMを送信できるユーザー」を実際に効かせる）
     {
-      const { isFollowingUser, isBlockedBetween } = await import("@/lib/privacy");
+      const { isFollowingUser, isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
+      if (await isSuspendedUser(targetUserId)) {
+        return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
+      }
       if (await isBlockedBetween(userId, Number(participantId))) {
         return NextResponse.json({ error: 'ブロック関係にあるためメッセージを送信できません' }, { status: 403 });
       }

@@ -5,6 +5,7 @@ import { followUser, unfollowUser, isFollowing, sendFollowRequest } from "@/lib/
 import { createNotification } from "@/lib/models/notification";
 import { one } from "@/lib/aiOps";
 import { rewardFollow } from "@/lib/models/rewards";
+import { isSuspendedUser } from "@/lib/privacy";
 
 // フォロー／解除。id は数値IDでも @username でも可。鍵アカ相手はフォローリクエストになる。
 async function handle(request: NextRequest, params: Promise<{ id: string }>, follow: boolean) {
@@ -15,6 +16,8 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, fol
   if (targetId === auth.userId) return aiError("自分自身はフォローできません", 400);
   const db = await getDb();
   if (follow) {
+    // 停止中のアカウントは存在を伏せてフォローできない（解除は許可）
+    if (await isSuspendedUser(targetId)) return aiError("ユーザーが見つかりません", 404);
     const blocked = one(db, "SELECT 1 AS x FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1", [auth.userId, targetId, targetId, auth.userId]);
     if (blocked) return aiError("ブロック関係のためフォローできません", 403);
     const target = one(db, "SELECT COALESCE(is_private,0) AS is_private FROM users WHERE id = ?", [targetId]);

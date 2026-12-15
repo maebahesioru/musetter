@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound } from "@/lib/aiOps";
+import { getPostVisibilityForViewer } from "@/lib/privacy";
 
 // 返信できる範囲の変更 { reply_setting: everyone|following|mentioned|none }
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!postId) return aiError("投稿IDが不正です", 400);
   const post = await requirePost(postId);
   if (!post) return notFound();
+  // 見えない投稿（ブロック/停止/鍵アカ非フォロワー/未公開の他人）の設定は伏せる
+  if (!(await getPostVisibilityForViewer(auth.userId, postId)).visible) return notFound();
   const db = await getDb();
   const r = db.exec("SELECT reply_setting FROM posts WHERE id = ?", [postId]);
   const setting = r.length && r[0].values.length ? String(r[0].values[0][0] ?? "everyone") : "everyone";

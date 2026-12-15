@@ -50,6 +50,7 @@ export async function GET(request: NextRequest) {
       `SELECT id, username, display_name, avatar_url, is_private
        FROM users
        WHERE (LOWER(username) LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\')
+         AND (COALESCE(is_suspended, 0) = 0 OR id = ?)
          AND (
            is_private = 0 OR is_private IS NULL OR id = ?
            OR EXISTS (
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
          END,
          username, id
        LIMIT ? OFFSET ?`,
-      [searchTerm, searchTerm, viewerForFilter, viewerForFilter, ...blockedIdList, normalizedQuery, prefixTerm, limit, offset]
+      [searchTerm, searchTerm, viewerForFilter, viewerForFilter, viewerForFilter, ...blockedIdList, normalizedQuery, prefixTerm, limit, offset]
     );
 
     if (result.length === 0) {

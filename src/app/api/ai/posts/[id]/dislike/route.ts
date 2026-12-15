@@ -11,6 +11,8 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   if (!postId) return aiError("投稿IDが不正です", 400);
   if (!(await requirePost(postId))) return notFound();
   if (add && !(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿には反応できません", 403);
+  // 解除自体は許可するが、見えない投稿では件数を返さない（オラクル防止）
+  const visible = add || (await canInteractWithPost(auth.userId, postId));
   // いいねとタタナイは相互排他（UI版と同等）: タタナイを付けたらいいねを外す
   const removedLike = add
     ? await toggleRelation({ table: "likes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: false, countTable: "posts", countColumn: "likes_count" })
@@ -19,7 +21,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   const changed = ownChanged || removedLike;
   const db = await getDb();
   const row = one(db, "SELECT likes_count, dislikes_count FROM posts WHERE id = ?", [postId]);
-  return NextResponse.json({ post_id: postId, disliked: add, changed, dislikes_count: Number(row?.dislikes_count ?? 0), likes_count: Number(row?.likes_count ?? 0) });
+  return NextResponse.json({ post_id: postId, disliked: add, changed, dislikes_count: visible ? Number(row?.dislikes_count ?? 0) : null, likes_count: visible ? Number(row?.likes_count ?? 0) : null });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }

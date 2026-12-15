@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { getDb } from "@/lib/db";
-import { getPostVisibilityForViewer, getViewerIdFromCookies, isBlockedBetween } from "@/lib/privacy";
+import { getPostVisibilityForViewer, getViewerIdFromCookies, canViewUserContent } from "@/lib/privacy";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -32,7 +32,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const username = typeof row[3] === "string" ? row[3] : "";
     const displayName = typeof row[4] === "string" ? row[4] : username;
 
-    if (viewerId !== null && viewerId !== commentAuthorId && (await isBlockedBetween(viewerId, commentAuthorId))) {
+    // コメント著者のコンテンツが見えない閲覧者（ブロック/停止/鍵アカ非フォロワー）には汎用タイトルのみ
+    if (!(await canViewUserContent(viewerId, commentAuthorId))) {
       return { title: "コメント" };
     }
     const parentVisibility = await getPostVisibilityForViewer(viewerId, postId);

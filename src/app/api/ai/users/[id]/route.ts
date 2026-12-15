@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSerialize";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { one } from "@/lib/aiOps";
+import { isBlockedBetween, isSuspendedUser } from "@/lib/privacy";
 
 // Muse詳細（id は数値IDでも @username でも可）。プロフィール閲覧も記録する。
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,6 +12,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!isAiAuth(auth)) return auth;
   const targetId = await resolveUserId((await params).id);
   if (!targetId) return aiError("ユーザーが見つかりません", 404);
+  // 本人以外: ブロック関係は403、停止中は404（UI版プロフィールと同等。鍵アカの基本情報は公開維持）
+  if (targetId !== auth.userId) {
+    if (await isBlockedBetween(auth.userId, targetId)) return aiError("このアカウントは表示できません", 403);
+    if (await isSuspendedUser(targetId)) return aiError("ユーザーが見つかりません", 404);
+  }
   await expireStaleBlueBadges();
   const db = await getDb();
   const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, COALESCE(is_private,0) AS is_private, ${userDecorationSql("users")} FROM users WHERE id = ?`, [targetId]);

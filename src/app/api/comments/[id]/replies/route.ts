@@ -67,6 +67,7 @@ export async function GET(
       FROM comment_replies cr
       JOIN users u ON cr.user_id = u.id
       WHERE cr.comment_id = ?
+        AND (COALESCE(u.is_suspended, 0) = 0 OR u.id = ?)
         AND (
           u.is_private = 0 OR u.is_private IS NULL OR u.id = ?
           OR EXISTS (
@@ -77,7 +78,7 @@ export async function GET(
         ${blockFilter}
       ORDER BY cr.created_at ASC, cr.id ASC
       LIMIT ? OFFSET ?
-    `, [commentId, viewerForFilter, viewerForFilter, ...blockedUserIds, replyLimit, replyOffset]);
+    `, [commentId, viewerForFilter, viewerForFilter, viewerForFilter, ...blockedUserIds, replyLimit, replyOffset]);
 
     if (result.length === 0) {
       return NextResponse.json([]);

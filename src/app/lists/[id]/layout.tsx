@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { getDb } from "@/lib/db";
-import { getViewerIdFromCookies } from "@/lib/privacy";
+import { getViewerIdFromCookies, canViewUserContent } from "@/lib/privacy";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -31,6 +31,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const isPrivate = Number(row[2] ?? 0) === 1;
     const ownerId = Number(row[3]);
     const displayName = typeof row[4] === "string" ? row[4] : "";
+
+    // 所有者のコンテンツが見えない閲覧者（ブロック/停止/鍵アカ非フォロワー）には名前・説明を出さない
+    if (!(await canViewUserContent(viewerId, ownerId))) {
+      return { title: "リスト | Musetter", robots: { index: false, follow: false } };
+    }
 
     if (isPrivate && viewerId !== ownerId) {
       // 非公開リストの名前・説明は所有者以外にメタデータでも出さない

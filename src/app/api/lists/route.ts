@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
       // ブロック関係にある相手のリストも一覧から除外する。
       const viewerId = await getViewerId(request);
       const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
-      const conditions = ['l.is_private = 0'];
+      const conditions = ['l.is_private = 0', 'COALESCE(u.is_suspended, 0) = 0'];
       const params: number[] = [];
       if (userId) {
         conditions.push('l.user_id != ?');

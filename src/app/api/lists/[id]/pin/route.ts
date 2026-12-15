@@ -5,6 +5,7 @@ import { requireSelf } from "@/lib/middleware/selfAuth";
 import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseStrictId } from "@/lib/queryParams";
+import { canViewUserContent } from "@/lib/privacy";
 
 // リストをピン留め
 export async function POST(
@@ -35,6 +36,10 @@ export async function POST(
     }
     const listRow = listCheck[0].values[0];
     if (Number(listRow[2]) === 1 && Number(listRow[1]) !== Number(userId)) {
+      return NextResponse.json({ error: "List not found" }, { status: 404 });
+    }
+    // 所有者のコンテンツが見えない場合（ブロック/停止/鍵アカ非フォロワー）はピン留めできない。自分のリストは例外
+    if (Number(listRow[1]) !== Number(userId) && !(await canViewUserContent(Number(userId), Number(listRow[1])))) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
 
