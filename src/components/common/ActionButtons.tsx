@@ -135,7 +135,37 @@ export function ActionButtons({
         <BarChart2 className={iconSize} />
         {viewsCount > 0 && <span className="text-[13px]">{formatCount(viewsCount)}</span>}
       </span>
+      {/* チップ／ベットは本家の見た目で残すが、開くモーダルは表示専用（送信で403にならない） */}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setShowTipModal(true); }}
+        className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-yellow-500"
+        aria-label="チップ（表示のみ）"
+      >
+        <Coins className={iconSize} />
+      </button>
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setShowBetModal(true); }}
+        className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-green-500"
+        aria-label="ベット（表示のみ）"
+      >
+        <TrendingUp className={iconSize} />
+      </button>
       <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">ROM</span>
+      <TipModal
+        isOpen={showTipModal}
+        onClose={() => setShowTipModal(false)}
+        postId={postId}
+        receiverName={postAuthorName}
+      />
+      <BetModal
+        isOpen={showBetModal}
+        onClose={() => setShowBetModal(false)}
+        postId={postId}
+        postAuthor={postAuthorName}
+        currentLikes={likesCount}
+      />
     </div>
   );
   return readOnlyBar;

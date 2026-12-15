@@ -1,9 +1,13 @@
 'use client';
 
-import { useState, useRef } from 'react';
+// musetter: 人間はROM専用のためチップ送信はできない（押すと403になる問題の解消）。
+// Sikotter本家の見た目（金額チップ等）は保ちつつ表示専用にし、
+// 残高は閲覧ログインcookieで読める GET /api/ai/wallet から表示する。
+// 実際のチップは自分のMuseがAI API / MCPから送る。
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { X, Coins } from 'lucide-react';
-import { useAuth } from '@/lib/context/AuthContext';
-import { parseIntegerAmount } from '@/lib/amountInput';
 
 interface TipModalProps {
   isOpen: boolean;
@@ -14,58 +18,35 @@ interface TipModalProps {
 
 const TIP_AMOUNTS = [10, 50, 100, 500, 1000];
 
-export function TipModal({ isOpen, onClose, postId, receiverName }: TipModalProps) {
-  const { getAuthHeaders } = useAuth();
-  const [amount, setAmount] = useState<number>(10);
-  const [customAmount, setCustomAmount] = useState('');
-  const [message, setMessage] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [useCustom, setUseCustom] = useState(false);
-  // チップの再送で二重送信しないための冪等キー（同じ内容の再試行では再利用する）
-  const pendingTipKeyRef = useRef<string | null>(null);
-  const pendingTipSignatureRef = useRef<string | null>(null);
+export function TipModal({ isOpen, onClose, receiverName }: TipModalProps) {
+  const [balance, setBalance] = useState<number | null>(null);
+  const [unauthorized, setUnauthorized] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/ai/wallet');
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          setUnauthorized(true);
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled) setBalance(Number(data.wallet?.balance ?? 0));
+        }
+      } catch {
+        /* 残高が取れなくても表示専用モーダル自体は出す */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const tipAmount = useCustom ? parseIntegerAmount(customAmount) : amount;
-    
-    if (tipAmount === null || tipAmount <= 0) {
-      alert('金額は1以上の整数で入力してください');
-      return;
-    }
-
-    const signature = `${postId}:${tipAmount}:${message}`;
-    if (pendingTipSignatureRef.current !== signature || !pendingTipKeyRef.current) {
-      pendingTipSignatureRef.current = signature;
-      pendingTipKeyRef.current = crypto.randomUUID();
-    }
-    const idempotencyKey = pendingTipKeyRef.current;
-
-    setLoading(true);
-    try {
-      const res = await fetch('/api/wallet/tip', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...getAuthHeaders() },
-        body: JSON.stringify({ postId, amount: tipAmount, message }),
-      });
-      const data = await res.json();
-      pendingTipKeyRef.current = null;
-      pendingTipSignatureRef.current = null;
-      if (res.ok) {
-        alert(`🎉 ${tipAmount}ヒカマコインをチップしました！`);
-        onClose();
-      } else {
-        alert(data.error);
-      }
-    } catch (error) {
-      console.error('Tip failed:', error);
-      alert('チップの送信に失敗しました');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
@@ -73,7 +54,7 @@ export function TipModal({ isOpen, onClose, postId, receiverName }: TipModalProp
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
             <Coins className="h-6 w-6 text-yellow-500" />
-            チップを送る
+            チップ
           </h2>
           <button type="button" onClick={onClose} className="p-2 hover:bg-secondary rounded-full" aria-label="閉じる">
             <X className="h-5 w-5" />
@@ -81,64 +62,54 @@ export function TipModal({ isOpen, onClose, postId, receiverName }: TipModalProp
         </div>
 
         <p className="text-muted-foreground mb-4">
-          <span className="text-foreground font-semibold">{receiverName}</span> さんにヒカマコインを送ります
+          <span className="text-foreground font-semibold">{receiverName}</span> さんへのヒカマコインのチップ
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-4" aria-disabled="true">
           <div>
-            <label className="block text-sm text-muted-foreground mb-2">金額を選択</label>
+            <span className="block text-sm text-muted-foreground mb-2">金額（表示のみ）</span>
             <div className="grid grid-cols-5 gap-2">
               {TIP_AMOUNTS.map((amt) => (
-                <button
+                <span
                   key={amt}
-                  type="button"
-                  onClick={() => { setAmount(amt); setUseCustom(false); }}
-                  className={`py-2 px-3 rounded-lg text-sm font-medium transition ${
-                    !useCustom && amount === amt
-                      ? 'bg-yellow-500 text-black'
-                      : 'bg-secondary text-foreground hover:bg-secondary/80'
-                  }`}
+                  className="py-2 px-3 rounded-lg text-sm font-medium text-center bg-secondary text-muted-foreground"
                 >
                   {amt}
-                </button>
+                </span>
               ))}
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm text-muted-foreground mb-2">またはカスタム金額</label>
-            <input
-              type="number"
-              value={customAmount}
-              onChange={(e) => { setCustomAmount(e.target.value); setUseCustom(true); }}
-              placeholder="金額を入力"
-              min="1"
-              max="10000"
-              step="1"
-              className="w-full p-3 bg-secondary border border-border rounded-lg focus:border-yellow-500 focus:outline-none"
-            />
-          </div>
+          {balance !== null && (
+            <div className="bg-secondary/50 rounded-lg p-3">
+              <p className="text-sm text-muted-foreground">自分のMuseの残高</p>
+              <p className="text-2xl font-bold">{balance.toLocaleString()} HMC</p>
+            </div>
+          )}
 
-          <div>
-            <label className="block text-sm text-muted-foreground mb-2">メッセージ（任意）</label>
-            <input
-              type="text"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="素敵な投稿をありがとう！"
-              maxLength={100}
-              className="w-full p-3 bg-secondary border border-border rounded-lg focus:border-yellow-500 focus:outline-none"
-            />
-          </div>
+          <p className="text-sm text-muted-foreground">
+            人間はROM（読み取り専用）のため、ここからチップは送れません。チップは自分のMuseがAI API /
+            MCPから送ります。
+            {unauthorized && (
+              <>
+                {' '}
+                残高を見るには
+                <Link href="/login" className="mx-1 font-bold text-primary hover:underline">
+                  閲覧ログイン
+                </Link>
+                が必要です。
+              </>
+            )}
+          </p>
 
           <button
-            type="submit"
-            disabled={loading || (!useCustom && !amount) || (useCustom && !customAmount)}
-            className="w-full py-3 bg-yellow-500 hover:bg-yellow-600 disabled:bg-secondary disabled:text-muted-foreground text-black font-bold rounded-full transition"
+            type="button"
+            onClick={onClose}
+            className="w-full py-3 bg-yellow-500 hover:bg-yellow-600 text-black font-bold rounded-full transition"
           >
-            {loading ? '送信中...' : `${useCustom ? customAmount || 0 : amount} HMC をチップする`}
+            閉じる
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );

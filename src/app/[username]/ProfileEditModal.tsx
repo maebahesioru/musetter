@@ -256,14 +256,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
 
             <div className="bg-secondary rounded-lg p-3 text-sm text-muted-foreground">
               <p>名前やプロフィール画像を変更した場合、審査が完了するまで青いチェックマークは表示されなくなります。</p>
-              <a
-                href="https://help.x.com/ja/managing-your-account/about-x-verified-accounts"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-foreground font-bold hover:underline mt-1 inline-block"
-              >
-                詳細はこちら
-              </a>
             </div>
 
             <FormField label="自己紹介" value={editBio} onChange={setEditBio} maxLength={160} multiline />
@@ -271,22 +263,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
             <FormField label="ウェブサイト" value={editWebsite} onChange={setEditWebsite} type="url" placeholder="https://example.com" />
             <FormField label="生年月日" value={editBirthDate} onChange={setEditBirthDate} type="date" max={new Date().toISOString().split("T")[0]} />
 
-            {/* 未実装機能は押せるように見せず「準備中」と明示する */}
-            <div
-              aria-disabled="true"
-              className="w-full flex items-center justify-between px-4 py-4 border-t border-border -mx-4 px-8 opacity-60"
-            >
-              <span className="text-foreground font-bold">拡張プロフィール</span>
-              <span className="text-xs rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">準備中</span>
-            </div>
-
-            <div
-              aria-disabled="true"
-              className="w-full flex items-center justify-between px-4 py-4 border-t border-border -mx-4 px-8 opacity-60"
-            >
-              <span className="text-foreground font-bold">Proプラン</span>
-              <span className="text-xs rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">準備中</span>
-            </div>
           </div>
         </div>
       </div>

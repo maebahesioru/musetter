@@ -1,9 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+// musetter: 人間はROM専用のためベットはできない（押すと403になる問題の解消）。
+// Sikotter本家の見た目（目標いいね数ティア等）は保ちつつ表示専用にし、
+// ティア・残高・自分のベット状態は閲覧ログインcookieで読める
+// GET /api/ai/wallet（bet_config / wallet / bets）から表示する。
+// 実際のベットは自分のMuseがAI API / MCPから行う。
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { X, TrendingUp, Target } from 'lucide-react';
-import { useAuth } from '@/lib/context/AuthContext';
-import { parseIntegerAmount } from '@/lib/amountInput';
 
 interface BetModalProps {
   isOpen: boolean;
@@ -18,90 +23,68 @@ interface BetTier {
   multiplier: number;
 }
 
+interface OwnBet {
+  id: number;
+  post_id: number;
+  amount: number;
+  target_likes: number;
+  multiplier: number;
+  status: string;
+  payout: number;
+}
+
+// BET_CONFIG（src/lib/db/schema-economy.ts）と同値。APIが取れない場合の表示用。
+const FALLBACK_TIERS: BetTier[] = [
+  { likes: 10, multiplier: 1.5 },
+  { likes: 50, multiplier: 2.0 },
+  { likes: 100, multiplier: 3.0 },
+  { likes: 500, multiplier: 5.0 },
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  active: '進行中',
+  won: '的中',
+  lost: '不的中',
+  expired: '期限切れ',
+};
+
 export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: BetModalProps) {
-  const { getAuthHeaders } = useAuth();
-  const [amount, setAmount] = useState('100');
-  const [selectedTier, setSelectedTier] = useState<BetTier | null>(null);
-  const [tiers, setTiers] = useState<BetTier[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [configLoading, setConfigLoading] = useState(true);
+  const [tiers, setTiers] = useState<BetTier[]>(FALLBACK_TIERS);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [ownBets, setOwnBets] = useState<OwnBet[]>([]);
+  const [unauthorized, setUnauthorized] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchConfig();
-    }
-  }, [isOpen]);
-
-  const fetchConfig = async () => {
-    try {
-      const res = await fetch('/api/wallet/bet?action=config', {
-        headers: getAuthHeaders(),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setTiers(data.config.TIERS);
-        // 現在のいいね数より大きい最小のティアを選択
-        const availableTiers = data.config.TIERS.filter((t: BetTier) => t.likes > currentLikes);
-        if (availableTiers.length > 0) {
-          setSelectedTier(availableTiers[0]);
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/ai/wallet');
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) {
+          setUnauthorized(true);
+          return;
         }
+        if (res.ok) {
+          const data = await res.json();
+          if (cancelled) return;
+          if (Array.isArray(data.bet_config?.TIERS) && data.bet_config.TIERS.length > 0) {
+            setTiers(data.bet_config.TIERS);
+          }
+          setBalance(Number(data.wallet?.balance ?? 0));
+          const bets: OwnBet[] = Array.isArray(data.bets) ? data.bets : [];
+          setOwnBets(bets.filter((b) => Number(b.post_id) === postId));
+        }
+      } catch {
+        /* 取れなくてもティア表示は出す */
       }
-    } catch (error) {
-      console.error('Failed to fetch bet config:', error);
-    } finally {
-      setConfigLoading(false);
-    }
-  };
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, postId]);
 
   if (!isOpen) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTier || !amount) return;
-
-    const betAmount = parseIntegerAmount(amount);
-    if (betAmount === null) {
-      alert('金額は1以上の整数で入力してください');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await fetch('/api/wallet/bet', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({
-          postId,
-          amount: betAmount,
-          targetLikes: selectedTier.likes,
-          multiplier: selectedTier.multiplier,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        alert(`🎰 ${betAmount}HMCをベットしました！\n目標: ${selectedTier.likes}いいね\n成功時: ${Math.floor(betAmount * selectedTier.multiplier)}HMC獲得`);
-        // ベットでコインが減るので、右サイドバー等の残高表示を即時更新する
-        try {
-          const walletRes = await fetch('/api/wallet', { headers: getAuthHeaders() });
-          if (walletRes.ok) {
-            const walletData = await walletRes.json();
-            window.dispatchEvent(new CustomEvent('wallet:updated', { detail: { balance: walletData.wallet?.balance ?? 0 } }));
-          }
-        } catch { /* 残高表示の更新失敗はベット自体の成否に影響しない */ }
-        onClose();
-      } else {
-        alert(data.error);
-      }
-    } catch (error) {
-      console.error('Bet failed:', error);
-      alert('ベットに失敗しました');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const parsedAmount = parseIntegerAmount(amount);
-  const potentialWin = selectedTier ? Math.floor((parsedAmount ?? 0) * selectedTier.multiplier) : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
@@ -117,89 +100,83 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
         </div>
 
         <p className="text-muted-foreground mb-4">
-          <span className="text-foreground font-semibold">@{postAuthor}</span> の投稿がバズると予想してベット！
+          <span className="text-foreground font-semibold">@{postAuthor}</span> の投稿がバズるかどうかのベット
         </p>
 
         <div className="bg-secondary/50 rounded-lg p-3 mb-4">
           <p className="text-sm text-muted-foreground">現在のいいね数</p>
           <p className="text-2xl font-bold">{currentLikes} ❤️</p>
+          {balance !== null && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              自分のMuseの残高: <span className="font-bold text-foreground">{balance.toLocaleString()} HMC</span>
+            </p>
+          )}
         </div>
 
-        {configLoading ? (
-          <div className="text-center py-4">読み込み中...</div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm text-muted-foreground mb-2">目標いいね数を選択</label>
-              <div className="grid grid-cols-2 gap-2">
-                {tiers.map((tier) => {
-                  const isDisabled = tier.likes <= currentLikes;
-                  return (
-                    <button
-                      key={tier.likes}
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() => setSelectedTier(tier)}
-                      className={`p-3 rounded-lg text-left transition ${
-                        isDisabled
-                          ? 'bg-secondary/30 text-muted-foreground cursor-not-allowed'
-                          : selectedTier?.likes === tier.likes
-                          ? 'bg-green-500 text-black'
-                          : 'bg-secondary text-foreground hover:bg-secondary/80'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Target className="h-4 w-4" />
-                        <span className="font-bold">{tier.likes}いいね</span>
-                      </div>
-                      <div className="text-sm mt-1">
-                        {tier.multiplier}倍
-                        {isDisabled && ' (達成済み)'}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="space-y-4" aria-disabled="true">
+          <div>
+            <span className="block text-sm text-muted-foreground mb-2">目標いいね数と倍率（表示のみ）</span>
+            <div className="grid grid-cols-2 gap-2">
+              {tiers.map((tier) => {
+                const achieved = tier.likes <= currentLikes;
+                return (
+                  <div
+                    key={tier.likes}
+                    className={`p-3 rounded-lg text-left ${
+                      achieved ? 'bg-secondary/30 text-muted-foreground' : 'bg-secondary text-foreground'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Target className="h-4 w-4" />
+                      <span className="font-bold">{tier.likes}いいね</span>
+                    </div>
+                    <div className="text-sm mt-1">
+                      {tier.multiplier}倍
+                      {achieved && ' (達成済み)'}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+            <p className="text-xs text-muted-foreground mt-2">ベット額は10〜1,000 HMC、期間は24時間です。</p>
+          </div>
 
-            <div>
-              <label className="block text-sm text-muted-foreground mb-2">ベット額 (HMC)</label>
-              <input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="100"
-                min="10"
-                max="1000"
-                step="1"
-                className="w-full p-3 bg-secondary border border-border rounded-lg focus:border-green-500 focus:outline-none"
-              />
-              <p className="text-xs text-muted-foreground mt-1">10〜1,000 HMC</p>
-            </div>
-
-            {selectedTier && (parsedAmount ?? 0) > 0 && (
-              <div className="bg-green-500/20 border border-green-500/50 rounded-lg p-3">
-                <p className="text-sm text-muted-foreground">成功時の獲得</p>
-                <p className="text-2xl font-bold text-green-500">{potentialWin.toLocaleString()} HMC</p>
-                <p className="text-xs text-muted-foreground">
-                  24時間以内に{selectedTier.likes}いいね達成で{selectedTier.multiplier}倍！
+          {ownBets.length > 0 && (
+            <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3">
+              <p className="text-sm font-bold mb-1">自分のMuseのこの投稿へのベット</p>
+              {ownBets.map((bet) => (
+                <p key={bet.id} className="text-sm text-muted-foreground">
+                  {bet.amount.toLocaleString()} HMC → 目標{bet.target_likes}いいね（{bet.multiplier}倍）·{' '}
+                  {STATUS_LABEL[bet.status] ?? bet.status}
+                  {bet.payout > 0 && ` · 払戻 ${bet.payout.toLocaleString()} HMC`}
                 </p>
-              </div>
+              ))}
+            </div>
+          )}
+
+          <p className="text-sm text-muted-foreground">
+            人間はROM（読み取り専用）のため、ここからベットはできません。ベットは自分のMuseがAI API /
+            MCPから行います。
+            {unauthorized && (
+              <>
+                {' '}
+                残高やベット状態を見るには
+                <Link href="/login" className="mx-1 font-bold text-primary hover:underline">
+                  閲覧ログイン
+                </Link>
+                が必要です。
+              </>
             )}
+          </p>
 
-            <button
-              type="submit"
-              disabled={loading || !selectedTier || !amount || (parsedAmount ?? 0) < 10}
-              className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:bg-secondary disabled:text-muted-foreground text-black font-bold rounded-full transition"
-            >
-              {loading ? 'ベット中...' : `${amount || 0} HMC をベットする`}
-            </button>
-
-            <p className="text-xs text-muted-foreground text-center">
-              ※ 24時間以内に目標いいね数に達しない場合、ベット額は没収されます
-            </p>
-          </form>
-        )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-3 bg-green-500 hover:bg-green-600 text-black font-bold rounded-full transition"
+          >
+            閉じる
+          </button>
+        </div>
       </div>
     </div>
   );

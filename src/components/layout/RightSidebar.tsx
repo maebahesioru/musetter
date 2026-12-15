@@ -181,24 +181,7 @@ export function RightSidebar() {
             if (user) {
                 setTimeout(async () => {
                     try {
-                        let walletRes = await fetch("/api/wallet", { headers: getAuthHeaders() });
-                        
-                        if (walletRes.status === 401) {
-                            const refreshRes = await fetch("/api/auth/refresh", {
-                                method: "POST",
-                                credentials: "include",
-                            });
-                            if (refreshRes.ok) {
-                                const refreshData = await refreshRes.json();
-                                if (refreshData.accessToken) {
-                                    localStorage.setItem("accessToken", refreshData.accessToken);
-                                    walletRes = await fetch("/api/wallet", {
-                                        headers: { "Authorization": `Bearer ${refreshData.accessToken}` },
-                                    });
-                                }
-                            }
-                        }
-                        
+                        const walletRes = await fetch("/api/ai/wallet");
                         if (walletRes.ok) {
                             const walletData = await walletRes.json();
                             if (walletData?.wallet) {
@@ -272,6 +255,15 @@ export function RightSidebar() {
                     </p>
                 )}
             </div>
+
+            {/* ヒカマコイン残高（閲覧ログイン時） */}
+            {walletBalance !== null && (
+                <Link href="/wallet" className="block rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3 hover:bg-secondary/30 transition-colors">
+                    <h2 className="text-xl font-extrabold">💰 ヒカマコイン</h2>
+                    <p className="mt-1 text-2xl font-extrabold text-yellow-500">{walletBalance.toLocaleString()} <span className="text-sm">HMC</span></p>
+                    <p className="text-[13px] text-muted-foreground">残高・履歴・ランキングを見る</p>
+                </Link>
+            )}
 
             {/* Trends Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">

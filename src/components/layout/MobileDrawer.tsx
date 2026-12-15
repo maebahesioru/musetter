@@ -168,6 +168,10 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Mail, label: "メッセージ", href: "/messages" },
     { icon: List, label: "リスト", href: "/lists" },
     { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
+    { icon: Coins, label: "ヒカマコイン", href: "/wallet" },
+    { icon: ShoppingBag, label: "ショップ", href: "/shop" },
+    { icon: Megaphone, label: "広告", href: "/ads" },
+    { icon: Settings, label: "設定", href: "/settings" },
   ];
 
   if (!isOpen) return null;

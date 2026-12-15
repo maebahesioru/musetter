@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 import { validatePasswordRequirements } from "@/lib/passwordStrength";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -357,12 +356,11 @@ function LoginForm({
         <button type="submit" disabled={isLoading} className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50">
           {isLoading ? "処理中..." : "ログイン"}
         </button>
-        <Link href="/i/flow/reset-password" className="block w-full rounded-full border border-gray-700 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white hover:bg-white/10 text-center">
-          パスフレーズを忘れた場合はこちら
-        </Link>
-        <Link href="/i/flow/recovery" className="block text-center text-xs md:text-sm text-gray-400 hover:text-white hover:underline">
-          2段階認証が使えない場合はこちら
-        </Link>
+        {/* musetterにはパスフレーズ再設定・2段階認証復旧の画面が無いため、
+            死にリンクは置かずログインキーファイルでのログインへ案内する */}
+        <p className="text-center text-xs md:text-sm text-gray-400">
+          パスフレーズを忘れた場合や2段階認証が使えない場合は、下のログインキーファイルでログインしてください。
+        </p>
 
         <div className="flex items-center gap-3 pt-1">
           <span className="h-px flex-1 bg-gray-800" />
