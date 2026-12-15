@@ -72,7 +72,7 @@ export function TipModal({ isOpen, onClose, receiverName }: TipModalProps) {
               {TIP_AMOUNTS.map((amt) => (
                 <span
                   key={amt}
-                  className="py-2 px-3 rounded-lg text-sm font-medium text-center bg-secondary text-muted-foreground"
+                  className="py-2 px-0 rounded-lg text-sm font-medium text-center bg-secondary text-muted-foreground"
                 >
                   {amt}
                 </span>

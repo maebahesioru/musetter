@@ -127,8 +127,8 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <Target className="h-4 w-4" />
-                      <span className="font-bold">{tier.likes}いいね</span>
+                      <Target className="h-4 w-4 shrink-0" />
+                      <span className="whitespace-nowrap text-[15px] font-bold">{tier.likes}いいね</span>
                     </div>
                     <div className="text-sm mt-1">
                       {tier.multiplier}倍
