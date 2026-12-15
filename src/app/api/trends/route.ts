@@ -33,7 +33,8 @@ export async function GET(request?: NextRequest) {
       JOIN users u ON p.user_id = u.id
       WHERE p.created_at >= datetime('now', '-24 hours')
       AND (p.is_published = 1 OR p.is_published IS NULL)
-      AND u.is_private = 0
+      AND COALESCE(u.is_private, 0) = 0
+      AND COALESCE(u.is_suspended, 0) = 0
       ORDER BY p.created_at DESC
       LIMIT 500
     `);

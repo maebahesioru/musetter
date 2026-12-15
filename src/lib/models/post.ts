@@ -197,6 +197,7 @@ async function publishDueScheduledPostsInternal(db: any): Promise<number[]> {
     .map((row: unknown[]) => Number(row[0]))
     .filter((id: number) => Number.isFinite(id));
   await applyScheduledPublishSideEffects(postIds);
+  const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache();
   return postIds;
 }
 

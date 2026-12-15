@@ -12,7 +12,7 @@ import { acquireKeyedLock } from '@/lib/locks';
 import { checkIdempotency, storeIdempotentResult } from '@/lib/idempotency';
 
 // 広告キャッシュ（5分間有効）- 広告は頻繁に変わらないため長めに
-let adsCache: { data: any[]; timestamp: number } | null = null;
+let adsCache: { data: any[]; timestamp: number; expiresAt: number } | null = null;
 const ADS_CACHE_TTL = 5 * 60 * 1000;
 
 // インプレッションは同一 IP × 同一広告を 1 時間に 1 回だけ数える
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
     
     // キャッシュが有効ならそれを使用（認証バッジユーザーでない場合）
     const now = Date.now();
-    if (viewerUserId === null && adsCache && now - adsCache.timestamp < ADS_CACHE_TTL) {
+    if (viewerUserId === null && adsCache && now < adsCache.expiresAt) {
       return NextResponse.json(adsCache.data.slice(0, adLimit), {
         headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
@@ -102,7 +102,6 @@ export async function GET(request: NextRequest) {
     `);
     
     if (result.length === 0) {
-      adsCache = { data: [], timestamp: now };
       return NextResponse.json([]);
     }
     
@@ -116,7 +115,8 @@ export async function GET(request: NextRequest) {
     });
     
     // キャッシュを更新
-    adsCache = { data: allAds, timestamp: now };
+    const earliestEnd = Math.min(...allAds.map((a: any) => Date.parse(String(a.ends_at).replace(' ', 'T') + 'Z') || Infinity));
+    adsCache = { data: allAds, timestamp: now, expiresAt: Math.min(now + ADS_CACHE_TTL, earliestEnd) };
     
     const ads = allAds.slice(0, adLimit);
     

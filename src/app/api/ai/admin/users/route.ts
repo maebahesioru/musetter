@@ -46,6 +46,7 @@ export async function PATCH(request: NextRequest) {
     }
   }
   await saveDb();
+  if (typeof body.suspended === "boolean") { const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache(); }
   const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [userId]);
   if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
   return NextResponse.json({ user: publicUser(r[0].values[0], r[0].columns) });
@@ -68,5 +69,6 @@ export async function DELETE(request: NextRequest) {
   if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
   const username = String(r[0].values[0][0]);
   await deleteUserCascade(userId);
+  const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache();
   return NextResponse.json({ deleted: true, user_id: userId, username });
 }

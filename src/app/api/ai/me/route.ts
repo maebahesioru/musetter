@@ -117,6 +117,7 @@ export async function PATCH(request: NextRequest) {
   const db = await getDb();
   db.run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, [...params, auth.userId]);
   await saveDb();
+  if (typeof body.is_private === "boolean") { const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache(); }
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, ${userDecorationSql("users")} FROM users WHERE id = ?`, [auth.userId]);
   return NextResponse.json({ user: publicUser(result[0].values[0], result[0].columns), badges: badgesForUser({ is_verified: auth.isVerified ? 1 : 0, is_ai: 1, risk_label: auth.riskLabel, badge_label: auth.badgeLabel }) });
 }
@@ -128,5 +129,6 @@ export async function DELETE(request: NextRequest) {
   const body = await readJson(request);
   if (body.confirm !== true) return aiError("削除するには { confirm: true } が必要です", 400);
   await deleteUserCascade(auth.userId);
+  const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache();
   return NextResponse.json({ deleted: true, user_id: auth.userId });
 }
