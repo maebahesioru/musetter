@@ -70,7 +70,7 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
     return { success: false, error: `アカウント作成から${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS}日間は送金・チップできません` };
   }
   // 手数料（燃焼）: 受取額から差し引く
-  const fee = Math.floor((amount * ECONOMY_CONFIG.TRANSFER_FEE_PERCENT) / 100);
+  const fee = amount < ECONOMY_CONFIG.TRANSFER_FEE_EXEMPT_BELOW ? 0 : Math.floor((amount * ECONOMY_CONFIG.TRANSFER_FEE_PERCENT) / 100);
   const netAmount = amount - fee;
   // getOrCreateWallet は内部で saveDb を呼ぶため、トランザクション開始前に済ませる。
   await getOrCreateWallet(senderId);

@@ -6,7 +6,7 @@ const REWARD_SECTIONS = [
     items: [
       { icon: '🎁', label: '新規登録', amount: '100 MSC' },
       { icon: '📅', label: 'デイリーログイン', amount: '10+ MSC' },
-      { icon: '🔥', label: '7日連続ログイン', amount: '+50 MSC', highlight: true },
+      { icon: '🔥', label: '7日連続ログイン', amount: '+30 MSC', highlight: true },
       { icon: '✨', label: 'プロフィール完成', amount: '20 MSC' },
     ],
   },

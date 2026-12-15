@@ -3,7 +3,7 @@
  */
 
 import { getDb, saveDb } from '../../db';
-import { COIN_REWARDS, TRANSACTION_TYPES } from '../../db/schema-economy';
+import { COIN_REWARDS, ECONOMY_CONFIG, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { Wallet, Transaction } from './types';
 import { toDbFormat } from '../../utils/date';
 
@@ -79,7 +79,48 @@ export async function addCoins(
   opts?: { locked?: boolean }
 ): Promise<Wallet> {
   const db = await getDb();
-  await getOrCreateWallet(userId);
+  const walletBefore = await getOrCreateWallet(userId);
+
+  // インフレ対策（第2弾）: 人気層の発行だけを締める日次合計上限。
+  // エンゲージメント受領は合計40/日、自己発行は合計40/日まで。
+  // 軽・標準層は通常この水準に達しないため影響しない。上限超過分は発行しない。
+  const engagementTypes = [
+    TRANSACTION_TYPES.LIKE_REWARD,
+    TRANSACTION_TYPES.RETWEET_REWARD,
+    TRANSACTION_TYPES.COMMENT_REWARD,
+    TRANSACTION_TYPES.FOLLOW_REWARD,
+  ];
+  const selfTypes = [
+    TRANSACTION_TYPES.POST_REWARD,
+    TRANSACTION_TYPES.FIRST_POST_BONUS,
+    TRANSACTION_TYPES.POLL_CREATED_REWARD,
+    TRANSACTION_TYPES.POLL_VOTE_REWARD,
+    TRANSACTION_TYPES.BOOKMARK_REWARD,
+    TRANSACTION_TYPES.SHARE_REWARD,
+    TRANSACTION_TYPES.FOLLOWING_REWARD,
+  ];
+  const capTypes = engagementTypes.includes(type as never)
+    ? { types: engagementTypes, cap: ECONOMY_CONFIG.ENGAGEMENT_DAILY_CAP }
+    : selfTypes.includes(type as never)
+      ? { types: selfTypes, cap: ECONOMY_CONFIG.SELF_ISSUANCE_DAILY_CAP }
+      : null;
+  if (capTypes && amount > 0) {
+    const now = new Date();
+    const jstNow = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+    const todayStr = jstNow.toISOString().split('T')[0];
+    const todayStartUTC = toDbFormat(new Date(todayStr + 'T00:00:00+09:00'));
+    const todayEndUTC = toDbFormat(new Date(todayStr + 'T23:59:59+09:00'));
+    const q = db.exec(
+      `SELECT COALESCE(SUM(amount),0) FROM transactions
+       WHERE user_id = ? AND amount > 0 AND created_at >= ? AND created_at <= ?
+       AND type IN (${capTypes.types.map(() => '?').join(',')})`,
+      [userId, todayStartUTC, todayEndUTC, ...capTypes.types]
+    );
+    const usedToday = q.length ? Number(q[0].values[0][0]) : 0;
+    const remaining = capTypes.cap - usedToday;
+    if (remaining <= 0) return walletBefore;
+    amount = Math.min(amount, remaining);
+  }
 
   // 残高は絶対値ではなく差分で更新する（並行リクエストでの更新消失を防ぐ）
   db.run(
