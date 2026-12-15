@@ -28,18 +28,19 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
+    const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
     // 閲覧者がブロックしている相手（または相手からブロックされている相手）は一覧に出さない
     // LIMIT 後に除外するとブロック相手が枠を消費するため、除外数だけ多めに取得してから切り詰める
     const blockedIds = viewerId === null ? new Set<number>() : new Set(await getBlockRelatedUserIds(viewerId));
-    const fetchLimit = limit + blockedIds.size;
+    const fetchLimit = offset + limit + blockedIds.size;
 
     const result = db.exec(`
       SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio
       FROM follows f
       JOIN users u ON f.following_id = u.id
       WHERE f.follower_id = ?
-      ORDER BY f.created_at DESC
+      ORDER BY f.created_at DESC, u.id DESC
       LIMIT ?
     `, [userId, fetchLimit]);
 
@@ -49,7 +50,7 @@ export async function GET(
 
     const visibleRows = result[0].values
       .filter((row) => !blockedIds.has(Number(row[0])))
-      .slice(0, limit);
+      .slice(offset, offset + limit);
 
     if (visibleRows.length === 0) {
       return NextResponse.json([]);

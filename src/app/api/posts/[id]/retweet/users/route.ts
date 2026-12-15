@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
@@ -53,6 +54,9 @@ export async function GET(
         : "ORDER BY CASE WHEN EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id) THEN 0 ELSE 1 END, r.created_at DESC";
     const queryParams: (number | string)[] = [postId, authUser.userId, authUser.userId];
     if (sort !== "latest") queryParams.push(authUser.userId);
+    queryParams.push(
+      parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
+      parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000));
 
     const result = db.exec(
       "SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio" +
@@ -64,7 +68,7 @@ export async function GET(
         "   WHERE (b.user_id = ? AND b.blocked_user_id = u.id)" +
         "      OR (b.user_id = u.id AND b.blocked_user_id = ?)" +
         " )" +
-        " " + orderClause + " LIMIT 100",
+        " " + orderClause + ", u.id DESC LIMIT ? OFFSET ?",
       queryParams
     );
 

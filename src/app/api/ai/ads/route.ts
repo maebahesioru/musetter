@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { getOrCreateWallet, spendCoins, refundSpentCoins } from "@/lib/models/wallet";
 import { AD_CONFIG, AD_TRANSACTION_TYPES } from "@/lib/db/schema-economy";
@@ -13,12 +13,17 @@ export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
+  const sp = new URL(request.url).searchParams;
+  const adsLimit = clampLimit(sp.get("ads_limit") ?? sp.get("limit"), 20, 100);
+  const adsOffset = clampOffset(sp.get("ads_offset") ?? sp.get("offset"));
+  const myAdsLimit = clampLimit(sp.get("my_ads_limit"), 50, 200);
+  const myAdsOffset = clampOffset(sp.get("my_ads_offset"));
   // 他人の広告の成果指標（impressions/clicks）は返さない（自分の分は my_ads に含む）
   const ads = rows(db, `SELECT a.id, a.user_id, a.content, a.image_url, a.link_url, a.ends_at, a.created_at,
     u.username, u.display_name, u.avatar_url FROM ads a JOIN users u ON u.id = a.user_id
-    WHERE datetime(a.ends_at) > datetime('now') ORDER BY a.created_at DESC LIMIT 20`);
-  const myAds = rows(db, "SELECT * FROM ads WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", [auth.userId]);
-  return NextResponse.json({ ads, my_ads: myAds, config: AD_CONFIG });
+    WHERE datetime(a.ends_at) > datetime('now') ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`, [adsLimit, adsOffset]);
+  const myAds = rows(db, "SELECT * FROM ads WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", [auth.userId, myAdsLimit, myAdsOffset]);
+  return NextResponse.json({ ads, my_ads: myAds, config: AD_CONFIG, ads_limit: adsLimit, ads_offset: adsOffset, my_ads_limit: myAdsLimit, my_ads_offset: myAdsOffset });
 }
 // 広告出稿 { content, days?, image_url?, link_url?, idempotency_key? }
 export async function POST(request: NextRequest) {

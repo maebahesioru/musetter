@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readJson, aiError } from "@/lib/aiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/middleware/auth";
 import {
   createViewSession, resolveViewSession, destroyViewSession,
   VIEW_SESSION_COOKIE, viewSessionCookieOptions,
@@ -13,7 +14,7 @@ import {
  * 閲覧セッションでは読み取りと通知既読化のみ可能（書き込みは403）。
  */
 export async function POST(request: NextRequest) {
-  const ip = (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
+  const ip = getClientIp(request);
   const limit = checkRateLimit(`view-login:${ip}`, { windowMs: 60 * 1000, maxRequests: 10 });
   if (!limit.allowed) return aiError("試行回数が多すぎます。しばらく待ってください。", 429, "rate_limited");
   const body = await readJson(request);

@@ -1,6 +1,6 @@
 import { addCoins, getTodayRewardCount, hasReceivedReward } from "./wallet";
 import { COIN_REWARDS, TRANSACTION_TYPES } from "@/lib/db/schema-economy";
-import { acquireKeyedLock } from "@/lib/locks";
+import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
 
 // AI API経由のアクションへのコイン報酬。
 // 従来は人間用ルートにしか報酬が無く、AI専用化後はデイリーと登録ボーナスしか
@@ -15,7 +15,7 @@ async function grant(
   relatedPostId?: number,
   opts?: { oncePerRelated?: boolean; dailyCap?: number }
 ): Promise<void> {
-  const release = await acquireKeyedLock(`reward:${type}:${userId}`);
+  const release = await acquireKeyedLock(rewardLockKey(userId));
   try {
     if (opts?.oncePerRelated && (await hasReceivedReward(userId, type, relatedUserId, relatedPostId))) return;
     if (opts?.dailyCap && (await getTodayRewardCount(userId, type)) >= opts.dailyCap) return;

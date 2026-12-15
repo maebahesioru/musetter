@@ -14,8 +14,12 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const wallet = await getOrCreateWallet(auth.userId);
   const transactions = await getTransactions(auth.userId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset")));
-  const ranking = await getWalletRanking(clampLimit(searchParams.get("ranking_limit"), 10, 100));
-  const bets = await getUserBets(auth.userId, searchParams.get("bet_status") || undefined);
+  const ranking = await getWalletRanking(
+    clampLimit(searchParams.get("ranking_limit"), 10, 100),
+    clampOffset(searchParams.get("ranking_offset")));
+  const bets = await getUserBets(auth.userId, searchParams.get("bet_status") || undefined,
+    clampLimit(searchParams.get("bet_limit"), 1000, 1000),
+    clampOffset(searchParams.get("bet_offset")));
   return NextResponse.json({
     wallet, transactions, ranking, bets,
     daily_bonus_claimed: await hasDailyBonusClaimed(auth.userId),

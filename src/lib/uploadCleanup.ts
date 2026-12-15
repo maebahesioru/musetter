@@ -59,10 +59,13 @@ function urlVariants(imageUrl: string): string[] {
 
 const REFERENCE_COLUMNS: Array<[string, string]> = [
   ["posts", "image_url"],
+  ["comments", "image_url"],
+  ["comment_replies", "image_url"],
   ["drafts", "image_url"],
   ["users", "avatar_url"],
   ["users", "header_url"],
   ["messages", "image_url"],
+  ["conversations", "group_avatar_url"],
   ["lists", "cover_image_url"],
   ["ads", "image_url"],
 ];
@@ -70,8 +73,17 @@ const REFERENCE_COLUMNS: Array<[string, string]> = [
 export function isUploadReferenced(db: Database, imageUrl: string): boolean {
   for (const [table, column] of REFERENCE_COLUMNS) {
     for (const variant of urlVariants(imageUrl)) {
+      // image_url は複数メディアをカンマ連結で持つため、単体一致だけでなく
+      // カンマ区切りの要素としての一致も参照とみなす（LIKE の %/_ はエスケープ）。
+      const escaped = variant.replace(/[\\%_]/g, (c) => "\\" + c);
       try {
-        const result = db.exec("SELECT 1 FROM " + table + " WHERE " + column + " = ? LIMIT 1", [variant]);
+        const result = db.exec(
+          "SELECT 1 FROM " + table + " WHERE " + column + " = ?" +
+          " OR " + column + " LIKE ? ESCAPE '\\'" +
+          " OR " + column + " LIKE ? ESCAPE '\\'" +
+          " OR " + column + " LIKE ? ESCAPE '\\' LIMIT 1",
+          [variant, escaped + ",%", "%," + escaped, "%," + escaped + ",%"]
+        );
         if (result.length > 0 && result[0].values.length > 0) return true;
       } catch {
         // テーブルやカラムが無い環境では無視する
@@ -116,22 +128,32 @@ export async function deleteUploadIfUnused(
 // purgeUserData が posts / drafts / messages の行を消した後では参照を辿れなくなるため。
 export function collectUserUploadUrls(db: Database, userId: number): string[] {
   const urls = new Set<string>();
-  const selects = [
-    "SELECT image_url FROM posts WHERE user_id = ?",
-    "SELECT image_url FROM drafts WHERE user_id = ?",
-    "SELECT image_url FROM messages WHERE sender_id = ?",
-    "SELECT avatar_url FROM users WHERE id = ?",
-    "SELECT header_url FROM users WHERE id = ?",
-    "SELECT cover_image_url FROM lists WHERE user_id = ?",
-    "SELECT image_url FROM ads WHERE user_id = ?",
+  // 自分の行に加え、自分の投稿にぶら下がって一緒に消える他者のコメント画像も集める
+  // （台帳の所有者が他人でも、参照が消えるなら実ファイルも片付ける対象になる）。
+  const selects: Array<[string, unknown[]]> = [
+    ["SELECT image_url FROM posts WHERE user_id = ?", [userId]],
+    ["SELECT image_url FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)", [userId, userId]],
+    ["SELECT image_url FROM comment_replies WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))", [userId, userId, userId]],
+    ["SELECT image_url FROM drafts WHERE user_id = ?", [userId]],
+    ["SELECT image_url FROM messages WHERE sender_id = ?", [userId]],
+    ["SELECT avatar_url FROM users WHERE id = ?", [userId]],
+    ["SELECT header_url FROM users WHERE id = ?", [userId]],
+    ["SELECT cover_image_url FROM lists WHERE user_id = ?", [userId]],
+    ["SELECT image_url FROM ads WHERE user_id = ?", [userId]],
+    ["SELECT group_avatar_url FROM conversations WHERE id IN (SELECT conversation_id FROM conversation_participants WHERE user_id = ?)", [userId]],
   ];
-  for (const sql of selects) {
+  for (const [sql, params] of selects) {
     try {
-      const rows = db.exec(sql, [userId]);
+      const rows = db.exec(sql, params as never[]);
       if (rows.length === 0) continue;
       for (const v of rows[0].values) {
         const url = v[0];
-        if (typeof url === "string" && url) urls.add(url);
+        if (typeof url !== "string" || !url) continue;
+        // 複数メディアはカンマ連結なので要素ごとに集める
+        for (const part of url.split(",")) {
+          const trimmed = part.trim();
+          if (trimmed) urls.add(trimmed);
+        }
       }
     } catch { /* テーブルやカラムが無い環境では無視する */ }
   }

@@ -47,15 +47,17 @@ export async function GET(
       return NextResponse.json({ error: "Message not found" }, { status: 404 });
     }
 
-    const reactionLimit = parseBoundedInt(new URL(request.url).searchParams.get("limit"), 200, 1, 200);
+    const reactionParams = new URL(request.url).searchParams;
+    const reactionLimit = parseBoundedInt(reactionParams.get("limit"), 200, 1, 200);
+    const reactionOffset = parseBoundedInt(reactionParams.get("offset"), 0, 0, 1000000);
     const result = db.exec(
       `SELECT r.id, r.emoji, r.user_id, r.created_at, u.username, u.display_name, u.avatar_url
        FROM message_reactions r
        JOIN users u ON r.user_id = u.id
        WHERE r.message_id = ?
-       ORDER BY r.created_at ASC
-       LIMIT ?`,
-      [messageId, reactionLimit]
+       ORDER BY r.created_at ASC, r.id ASC
+       LIMIT ? OFFSET ?`,
+      [messageId, reactionLimit, reactionOffset]
     );
 
     if (result.length === 0) {

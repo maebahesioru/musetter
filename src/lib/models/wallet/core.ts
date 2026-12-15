@@ -241,15 +241,15 @@ export async function getTransactions(userId: number, limit = 50, offset = 0): P
 }
 
 // ランキング取得
-export async function getWalletRanking(limit = 10): Promise<Array<Wallet & { username: string; display_name: string; avatar_url: string }>> {
+export async function getWalletRanking(limit = 10, offset = 0): Promise<Array<Wallet & { username: string; display_name: string; avatar_url: string }>> {
   const db = await getDb();
   const result = db.exec(
     `SELECT w.*, u.username, u.display_name, u.avatar_url
      FROM wallets w
      JOIN users u ON w.user_id = u.id
-     ORDER BY w.balance DESC
-     LIMIT ?`,
-    [limit]
+     ORDER BY w.balance DESC, w.user_id ASC
+     LIMIT ? OFFSET ?`,
+    [limit, offset]
   );
   
   if (result.length === 0) return [];

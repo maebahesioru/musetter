@@ -1,4 +1,4 @@
-import { acquireKeyedLock } from '@/lib/locks';
+import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from '@/lib/db';
@@ -96,9 +96,14 @@ export async function POST(
         const postOwnerId = postResult[0]?.values[0]?.[0] as number | undefined;
         
         if (postOwnerId && postOwnerId !== userId) {
-          const { addCoins } = await import('@/lib/models/wallet');
-          const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
-          await addCoins(userId, COIN_REWARDS.POLL_VOTE, TRANSACTION_TYPES.POLL_VOTE_REWARD, '投票参加報酬', undefined, postId);
+          const releasePollRewardLock = await acquireKeyedLock(rewardLockKey(userId));
+          try {
+            const { addCoins } = await import('@/lib/models/wallet');
+            const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
+            await addCoins(userId, COIN_REWARDS.POLL_VOTE, TRANSACTION_TYPES.POLL_VOTE_REWARD, '投票参加報酬', undefined, postId);
+          } finally {
+            releasePollRewardLock();
+          }
         }
       } catch (e) {
         console.error('Failed to add poll vote reward:', e);

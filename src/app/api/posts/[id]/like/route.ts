@@ -1,4 +1,4 @@
-import { acquireKeyedLock } from '@/lib/locks';
+import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
 import { NextRequest, NextResponse } from "next/server";
 import { addLike, removeLike, hasUserLiked } from "@/lib/models/like";
 import { createNotification } from "@/lib/models/notification";
@@ -95,10 +95,13 @@ export async function POST(
       return NextResponse.json({ success: true, liked: true, already: true });
     }
 
-    // 投稿者に通知を送る & コイン報酬を付与
-    const releaseLikeRewardLock = await acquireKeyedLock('reward:like:' + postId);
-    try {
+    // 投稿者に通知を送る & コイン報酬を付与（受取人単位の正規キーで直列化）
     const postResult = db.exec("SELECT user_id, likes_count FROM posts WHERE id = ?", [postId]);
+    const likeRewardOwnerId = postResult.length > 0 && postResult[0].values.length > 0
+      ? postResult[0].values[0][0] as number : null;
+    const releaseLikeRewardLock = likeRewardOwnerId !== null
+      ? await acquireKeyedLock(rewardLockKey(likeRewardOwnerId)) : null;
+    try {
     if (postResult.length > 0 && postResult[0].values.length > 0) {
       const postOwnerId = postResult[0].values[0][0] as number;
       const likesCount = (postResult[0].values[0][1] as number) || 0;
@@ -138,7 +141,7 @@ export async function POST(
       }
     }
     } finally {
-      releaseLikeRewardLock();
+      releaseLikeRewardLock?.();
     }
 
     return NextResponse.json({ success: true, liked: true });

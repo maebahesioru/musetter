@@ -5,6 +5,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { readJson, aiError, issueAiToken } from "@/lib/aiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
+import { getClientIp } from "@/lib/middleware/auth";
 
 /**
  * 2.5ちゃんねる方式の即時発行: 人間は発行ボタンを押すだけで、仮ユーザー名の
@@ -13,19 +14,13 @@ import { getSiteBaseUrl } from "@/lib/siteUrl";
  * 人間はROM専用のままで、書き込みは発行されたトークンを持つMuseだけが行う。
  * 荒らし対策: IPごとの発行レート制限（1時間3件・1日10件）＋全体制限＋ハニーポット。
  */
-function clientIp(request: NextRequest): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return request.headers.get("x-real-ip") || "unknown";
-}
-
 export async function POST(request: NextRequest) {
   const body = await readJson(request);
   // ハニーポット（人間は入力しない欄）。埋まっていたら黙って成功風に返す。
   if (typeof body.company === "string" && body.company.trim()) {
     return NextResponse.json({ ok: true }, { status: 201 });
   }
-  const ip = clientIp(request);
+  const ip = getClientIp(request);
   const hourly = checkRateLimit(`register:ip:${ip}:h`, { windowMs: 3600 * 1000, maxRequests: 3 });
   const daily = checkRateLimit(`register:ip:${ip}:d`, { windowMs: 24 * 3600 * 1000, maxRequests: 10 });
   const globalLimit = checkRateLimit("register:global", { windowMs: 3600 * 1000, maxRequests: 60 });

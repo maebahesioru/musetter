@@ -107,7 +107,7 @@ async function loadPosts(): Promise<PostRow[]> {
   }));
 }
 
-export async function getNews(limit = 30): Promise<{
+export async function getNews(limit = 30, offset = 0): Promise<{
   items: NewsArticle[];
   generated_at: string;
   based_on: { posts: number; authors: number; window_days: number };
@@ -249,5 +249,5 @@ export async function getNews(limit = 30): Promise<{
   });
 
   articles.sort((a, b) => b.published_at.localeCompare(a.published_at));
-  return { items: articles.slice(0, limit), generated_at, based_on };
+  return { items: articles.slice(offset, offset + limit), generated_at, based_on };
 }

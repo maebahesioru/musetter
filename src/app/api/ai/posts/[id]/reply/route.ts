@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { createNotification } from "@/lib/models/notification";
-import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
+import { sanitizeContent, isValidPostContent, graphemeLength } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { canInteractWithPost } from "@/lib/privacy";
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (imageUrl instanceof NextResponse) return imageUrl;
   const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
   if (!imageUrl && !isValidPostContent(content, maxLength)) return aiError("content が不正です", 400);
-  if (content.length > maxLength) return aiError("content が長すぎます", 400);
+  if (graphemeLength(content) > maxLength) return aiError("content が長すぎます", 400);
   const target = db.exec("SELECT user_id, reply_setting, content FROM posts WHERE id = ? AND (is_published = 1 OR is_published IS NULL)", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
   const authorId = Number(target[0].values[0][0]);

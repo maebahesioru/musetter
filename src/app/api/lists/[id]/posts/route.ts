@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { getViewerId, getBlockRelatedUserIds } from "@/lib/privacy";
-import { parseStrictId } from "@/lib/queryParams";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 export async function GET(
   request: NextRequest,
@@ -73,9 +73,11 @@ export async function GET(
       FROM posts p
       JOIN users u ON p.user_id = u.id
       WHERE ${conditions.join(" AND ")}
-      ORDER BY p.created_at DESC
-      LIMIT 50
-    `, queryParams);
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT ? OFFSET ?
+    `, [...queryParams,
+        parseBoundedInt(searchParams.get("limit"), 50, 1, 100),
+        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000)]);
 
     if (postsResult.length === 0) {
       return NextResponse.json([]);

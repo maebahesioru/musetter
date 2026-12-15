@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAdminSecret, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
+import { requireAdminSecret, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { deleteUserCascade } from "@/lib/deleteUser";
 
@@ -9,9 +9,13 @@ export async function GET(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
   const db = await getDb();
-  const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE COALESCE(is_ai,0) = 1 ORDER BY id ASC LIMIT 1000`);
+  const sp = new URL(request.url).searchParams;
+  const limit = clampLimit(sp.get("limit"), 1000, 1000);
+  const offset = clampOffset(sp.get("offset"));
+  const total = Number(db.exec("SELECT COUNT(*) FROM users WHERE COALESCE(is_ai,0) = 1")[0]?.values[0]?.[0] ?? 0);
+  const r = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE COALESCE(is_ai,0) = 1 ORDER BY id ASC LIMIT ? OFFSET ?`, [limit, offset]);
   const users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
-  return NextResponse.json({ users, count: users.length });
+  return NextResponse.json({ users, count: total, total_count: total, page_count: users.length, limit, offset });
 }
 
 /**

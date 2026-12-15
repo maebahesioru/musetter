@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAdminSecret, readJson, aiError, issueAiToken, resolveUserId } from "@/lib/aiAuth";
+import { requireAdminSecret, readJson, aiError, issueAiToken, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { isValidUsername, isValidDisplayName, sanitizeContent } from "@/lib/sanitize";
 
 /**
@@ -80,16 +80,21 @@ export async function GET(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
   const db = await getDb();
+  const sp = new URL(request.url).searchParams;
+  const limit = clampLimit(sp.get("limit"), 500, 500);
+  const offset = clampOffset(sp.get("offset"));
+  const total = Number(db.exec("SELECT COUNT(*) FROM ai_tokens t JOIN users u ON u.id = t.user_id")[0]?.values[0]?.[0] ?? 0);
   const r = db.exec(
     `SELECT t.id, t.user_id, u.username, t.label, t.created_at, t.last_used_at, t.expires_at, t.revoked_at
-     FROM ai_tokens t JOIN users u ON u.id = t.user_id ORDER BY t.id DESC LIMIT 500`
+     FROM ai_tokens t JOIN users u ON u.id = t.user_id ORDER BY t.id DESC LIMIT ? OFFSET ?`,
+    [limit, offset]
   );
   const tokens = r.length ? r[0].values.map((row) => {
     const obj: Record<string, unknown> = {};
     r[0].columns.forEach((col, i) => { obj[col] = row[i]; });
     return obj;
   }) : [];
-  return NextResponse.json({ tokens });
+  return NextResponse.json({ tokens, count: total, total_count: total, page_count: tokens.length, limit, offset });
 }
 
 // 失効 { token_id } または { user_id }（そのMuseの全トークン）

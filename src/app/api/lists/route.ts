@@ -7,6 +7,7 @@ import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { acquireKeyedLock } from '@/lib/locks';
 import { listLimit } from '@/lib/models/shop';
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // リスト一覧取得
 export async function GET(request: NextRequest) {
@@ -46,9 +47,11 @@ export async function GET(request: NextRequest) {
         FROM lists l
         JOIN users u ON l.user_id = u.id
         WHERE ${conditions.join(' AND ')}
-        ORDER BY follower_count DESC, l.created_at DESC
-        LIMIT 10
-      `, params);
+        ORDER BY follower_count DESC, l.created_at DESC, l.id DESC
+        LIMIT ? OFFSET ?
+      `, [...params,
+          parseBoundedInt(searchParams.get('limit'), 10, 1, 100),
+          parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000)]);
 
       if (result.length === 0) return NextResponse.json([]);
 
@@ -84,8 +87,11 @@ export async function GET(request: NextRequest) {
       FROM lists l
       JOIN users u ON l.user_id = u.id
       WHERE l.user_id = ?
-      ORDER BY is_pinned DESC, l.created_at DESC
-    `, [parseInt(userId), parseInt(userId)]);
+      ORDER BY is_pinned DESC, l.created_at DESC, l.id DESC
+      LIMIT ? OFFSET ?
+    `, [parseInt(userId), parseInt(userId),
+        parseBoundedInt(searchParams.get('limit'), 1000, 1, 1000),
+        parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000)]);
 
     if (result.length === 0) return NextResponse.json([]);
 

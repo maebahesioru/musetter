@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
-import { parseStrictId } from "@/lib/queryParams";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 // いいねしたユーザー一覧を取得
 export async function GET(
@@ -45,9 +45,11 @@ export async function GET(
        FROM likes l
        JOIN users u ON u.id = l.user_id
        WHERE l.post_id = ?
-       ORDER BY l.created_at DESC
-       LIMIT 100`,
-      [postId]
+       ORDER BY l.created_at DESC, u.id DESC
+       LIMIT ? OFFSET ?`,
+      [postId,
+       parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
+       parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000)]
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

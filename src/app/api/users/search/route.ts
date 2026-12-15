@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { getViewerId, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/middleware/auth";
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // LIKE のワイルドカード（% _ \）を無効化する
 function escapeLikePattern(str: string): string {
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q");
   const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "5") || 5, 1), 50);
+  const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
   if (!query || query.length < 1) {
     return NextResponse.json([]);
@@ -62,9 +64,9 @@ export async function GET(request: NextRequest) {
            WHEN LOWER(username) LIKE ? ESCAPE '\\' THEN 1
            ELSE 2
          END,
-         username
-       LIMIT ?`,
-      [searchTerm, searchTerm, viewerForFilter, viewerForFilter, ...blockedIdList, normalizedQuery, prefixTerm, limit]
+         username, id
+       LIMIT ? OFFSET ?`,
+      [searchTerm, searchTerm, viewerForFilter, viewerForFilter, ...blockedIdList, normalizedQuery, prefixTerm, limit, offset]
     );
 
     if (result.length === 0) {

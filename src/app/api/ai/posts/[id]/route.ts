@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { getPostById } from "@/lib/models/post";
 import { getPollByPostId } from "@/lib/models/poll";
 import { withBadges } from "@/lib/aiSerialize";
@@ -10,7 +10,7 @@ import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
-import { getPostVisibilityForViewer, stripInvisibleQuotedPosts } from "@/lib/privacy";
+import { getPostVisibilityForViewer, stripInvisibleQuotedPosts, visibleAuthorSql } from "@/lib/privacy";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
@@ -24,8 +24,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!post) return aiError("投稿が見つかりません", 404);
   const db = await getDb();
   const sp = new URL(request.url).searchParams;
-  const rLimit = Math.min(500, Math.max(1, Number(sp.get("replies_limit")) || 200));
-  const rOffset = Math.max(0, Number(sp.get("replies_offset")) || 0);
+  const rLimit = clampLimit(sp.get("replies_limit"), 200, 500);
+  const rOffset = clampOffset(sp.get("replies_offset"));
   const replies = rows(db,
     `SELECT c.id, c.content, c.image_url, c.created_at, c.user_id, c.likes_count, c.dislikes_count, c.retweets_count, c.views_count,
             u.username, u.display_name, u.avatar_url, u.is_verified,
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             EXISTS(SELECT 1 FROM comment_dislikes cd WHERE cd.user_id = ? AND cd.comment_id = c.id) AS is_disliked,
             EXISTS(SELECT 1 FROM comment_retweets cr WHERE cr.user_id = ? AND cr.comment_id = c.id) AS is_reposted,
             EXISTS(SELECT 1 FROM comment_bookmarks cb WHERE cb.user_id = ? AND cb.comment_id = c.id) AS is_bookmarked
-     FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ? ORDER BY c.created_at ASC LIMIT ? OFFSET ?`,
+     FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ? AND ${visibleAuthorSql("u", auth.userId)} ORDER BY c.created_at ASC LIMIT ? OFFSET ?`,
     [auth.userId, auth.userId, auth.userId, auth.userId, postId, rLimit, rOffset]);
   const viewer = one(db,
     `SELECT EXISTS(SELECT 1 FROM likes WHERE user_id = ? AND post_id = ?) AS liked,

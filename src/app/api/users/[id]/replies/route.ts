@@ -29,6 +29,7 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
+    const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
     // ユーザーの返信を取得（親投稿の情報も含む）
     // 返信先の投稿主が非公開アカウント／ブロック相手なら、返信本文も見せない。
@@ -77,8 +78,8 @@ export async function GET(
       query += ` AND pu.id NOT IN (${blockedUserIds.map(() => '?').join(',')})`;
       sqlParams.push(...blockedUserIds);
     }
-    query += ' ORDER BY c.created_at DESC LIMIT ?';
-    sqlParams.push(limit);
+    query += ' ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?';
+    sqlParams.push(limit, offset);
     const result = db.exec(query, sqlParams);
 
     if (result.length === 0) {

@@ -6,6 +6,7 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { parseStrictId } from "@/lib/queryParams";
 import { getViewerId } from "@/lib/privacy";
+import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
 
 // フォロー状態を取得
 export async function GET(
@@ -139,6 +140,11 @@ export async function POST(
     await createNotification(targetUserId, followerId, "follow");
     
     // コイン報酬を付与（初回フォロー時のみ - 過去にフォローしたことがあるかチェック）
+    // 受取人は双方なので正規キーをID順に両方取る（AI経路と共通・デッドロック回避）
+    const rewardLockIds = [followerId, targetUserId].sort((x, y) => x - y);
+    const releaseRewardLock1 = await acquireKeyedLock(rewardLockKey(rewardLockIds[0]));
+    const releaseRewardLock2 = rewardLockIds[1] !== rewardLockIds[0]
+      ? await acquireKeyedLock(rewardLockKey(rewardLockIds[1])) : null;
     try {
       const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
       const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
@@ -155,6 +161,9 @@ export async function POST(
       }
     } catch (e) {
       console.error('Failed to add follow reward:', e);
+    } finally {
+      releaseRewardLock2?.();
+      releaseRewardLock1();
     }
     
     const stats = await getFollowStats(targetUserId);

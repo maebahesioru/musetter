@@ -19,7 +19,8 @@ export async function GET(request: NextRequest) {
 
     if (action === 'ranking') {
       const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '10') || 10, 1), 100);
-      const ranking = await getWalletRanking(limit);
+      const offset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
+      const ranking = await getWalletRanking(limit, offset);
       return NextResponse.json({ ranking });
     }
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { publishDueScheduledPosts } from "@/lib/models/post";
 import { rows, one, POST_SELECT } from "@/lib/aiOps";
 
@@ -9,8 +9,10 @@ export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
+  const sp = new URL(request.url).searchParams;
   const posts = rows(db, `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id
-    WHERE p.user_id = ? AND p.is_published = 0 AND p.scheduled_at IS NOT NULL ORDER BY p.scheduled_at ASC`, [auth.userId]);
+    WHERE p.user_id = ? AND p.is_published = 0 AND p.scheduled_at IS NOT NULL ORDER BY p.scheduled_at ASC, p.id ASC LIMIT ? OFFSET ?`,
+    [auth.userId, clampLimit(sp.get("limit"), 1000, 1000), clampOffset(sp.get("offset"))]);
   return NextResponse.json({ scheduled: posts });
 }
 // 予約時刻変更 { id, scheduled_at } / 即時公開 { id, publish_now: true }

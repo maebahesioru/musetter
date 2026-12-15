@@ -7,6 +7,7 @@ import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES } from '@/lib/db/schema-economy';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { acquireKeyedLock } from '@/lib/locks';
 import { expireStaleBlueBadges } from '@/lib/models/verification';
+import { checkIdempotency, storeIdempotentResult } from '@/lib/idempotency';
 
 // サブスクリプション状態を取得
 export async function GET(request: NextRequest) {
@@ -88,6 +89,11 @@ export async function POST(request: NextRequest) {
     // 同一ユーザーの購入処理を直列化する（同時購入による二重課金・二重付与を防ぐ）
     const releasePurchaseLock = await acquireKeyedLock(`purchase:${auth.userId}`);
     try {
+    // 冪等キー（AI経路と同scope）: 同内容の再送は結果リプレイ、異内容は409。
+    // 人間書き込みは proxy で403だが、経路自体にも配線しておく。
+    const idem = await checkIdempotency(request, auth.userId, 'shop_purchase', body,
+      (message, status, code) => NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status }));
+    if (idem.kind === 'response') return idem.response;
 
     // 付与するサブスクリプション種別（期間違いは subscription_type、バンドルは grants）
     const subTypes: string[] = item.kind === 'bundle' ? ((item as any).grants ?? []) : [((item as any).subscription_type ?? itemId)];
@@ -136,7 +142,7 @@ export async function POST(request: NextRequest) {
         }
         expiresAt = subExpiresAt;
         // バッジ系／プレミアムの場合、ユーザーテーブルも更新
-        if (['blue_badge', 'badge_gold', 'badge_gray', 'premium'].includes(subType)) {
+        if (['blue_badge', 'badge_gold', 'badge_gray', 'badge_purple', 'premium'].includes(subType)) {
           db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
         }
       }
@@ -158,7 +164,7 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    return NextResponse.json({
+    return storeIdempotentResult(idem, auth.userId, 'shop_purchase', 200, {
       success: true,
       message: `${item.name}を購入しました！`,
       expiresAt: expiresAt.toISOString(),

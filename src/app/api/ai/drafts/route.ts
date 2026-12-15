@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { sanitizeContent } from "@/lib/sanitize";
+import { sanitizeContent, graphemeLength } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
 import { createPost } from "@/lib/models/post";
 import { parseAiPostInput } from "@/lib/aiPostInput";
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   if (!content && !(typeof body.image_url === "string" && body.image_url)) return aiError("content が必要です", 400);
   // 保存時も投稿上限（ショップ拡張込みの実効上限）を超える本文を受け付けない
   const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
-  if (content.length > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
+  if (graphemeLength(content) > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
   const imageUrl = typeof body.image_url === "string" && (body.image_url.startsWith("/api/uploads/") || body.image_url.startsWith("/uploads/")) ? body.image_url : null;
   if (typeof body.id === "number") {
     const existing = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId]);

@@ -11,11 +11,12 @@ export const MAX_JSON_BODY_BYTES = 1 * 1024 * 1024;
 // 値は呼び出し側で個別に検証しているため、型は緩めに保つ（strict 下での any 伝播を許容）
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function readJsonSafe(
-  request: NextRequest
+  request: NextRequest,
+  maxBytes: number = MAX_JSON_BODY_BYTES
 ): Promise<Record<string, any>> {
   try {
     const declared = Number(request.headers.get("content-length") ?? "0");
-    if (Number.isFinite(declared) && declared > MAX_JSON_BODY_BYTES) {
+    if (Number.isFinite(declared) && declared > maxBytes) {
       return {};
     }
 
@@ -32,7 +33,7 @@ export async function readJsonSafe(
         if (done) break;
         if (!value) continue;
         total += value.byteLength;
-        if (total > MAX_JSON_BODY_BYTES) {
+        if (total > maxBytes) {
           tooLarge = true;
           break;
         }

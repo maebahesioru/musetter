@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // ログイン履歴を取得
 export async function GET(request: NextRequest) {
@@ -18,9 +19,11 @@ export async function GET(request: NextRequest) {
       `SELECT id, ip_address, user_agent, device_info, location, success, created_at 
        FROM login_history 
        WHERE user_id = ? 
-       ORDER BY created_at DESC 
-       LIMIT 20`,
-      [parseInt(userId)]
+       ORDER BY created_at DESC, id DESC
+       LIMIT ? OFFSET ?`,
+      [parseInt(userId),
+       parseBoundedInt(searchParams.get("limit"), 20, 1, 100),
+       parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000)]
     );
 
     if (result.length === 0) return NextResponse.json([]);

@@ -3,6 +3,7 @@ import { getDb } from '@/lib/db';
 import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
 import { getClientIp } from '@/lib/middleware/auth';
 import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // LIKE句用のエスケープ関数
 function escapeLikePattern(str: string): string {
@@ -101,8 +102,11 @@ export async function GET(request: NextRequest) {
                  )
                )
                ${userBlockFilter}
-             LIMIT 5`,
-            [userSearchTerm, userSearchTerm, userSearchTerm, viewerForFilter, viewerForFilter, ...excludedIdList]
+             ORDER BY id ASC
+             LIMIT ? OFFSET ?`,
+            [userSearchTerm, userSearchTerm, userSearchTerm, viewerForFilter, viewerForFilter, ...excludedIdList,
+             parseBoundedInt(searchParams.get('users_limit'), 5, 1, 50),
+             parseBoundedInt(searchParams.get('users_offset'), 0, 0, 1000000)]
           );
           if (usersResult.length === 0) return [];
           return usersResult[0].values.map((row) => ({
@@ -176,7 +180,10 @@ export async function GET(request: NextRequest) {
       postsQuery += ' ORDER BY (p.likes_count + p.retweets_count + p.comments_count) DESC, p.created_at DESC, p.id DESC';
     }
 
-    postsQuery += ' LIMIT 50';
+    postsQuery += ' LIMIT ? OFFSET ?';
+    postParams.push(
+      parseBoundedInt(searchParams.get('limit'), 50, 1, 100),
+      parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000));
 
     const postsResult = db.exec(postsQuery, postParams);
 

@@ -27,6 +27,7 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
+    const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
     // ユーザーがいいねした投稿を取得。投稿主が非公開アカウント／ブロック相手の場合は
     // LIMIT 後に捨てるとページ枠を消費するため、SQL の WHERE で先に除外する。
@@ -61,8 +62,8 @@ export async function GET(
       query += ` AND u.id NOT IN (${blockedUserIds.map(() => '?').join(',')})`;
       sqlParams.push(...blockedUserIds);
     }
-    query += ' ORDER BY l.created_at DESC LIMIT ?';
-    sqlParams.push(limit);
+    query += ' ORDER BY l.created_at DESC, p.id DESC LIMIT ? OFFSET ?';
+    sqlParams.push(limit, offset);
     const result = db.exec(query, sqlParams);
 
     if (result.length === 0) {

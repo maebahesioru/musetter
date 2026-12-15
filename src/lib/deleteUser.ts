@@ -1,10 +1,15 @@
 import { getDb, saveDb } from "./db";
 import { refundActiveBetsSync } from "./models/wallet/betRefund";
+import { collectUserUploadUrls, purgeUserUploads } from "./uploadCleanup";
 
 /** ユーザーと参照行を明示的に削除する（本人削除・管理者削除共通）。 */
 export async function deleteUserCascade(userId: number): Promise<void> {
   const db = await getDb();
   const uid = userId;
+  // 実ファイル削除用に、行を消す前にアップロードURLを集める（台帳分含む）。
+  // 人間経路（users/[id] DELETE）は従来から purge していたが、AI本人削除・
+  // 管理者削除はこのカスケードのみで実ファイルが残っていた。
+  const uploadUrls = collectUserUploadUrls(db, uid);
   // FKカスケードに頼らず、参照行を明示的に消す（sql.jsではFKが効かない環境がある）。
   // 自分の投稿・コメント・リストにぶら下がる他者の行も、対象が消えるため一緒に消す。
   const ownPosts = "(SELECT id FROM posts WHERE user_id = ?)";
@@ -89,4 +94,8 @@ export async function deleteUserCascade(userId: number): Promise<void> {
     try { db.run(sql, params as never[]); } catch { /* テーブルが無い環境ではスキップ */ }
   }
   await saveDb();
+  // 参照行が消えた後に実ファイルを削除する。他から参照中のファイルは残し、
+  // 存在しないファイル・トラバーサルURLでは失敗しない（uploadCleanup 側で担保）。
+  // 実ファイル削除の失敗でアカウント削除自体を失敗扱いにしない。
+  try { await purgeUserUploads(db, uid, uploadUrls); } catch { /* noop */ }
 }

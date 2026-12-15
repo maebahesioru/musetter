@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
-import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM, GACHA_TABLE_MINI, GACHA_TABLE_MEGA, GACHA_TABLE_ULTRA } from "@/lib/db/schema-economy";
+import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM, GACHA_TABLE_MINI, GACHA_TABLE_MEGA, GACHA_TABLE_ULTRA, GACHA_TABLE_TINY, GACHA_TABLE_SILVER, GACHA_TABLE_GOLD, GACHA_TABLE_COSMIC } from "@/lib/db/schema-economy";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
@@ -16,18 +16,28 @@ export async function GET(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   await expireStaleBlueBadges();
   const db = await getDb();
-  const subscriptions = rows(db, "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC", [auth.userId]);
+  const sp = new URL(request.url).searchParams;
+  const page = (prefix: string, fallback: number, max: number) => ({
+    limit: clampLimit(sp.get(`${prefix}_limit`), fallback, max),
+    offset: clampOffset(sp.get(`${prefix}_offset`)),
+  });
+  const subscriptionsPage = page("subscriptions", 1000, 1000);
+  const listingsPage = page("handle_listings", 50, 200);
+  const myListingsPage = page("my_handle_listings", 1000, 1000);
+  const giftsReceivedPage = page("gifts_received", 100, 200);
+  const giftsSentPage = page("gifts_sent", 100, 200);
+  const subscriptions = rows(db, "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT ? OFFSET ?", [auth.userId, subscriptionsPage.limit, subscriptionsPage.offset]);
   const wallet = await getOrCreateWallet(auth.userId);
   const handleListings = rows(db, `SELECT hl.*, u.username AS seller_username, u.display_name AS seller_display_name
-    FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.status = 'active' ORDER BY hl.created_at DESC LIMIT 50`);
-  const myListings = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC", [auth.userId]);
+    FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.status = 'active' ORDER BY hl.created_at DESC, hl.id DESC LIMIT ? OFFSET ?`, [listingsPage.limit, listingsPage.offset]);
+  const myListings = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", [auth.userId, myListingsPage.limit, myListingsPage.offset]);
   let giftsReceived: unknown[] = [];
   let giftsSent: unknown[] = [];
   try {
     giftsReceived = rows(db, `SELECT g.item_id, g.sender_id, u.username AS sender_username, g.created_at
-      FROM shop_gifts g JOIN users u ON u.id = g.sender_id WHERE g.receiver_id = ? ORDER BY g.created_at DESC LIMIT 100`, [auth.userId]);
+      FROM shop_gifts g JOIN users u ON u.id = g.sender_id WHERE g.receiver_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [auth.userId, giftsReceivedPage.limit, giftsReceivedPage.offset]);
     giftsSent = rows(db, `SELECT g.item_id, g.receiver_id, u.username AS receiver_username, g.price, g.created_at
-      FROM shop_gifts g JOIN users u ON u.id = g.receiver_id WHERE g.sender_id = ? ORDER BY g.created_at DESC LIMIT 100`, [auth.userId]);
+      FROM shop_gifts g JOIN users u ON u.id = g.receiver_id WHERE g.sender_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [auth.userId, giftsSentPage.limit, giftsSentPage.offset]);
   } catch { /* テーブル未作成時は空 */ }
   return NextResponse.json({
     items: SHOP_CONFIG,
@@ -36,6 +46,10 @@ export async function GET(request: NextRequest) {
     gacha_table_mini: GACHA_TABLE_MINI,
     gacha_table_mega: GACHA_TABLE_MEGA,
     gacha_table_ultra: GACHA_TABLE_ULTRA,
+    gacha_table_tiny: GACHA_TABLE_TINY,
+    gacha_table_silver: GACHA_TABLE_SILVER,
+    gacha_table_gold: GACHA_TABLE_GOLD,
+    gacha_table_cosmic: GACHA_TABLE_COSMIC,
     subscriptions,
     balance: wallet.balance,
     handle_listings: handleListings,
@@ -131,11 +145,11 @@ export async function POST(request: NextRequest) {
       }
 
       if (item.kind === "poll_boost" && boostPostId) {
-        // 投票期限を24時間延長（終了済みなら今から24時間）＋投稿ブースト24時間
+        // 投票期限を duration_days 日延長（終了済みなら今から）＋投稿ブースト同期間
         const poll = one(db, "SELECT ends_at FROM polls WHERE post_id = ?", [boostPostId]);
         const endsBase = poll?.ends_at && new Date(String(poll.ends_at)).getTime() > Date.now()
           ? new Date(String(poll.ends_at)) : new Date();
-        endsBase.setHours(endsBase.getHours() + 24);
+        endsBase.setHours(endsBase.getHours() + 24 * item.duration_days);
         try { db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME"); } catch { /* 既存 */ }
         // 期限延長で再び終了通知の対象に戻す
         db.run("UPDATE polls SET ends_at = ?, notified_at = NULL WHERE post_id = ?", [endsBase.toISOString(), boostPostId]);
@@ -143,14 +157,14 @@ export async function POST(request: NextRequest) {
         const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
         const boostBase = cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
           ? new Date(String(cur.boosted_until)) : new Date();
-        boostBase.setHours(boostBase.getHours() + 24);
+        boostBase.setHours(boostBase.getHours() + 24 * item.duration_days);
         db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [boostBase.toISOString(), boostPostId]);
         await saveDb();
         return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, post_id: boostPostId, poll_ends_at: endsBase.toISOString(), boosted_until: boostBase.toISOString() });
       }
 
       if (item.kind === "gacha") {
-        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : item.id === "gacha_box_mini" ? GACHA_TABLE_MINI : item.id === "gacha_box_mega" ? GACHA_TABLE_MEGA : item.id === "gacha_box_ultra" ? GACHA_TABLE_ULTRA : GACHA_TABLE;
+        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : item.id === "gacha_box_mini" ? GACHA_TABLE_MINI : item.id === "gacha_box_mega" ? GACHA_TABLE_MEGA : item.id === "gacha_box_ultra" ? GACHA_TABLE_ULTRA : item.id === "gacha_box_tiny" ? GACHA_TABLE_TINY : item.id === "gacha_box_silver" ? GACHA_TABLE_SILVER : item.id === "gacha_box_gold" ? GACHA_TABLE_GOLD : item.id === "gacha_box_cosmic" ? GACHA_TABLE_COSMIC : GACHA_TABLE;
         const roll = Math.random() * 100;
         let acc = 0;
         let prize = table[0].amount;

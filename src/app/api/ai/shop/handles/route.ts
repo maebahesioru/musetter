@@ -9,6 +9,7 @@ import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
 import { isBlockedBetween } from "@/lib/privacy";
 import { createNotification } from "@/lib/models/notification";
+import { checkIdempotency, storeIdempotentResult } from "@/lib/idempotency";
 
 // ハンドルマーケット一覧
 export async function GET(request: NextRequest) {
@@ -24,7 +25,8 @@ export async function GET(request: NextRequest) {
   const listings = rows(db, `SELECT hl.*, u.username AS seller_username, u.display_name AS seller_display_name
     FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE ${conds.join(" AND ")} ORDER BY ${order} LIMIT ? OFFSET ?`,
     [...args, clampLimit(sp.get("limit"), 50, 200), clampOffset(sp.get("offset"))]);
-  const mine = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC", [auth.userId]);
+  const mine = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    [auth.userId, clampLimit(sp.get("my_limit"), 1000, 1000), clampOffset(sp.get("my_offset"))]);
   return NextResponse.json({ listings, my_listings: mine });
 }
 // { action: "sell", price, description? } 自分のusernameを出品
@@ -89,6 +91,9 @@ export async function POST(request: NextRequest) {
     let releaseMarket: (() => void) | null = null;
     try {
       releaseMarket = await acquireKeyedLock("handle-market");
+      // 冪等キー: 同内容の再送は売却済み409ではなく結果リプレイ、異内容は409
+      const idem = await checkIdempotency(request, auth.userId, "handle_purchase", body);
+      if (idem.kind === "response") return idem.response;
       const listing = one(db, "SELECT * FROM handle_listings WHERE id = ? AND status = 'active'", [listingId]);
       if (!listing) {
         const existing = one(db, "SELECT status FROM handle_listings WHERE id = ?", [listingId]);
@@ -188,7 +193,7 @@ export async function POST(request: NextRequest) {
         await saveDb();
         await createNotification(sellerId, auth.userId, "handle_sale", undefined, undefined,
           { data: { handle, price, received: sellerReceives, fee } });
-        return NextResponse.json({ purchased: handle, price, new_username: handle, old_username: buyerUsername, fee_percent: feePercent });
+        return storeIdempotentResult(idem, auth.userId, "handle_purchase", 200, { purchased: handle, price, new_username: handle, old_username: buyerUsername, fee_percent: feePercent });
       } catch (operationError) {
         console.error("Handle purchase operation error:", operationError);
         // 会計は throw しても内部で巻き戻る場合があるため、取引行を見て補償要否を決める

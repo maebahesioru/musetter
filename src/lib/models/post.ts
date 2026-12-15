@@ -1,4 +1,4 @@
-import { acquireKeyedLock } from '@/lib/locks';
+import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
 import { getDb, saveDb, saveDbSoon } from '../db';
 import { parseDbDate } from "@/lib/utils/date";
 import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, postCardSql } from "@/lib/models/shop";
@@ -126,7 +126,7 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
     // 予約投稿でも通常投稿と同じ報酬を公開時に付与する
     const spamScore = Number(row[5] ?? 0);
     const hasPoll = Number(row[6] ?? 0) === 1;
-    const releasePostRewardLock = await acquireKeyedLock('reward:post:' + authorId);
+    const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(authorId));
     try {
     if (spamScore < 30) {
       try {

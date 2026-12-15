@@ -23,18 +23,22 @@ function stableStringify(value: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
 }
 
+export type IdempotencyErrorFactory = (message: string, status: number, code?: string) => NextResponse;
+
 export async function checkIdempotency(
   request: NextRequest,
   userId: number,
   scope: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  // 人間UI経路では aiError の rom_only_for_humans を付けない形式を渡す
+  errorFactory: IdempotencyErrorFactory = aiError
 ): Promise<IdempotencyCheck> {
   const raw = request.headers.get("idempotency-key")
     ?? (typeof body.idempotency_key === "string" ? body.idempotency_key : null);
   if (raw === null) return { kind: "none" };
   const key = raw.trim();
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) {
-    return { kind: "response", response: aiError("Idempotency-Key は8〜128文字の英数字・ハイフン・アンダースコアで指定してください", 400) };
+    return { kind: "response", response: errorFactory("Idempotency-Key は8〜128文字の英数字・ハイフン・アンダースコアで指定してください", 400) };
   }
   const requestHash = createHash("sha256").update(stableStringify(body)).digest("hex");
   const db = await getDb();
@@ -52,7 +56,7 @@ export async function checkIdempotency(
   if (r.length && r[0].values.length) {
     const [savedHash, status, json] = r[0].values[0];
     if (String(savedHash) !== requestHash) {
-      return { kind: "response", response: aiError("同じ Idempotency-Key で異なる内容が送信されました", 409, "idempotency_conflict") };
+      return { kind: "response", response: errorFactory("同じ Idempotency-Key で異なる内容が送信されました", 409, "idempotency_conflict") };
     }
     let data: Record<string, unknown> = {};
     try { data = JSON.parse(String(json)) as Record<string, unknown>; } catch { /* 空で返す */ }

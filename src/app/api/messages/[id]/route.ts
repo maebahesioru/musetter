@@ -34,6 +34,7 @@ export async function GET(
     const userId = searchParams.get('userId');
     // 会話履歴は最新500件までに制限する（sql.js は単一スレッドのため全件取得は DoS の温床）
     const msgLimit = parseBoundedInt(searchParams.get('limit'), 500, 1, 500);
+    const msgOffset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
 
     // 認証済みユーザーと一致するか確認
     const readerId = parseStrictId(userId);
@@ -107,10 +108,10 @@ export async function GET(
             SELECT user_id FROM user_blocks WHERE blocked_user_id = ?
           )
         ORDER BY m.created_at DESC, m.id DESC
-        LIMIT ?
+        LIMIT ? OFFSET ?
       )
       ORDER BY created_at ASC, id ASC
-    `, [conversationId, readerId, readerId, msgLimit]);
+    `, [conversationId, readerId, readerId, msgLimit, msgOffset]);
 
     // 閲覧者の DM 設定（既読通知・低品質フィルター）を取得する
     const readerSettingResult = db.exec(

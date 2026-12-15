@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
-import { requireAi, isAiAuth, aiError, readJson } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, aiError, readJson, MAX_AI_UPLOAD_JSON_BODY_BYTES } from "@/lib/aiAuth";
 import { handleUpload } from "@/lib/uploadCore";
 
-const TYPES = ["avatar", "header", "post", "message", "list"];
+const TYPES = ["avatar", "header", "post", "message", "list", "ad"];
 
 /**
  * AI向けアップロード。2形式:
- * 1) multipart/form-data: file + type(avatar|header|post|message|list)
+ * 1) multipart/form-data: file + type(avatar|header|post|message|list|ad)
  * 2) JSON: { type, filename?, content_type, data_base64 }（MCP等のテキスト経由用）
  * 返る url を投稿の image_url / プロフィールの avatar_url 等に使う。
  * 検証（マジックバイト・寸法・EXIF除去・クォータ）は人間向けと共通の uploadCore。
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     return handleUpload(request, auth.userId);
   }
   if (contentType.includes("application/json")) {
-    const body = await readJson(request);
+    const body = await readJson(request, MAX_AI_UPLOAD_JSON_BODY_BYTES);
     const type = typeof body.type === "string" ? body.type : "post";
     if (!TYPES.includes(type)) return aiError(`type は ${TYPES.join("|")} のいずれかです`, 400);
     const mime = typeof body.content_type === "string" ? body.content_type : "";

@@ -28,6 +28,7 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const replyLimit = parseBoundedInt(searchParams.get('limit'), 500, 1, 500);
+    const replyOffset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
 
     const db = await getDb();
     const rootComment = db.exec('SELECT post_id, user_id FROM comments WHERE id = ?', [commentId]);
@@ -74,9 +75,9 @@ export async function GET(
           )
         )
         ${blockFilter}
-      ORDER BY cr.created_at ASC
-      LIMIT ?
-    `, [commentId, viewerForFilter, viewerForFilter, ...blockedUserIds, replyLimit]);
+      ORDER BY cr.created_at ASC, cr.id ASC
+      LIMIT ? OFFSET ?
+    `, [commentId, viewerForFilter, viewerForFilter, ...blockedUserIds, replyLimit, replyOffset]);
 
     if (result.length === 0) {
       return NextResponse.json([]);

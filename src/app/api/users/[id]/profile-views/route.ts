@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDbSoon } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { parseStrictId } from "@/lib/queryParams";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 import { isBlockedBetween } from "@/lib/privacy";
 
 // プロフィール閲覧を記録
@@ -107,9 +107,11 @@ export async function GET(
               OR (b.user_id = u.id AND b.blocked_user_id = ?)
          )
        GROUP BY pv.viewer_user_id
-       ORDER BY last_viewed_at DESC
-       LIMIT 100`,
-      [profileUserId, authUser.userId, authUser.userId]
+       ORDER BY last_viewed_at DESC, pv.viewer_user_id DESC
+       LIMIT ? OFFSET ?`,
+      [profileUserId, authUser.userId, authUser.userId,
+       parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
+       parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000)]
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

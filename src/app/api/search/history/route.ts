@@ -4,6 +4,7 @@ import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { checkRateLimit } from '@/lib/rateLimit';
 import { searchHistoryLimit } from '@/lib/models/shop';
+import { parseBoundedInt } from "@/lib/queryParams";
 
 const MAX_SEARCH_HISTORY_QUERY_LENGTH = 500;
 
@@ -20,14 +21,17 @@ export async function GET(request: NextRequest) {
     const userId = authUser.userId;
 
     const db = await getDb();
+    const sp = new URL(request.url).searchParams;
     const result = db.exec(`
       SELECT DISTINCT query, MAX(created_at) as created_at
       FROM search_history
       WHERE user_id = ?
       GROUP BY query
-      ORDER BY created_at DESC
-      LIMIT 10
-    `, [userId]);
+      ORDER BY created_at DESC, query ASC
+      LIMIT ? OFFSET ?
+    `, [userId,
+        parseBoundedInt(sp.get("limit"), 10, 1, 100),
+        parseBoundedInt(sp.get("offset"), 0, 0, 1000000)]);
 
     if (result.length === 0) return NextResponse.json([]);
 

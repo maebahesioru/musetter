@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
 import { bookmarkFolderLimit } from "@/lib/models/shop";
@@ -9,9 +9,11 @@ export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
+  const sp = new URL(request.url).searchParams;
   const folders = rows(db, `SELECT f.id, f.name, f.created_at,
     (SELECT COUNT(*) FROM bookmarks b WHERE b.folder_id = f.id AND b.user_id = ?) AS count
-    FROM bookmark_folders f WHERE f.user_id = ? ORDER BY f.created_at ASC`, [auth.userId, auth.userId]);
+    FROM bookmark_folders f WHERE f.user_id = ? ORDER BY f.created_at ASC, f.id ASC LIMIT ? OFFSET ?`,
+    [auth.userId, auth.userId, clampLimit(sp.get("limit"), 1000, 1000), clampOffset(sp.get("offset"))]);
   return NextResponse.json({ folders });
 }
 export async function POST(request: NextRequest) {

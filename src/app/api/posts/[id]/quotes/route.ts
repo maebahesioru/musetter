@@ -39,6 +39,7 @@ export async function GET(
       : '';
     const sort = searchParams.get("sort") || "relevant";
     const quoteLimit = parseBoundedInt(searchParams.get("limit"), 100, 1, 100);
+    const quoteOffset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
     const db = await getDb();
 
@@ -77,10 +78,10 @@ export async function GET(
           )
         )
         ${blockFilter}
-      ORDER BY ${orderBy}
-      LIMIT ?
+      ORDER BY ${orderBy}, p.id DESC
+      LIMIT ? OFFSET ?
     `,
-      [postId, viewerForFilter, viewerForFilter, ...blockedUserIds, quoteLimit]
+      [postId, viewerForFilter, viewerForFilter, ...blockedUserIds, quoteLimit, quoteOffset]
     );
 
     if (result.length === 0) {

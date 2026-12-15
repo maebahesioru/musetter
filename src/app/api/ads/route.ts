@@ -5,9 +5,11 @@ import { AD_CONFIG, AD_TRANSACTION_TYPES } from '@/lib/db/schema-economy';
 import { getOrCreateWallet, refundSpentCoins, spendCoins } from '@/lib/models/wallet';
 import { getClientIp } from '@/lib/middleware/auth';
 import { createDedupeWindow } from '@/lib/dedupeWindow';
-import { parseStrictId } from '@/lib/queryParams';
+import { parseStrictId, parseBoundedInt } from '@/lib/queryParams';
 import { requireSelf } from '@/lib/middleware/selfAuth';
 import { getViewerId } from '@/lib/privacy';
+import { acquireKeyedLock } from '@/lib/locks';
+import { checkIdempotency, storeIdempotentResult } from '@/lib/idempotency';
 
 // 広告キャッシュ（5分間有効）- 広告は頻繁に変わらないため長めに
 let adsCache: { data: any[]; timestamp: number } | null = null;
@@ -40,8 +42,11 @@ export async function GET(request: NextRequest) {
         FROM ads
         JOIN users ON ads.user_id = users.id
         WHERE ads.user_id = ?
-        ORDER BY ads.created_at DESC
-      `, [myAdsUserId]);
+        ORDER BY ads.created_at DESC, ads.id DESC
+        LIMIT ? OFFSET ?
+      `, [myAdsUserId,
+          parseBoundedInt(searchParams.get('limit'), 1000, 1, 1000),
+          parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000)]);
       
       if (result.length === 0) return NextResponse.json([]);
       
@@ -184,7 +189,15 @@ export async function POST(request: NextRequest) {
     }
     const daysNum = days === undefined || days === null ? AD_CONFIG.MIN_DAYS : Number(days);
     const cost = AD_CONFIG.COST_PER_DAY * daysNum;
-    
+
+    // AI経路と同じ purchase ロックで直列化し、冪等キー（同scope）も配線する。
+    // 人間書き込みは proxy で403だが、経路自体にも配線しておく。
+    const releasePurchaseLock = await acquireKeyedLock(`purchase:${userIdNum}`);
+    try {
+    const idem = await checkIdempotency(request, userIdNum, 'ad_create', body,
+      (message, status, code) => NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status }));
+    if (idem.kind === 'response') return idem.response;
+
     // ウォレット残高確認
     const wallet = await getOrCreateWallet(userIdNum);
     if (wallet.balance < cost) {
@@ -224,13 +237,16 @@ export async function POST(request: NextRequest) {
       throw insertError;
     }
     
-    return NextResponse.json({ 
-      success: true, 
+    return storeIdempotentResult(idem, userIdNum, 'ad_create', 201, {
+      success: true,
       adId,
       cost,
       endsAt: endsAt.toISOString(),
       message: `広告を作成しました（${cost}コイン消費）`
-    }, { status: 201 });
+    });
+    } finally {
+      releasePurchaseLock();
+    }
   } catch (error) {
     console.error('Error creating ad:', error);
     return NextResponse.json({ error: '広告の作成に失敗しました' }, { status: 500 });

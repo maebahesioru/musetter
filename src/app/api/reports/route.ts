@@ -3,6 +3,7 @@ import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { parseBoundedInt } from "@/lib/queryParams";
 
 // 報告を作成
 export async function POST(request: NextRequest) {
@@ -152,9 +153,11 @@ export async function GET(request: NextRequest) {
       LEFT JOIN users reported_user ON r.reported_user_id = reported_user.id
       LEFT JOIN posts p ON r.reported_post_id = p.id
       WHERE r.status = ?
-      ORDER BY r.created_at DESC
-      LIMIT 100
-    `, [status]);
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT ? OFFSET ?
+    `, [status,
+        parseBoundedInt(searchParams.get("limit"), 100, 1, 200),
+        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000)]);
 
     if (result.length === 0) return NextResponse.json([]);
 

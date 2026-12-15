@@ -85,14 +85,21 @@ export async function createNotification(
   }
 
   // 重複チェック（同じ通知が既にある場合はスキップ）。イベント系は除外。
-  // dm は post/comment が NULL のため「同一送信者から1時間に1件」になる。
+  // dm は post/comment が NULL のため、dedupe キーに conversation_id を含めて
+  // 「同一送信者・同一会話から1時間に1件」とする（別会話のDM通知を潰さない）。
+  // conversation_id が無い旧形式の呼び出しは従来どおり送信者単位で抑制する。
+  const rawConversationId = type === "dm" ? Number(options?.data?.conversation_id) : NaN;
+  const conversationId = Number.isSafeInteger(rawConversationId) && rawConversationId > 0 ? rawConversationId : null;
+  // dedupe クエリが data 列を参照するため、列追加を照合前に済ませる（旧DB対策）
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
   const existing = EVENT_TYPES.has(type) ? [] : db.exec(`
     SELECT id FROM notifications 
     WHERE user_id = ? AND actor_id = ? AND type = ? 
     AND (post_id = ? OR (post_id IS NULL AND ? IS NULL))
     AND (comment_id = ? OR (comment_id IS NULL AND ? IS NULL))
+    AND (? IS NULL OR CAST(json_extract(data, '$.conversation_id') AS INTEGER) = ?)
     AND created_at > datetime('now', '-1 hour')
-  `, [userId, actorId, type, postId || null, postId || null, commentId || null, commentId || null]);
+  `, [userId, actorId, type, postId || null, postId || null, commentId || null, commentId || null, conversationId, conversationId]);
 
   if (existing.length > 0 && existing[0].values.length > 0) {
     return; // 既に同じ通知がある

@@ -5,10 +5,11 @@ import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
 import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins, reverseEarnedCoins } from '@/lib/models/wallet';
 import { HANDLE_MARKET_CONFIG, SHOP_TRANSACTION_TYPES } from '@/lib/db/schema-economy';
 import { checkRateLimit } from '@/lib/rateLimit';
-import { parseStrictId } from "@/lib/queryParams";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 import { parseDbDate } from "@/lib/utils/date";
 import { acquireKeyedLock } from "@/lib/locks";
 import { handleFeePercent } from "@/lib/models/shop";
+import { checkIdempotency, storeIdempotentResult } from "@/lib/idempotency";
 
 interface HandleListing {
   id: number;
@@ -41,8 +42,11 @@ export async function GET(request: NextRequest) {
         FROM handle_listings hl
         JOIN users u ON hl.seller_id = u.id
         WHERE hl.seller_id = ?
-        ORDER BY hl.created_at DESC
-      `, [auth.userId]);
+        ORDER BY hl.created_at DESC, hl.id DESC
+        LIMIT ? OFFSET ?
+      `, [auth.userId,
+          parseBoundedInt(searchParams.get('limit'), 1000, 1, 1000),
+          parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000)]);
 
       const listings = result.length > 0 ? result[0].values.map(row => {
         const obj: Record<string, unknown> = {};
@@ -94,7 +98,10 @@ export async function GET(request: NextRequest) {
         query += ` ORDER BY hl.created_at DESC`;
     }
 
-    query += ` LIMIT 50`;
+    query += `, hl.id DESC LIMIT ? OFFSET ?`;
+    params.push(
+      parseBoundedInt(searchParams.get('limit'), 50, 1, 200),
+      parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000));
 
     const result = db.exec(query, params);
     const listings = result.length > 0 ? result[0].values.map(row => {
@@ -146,6 +153,11 @@ export async function POST(request: NextRequest) {
       let releaseHandleMarketLock: (() => void) | null = null;
       try {
         releaseHandleMarketLock = await acquireKeyedLock('handle-market');
+
+      // 冪等キー（AI経路と同scope）: 同内容の再送は結果リプレイ、異内容は409
+      const idem = await checkIdempotency(request, auth.userId, 'handle_purchase', body,
+        (message, status, code) => NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status }));
+      if (idem.kind === 'response') return idem.response;
 
       // 出品情報を取得
       const listingResult = db.exec(`
@@ -384,7 +396,7 @@ export async function POST(request: NextRequest) {
             { data: { handle: handleUsername, price: handlePrice, received: sellerReceives, fee: platformFee } });
         }
 
-        return NextResponse.json({
+        return storeIdempotentResult(idem, auth.userId, 'handle_purchase', 200, {
           success: true,
           message: `ハンドル「@${handleUsername}」を購入しました！あなたの新しいユーザー名は @${handleUsername} です。`,
           newUsername: handleUsername,

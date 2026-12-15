@@ -8,6 +8,7 @@ import { createNotification } from "@/lib/models/notification";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
 
 // 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
@@ -82,6 +83,7 @@ export async function POST(
       
       // 投稿者にリツイート報酬を付与（自分自身へのリツイートは除外、同じ投稿への重複報酬も除外）
       if (postOwnerId !== userId) {
+        const releaseRetweetRewardLock = await acquireKeyedLock(rewardLockKey(postOwnerId));
         try {
           const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
           const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
@@ -94,6 +96,8 @@ export async function POST(
           }
         } catch (e) {
           console.error('Failed to add retweet reward:', e);
+        } finally {
+          releaseRetweetRewardLock();
         }
       }
     }

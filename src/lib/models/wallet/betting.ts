@@ -251,7 +251,7 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
 }
 
 // ユーザーのベット履歴を取得
-export async function getUserBets(userId: number, status?: string): Promise<BetWithDetails[]> {
+export async function getUserBets(userId: number, status?: string, limit?: number, offset = 0): Promise<BetWithDetails[]> {
   const db = await getDb();
   
   let query = `
@@ -268,7 +268,11 @@ export async function getUserBets(userId: number, status?: string): Promise<BetW
     params.push(status);
   }
   
-  query += ` ORDER BY b.created_at DESC`;
+  query += ` ORDER BY b.created_at DESC, b.id DESC`;
+  if (limit !== undefined) {
+    query += ` LIMIT ? OFFSET ?`;
+    params.push(limit, offset);
+  }
   
   const result = db.exec(query, params);
   if (result.length === 0) return [];

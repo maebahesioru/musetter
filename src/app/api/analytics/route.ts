@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
 import { toDbFormat } from "@/lib/utils/date";
+import { parseBoundedInt } from "@/lib/queryParams";
 
 export async function GET(request: NextRequest) {
   try {
@@ -84,9 +85,11 @@ export async function GET(request: NextRequest) {
       `SELECT id, content, views_count, likes_count, retweets_count, comments_count
        FROM posts 
        WHERE user_id = ? AND created_at >= ?
-       ORDER BY (likes_count + retweets_count + comments_count) DESC
-       LIMIT 5`,
-      [userIdNum, startDateStr]
+       ORDER BY (likes_count + retweets_count + comments_count) DESC, id DESC
+       LIMIT ? OFFSET ?`,
+      [userIdNum, startDateStr,
+       parseBoundedInt(searchParams.get("top_limit") ?? searchParams.get("limit"), 5, 1, 50),
+       parseBoundedInt(searchParams.get("top_offset") ?? searchParams.get("offset"), 0, 0, 1000000)]
     );
 
     const topPosts = topPostsResult.length > 0
@@ -109,8 +112,10 @@ export async function GET(request: NextRequest) {
        WHERE user_id = ? AND created_at >= ?
        GROUP BY DATE(created_at)
        ORDER BY date DESC
-       LIMIT 30`,
-      [userIdNum, startDateStr]
+       LIMIT ? OFFSET ?`,
+      [userIdNum, startDateStr,
+       parseBoundedInt(searchParams.get("daily_limit"), 30, 1, 366),
+       parseBoundedInt(searchParams.get("daily_offset"), 0, 0, 1000000)]
     );
 
     const dailyStats = dailyStatsResult.length > 0

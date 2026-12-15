@@ -1,17 +1,26 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 
 import { getTrendsCache, setTrendsCache } from '@/lib/trendsCache';
+import { parseBoundedInt } from '@/lib/queryParams';
 
 // トレンドキャッシュ（10分間有効）は src/lib/trendsCache.ts が保持する。
 // 投稿の作成・削除時は invalidateTrendsCache() で明示的に破棄される。
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
   try {
+    // トレンドは最大10件の集計結果。limit/offset はその範囲内のスライス。
+    const sp = request ? new URL(request.url).searchParams : null;
+    const sliceTrends = (items: unknown[]): unknown[] => {
+      if (!sp || (!sp.has('limit') && !sp.has('offset'))) return items;
+      const limit = parseBoundedInt(sp.get('limit'), 10, 1, 10);
+      const offset = parseBoundedInt(sp.get('offset'), 0, 0, 1000000);
+      return items.slice(offset, offset + limit);
+    };
     // キャッシュが有効ならそれを返す
     const cached = getTrendsCache();
     if (cached) {
-      return NextResponse.json(cached, {
+      return NextResponse.json(sliceTrends(cached), {
         headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
@@ -31,7 +40,7 @@ export async function GET() {
 
     if (result.length === 0 || result[0].values.length === 0) {
       // 直近24時間に投稿が無い場合は空のトレンド（過去の投稿をトレンド扱いしない）
-      return NextResponse.json(extractTrends([]), {
+      return NextResponse.json(sliceTrends(extractTrends([])), {
         headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
@@ -42,7 +51,7 @@ export async function GET() {
     // キャッシュを更新（空の場合はキャッシュしない）
     setTrendsCache(trends);
     
-    return NextResponse.json(trends, {
+    return NextResponse.json(sliceTrends(trends), {
       headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
     });
   } catch (error) {

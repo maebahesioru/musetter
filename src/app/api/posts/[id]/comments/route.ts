@@ -1,4 +1,4 @@
-import { acquireKeyedLock } from '@/lib/locks';
+import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from '@/lib/db';
@@ -32,6 +32,7 @@ export async function GET(
     // 返信一覧は既定500件まで（sql.js 単一スレッドの全件走査を避ける）
     const { searchParams } = new URL(request.url);
     const commentLimit = parseBoundedInt(searchParams.get('limit'), 500, 1, 500);
+    const commentOffset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
 
     const db = await getDb();
     
@@ -84,9 +85,9 @@ export async function GET(
           )
         )
         ${blockFilter}
-      ORDER BY u.is_verified DESC, c.likes_count DESC, c.created_at ASC
-      LIMIT ?
-    `, [postId, viewerForFilter, viewerForFilter, ...blockedUserIds, commentLimit]);
+      ORDER BY u.is_verified DESC, c.likes_count DESC, c.created_at ASC, c.id ASC
+      LIMIT ? OFFSET ?
+    `, [postId, viewerForFilter, viewerForFilter, ...blockedUserIds, commentLimit, commentOffset]);
 
     if (result.length === 0) {
       return NextResponse.json([]);
@@ -321,7 +322,7 @@ export async function POST(
       
       // 投稿者にコメント報酬を付与（自分自身へのコメントは除外、同じユーザーからの重複報酬も除外）
       if (postOwnerId !== userId) {
-        const releaseCommentRewardLock = await acquireKeyedLock('reward:comment:' + postId + ':' + userId);
+        const releaseCommentRewardLock = await acquireKeyedLock(rewardLockKey(postOwnerId));
         try {
           const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
           const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');

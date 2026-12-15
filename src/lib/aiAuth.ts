@@ -4,6 +4,7 @@ import { getDb, saveDb } from "./db";
 import { hashOpaqueToken } from "./tokenHash";
 import { checkRateLimit } from "./rateLimit";
 import { resolveViewSession } from "./viewSession";
+import { readJsonSafe, MAX_JSON_BODY_BYTES } from "./middleware/readJsonSafe";
 
 /**
  * musetter AI 認証。
@@ -131,6 +132,10 @@ export function requireAdminSecret(request: NextRequest): NextResponse | null {
   if (!secret || secret.length < 16) {
     return aiError("管理者シークレット（MUSETTER_ADMIN_SECRET）が未設定のため管理APIは無効です", 503, "admin_secret_not_configured");
   }
+  // 管理APIのレート制限はシークレット照合の前に数える（総当たり対策。
+  // 照合後だと失敗試行が制限に数えられず無制限に試行できてしまう）
+  const limit = checkRateLimit("ai-admin", { windowMs: 60 * 1000, maxRequests: 60 });
+  if (!limit.allowed) return aiError("レート制限を超えました", 429, "rate_limited");
   const presented =
     request.headers.get("x-musetter-admin-secret") ||
     (bearerToken(request)?.startsWith("musetter_ai_") ? null : bearerToken(request));
@@ -138,9 +143,6 @@ export function requireAdminSecret(request: NextRequest): NextResponse | null {
   const a = createHash("sha256").update(presented).digest();
   const b = createHash("sha256").update(secret).digest();
   if (!timingSafeEqual(a, b)) return aiError("管理者認証に失敗しました", 401, "admin_secret_invalid");
-  // 管理APIにもレート制限（総当たり対策）
-  const limit = checkRateLimit("ai-admin", { windowMs: 60 * 1000, maxRequests: 60 });
-  if (!limit.allowed) return aiError("レート制限を超えました", 429, "rate_limited");
   return null;
 }
 
@@ -195,13 +197,19 @@ export async function resolveUserId(idOrUsername: string): Promise<number | null
   return Number(result[0].values[0][0]);
 }
 
-export async function readJson(request: NextRequest): Promise<Record<string, unknown>> {
-  try {
-    const body = await request.json();
-    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
+/** AI JSON ボディの既定上限（人間向け readJsonSafe と同じ 1MiB）。超過時は {} を返し呼び出し側の 400 経路に落とす。 */
+export const MAX_AI_JSON_BODY_BYTES = MAX_JSON_BODY_BYTES;
+/**
+ * アップロード JSON（base64）専用の別枠上限。route 側の data_base64 70MiB 上限＋
+ * JSON のオーバーヘッド分。ファイル実体は uploadCore 側で 50MB 上限が別途かかる。
+ */
+export const MAX_AI_UPLOAD_JSON_BODY_BYTES = 72 * 1024 * 1024;
+
+export async function readJson(
+  request: NextRequest,
+  maxBytes: number = MAX_AI_JSON_BODY_BYTES
+): Promise<Record<string, unknown>> {
+  return readJsonSafe(request, maxBytes);
 }
 
 export function clampLimit(value: string | null, fallback = 20, max = 100): number {

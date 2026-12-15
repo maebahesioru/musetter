@@ -1,4 +1,4 @@
-import { acquireKeyedLock } from '@/lib/locks';
+import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getAllPosts, createPost, PostWithUser } from '@/lib/models/post';
@@ -554,7 +554,7 @@ export async function POST(request: NextRequest) {
     }
     
     // 投稿報酬を付与（予約投稿でない場合のみ、1日10回まで、スパムスコア30未満のみ）
-    const releasePostRewardLock = await acquireKeyedLock('reward:post:' + userId);
+    const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(userId));
     try {
     if (!safeScheduledAt && spamScore < 30) {
       try {

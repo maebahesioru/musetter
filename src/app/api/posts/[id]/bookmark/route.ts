@@ -54,9 +54,9 @@ export async function POST(
     if (success) {
       // ブックマーク報酬を付与（自分の投稿は除外、重複も除外）
       // 報酬判定から付与までの間に unbookmark → 再ブックマークが割り込むと
-      // 二重付与が成立し得るため、ユーザー×投稿のキーで直列化する
-      const { acquireKeyedLock } = await import('@/lib/locks');
-      const releaseBookmarkRewardLock = await acquireKeyedLock('reward:bookmark:' + userId + ':' + postId);
+      // 二重付与が成立し得るため、受取人単位の正規キー（AI経路と共通）で直列化する
+      const { acquireKeyedLock, rewardLockKey } = await import('@/lib/locks');
+      const releaseBookmarkRewardLock = await acquireKeyedLock(rewardLockKey(userId));
       try {
         const { getDb } = await import('@/lib/db');
         const db = await getDb();

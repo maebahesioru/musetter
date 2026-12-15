@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { parseId, rows, one } from "@/lib/aiOps";
 
 async function check(conversationId: number, userId: number, messageId: number) {
@@ -15,9 +15,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!id) return aiError("会話IDが不正です", 400);
   const db = await getDb();
   if (!one(db, "SELECT 1 AS x FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [id, auth.userId])) return aiError("会話が見つかりません", 404);
+  const sp = new URL(request.url).searchParams;
   const reactions = rows(db, `SELECT r.message_id, r.user_id, u.username, r.emoji, r.created_at
     FROM message_reactions r JOIN messages m ON m.id = r.message_id JOIN users u ON u.id = r.user_id
-    WHERE m.conversation_id = ? ORDER BY r.created_at ASC`, [id]);
+    WHERE m.conversation_id = ? ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?`,
+    [id, clampLimit(sp.get("limit"), 1000, 1000), clampOffset(sp.get("offset"))]);
   return NextResponse.json({ reactions });
 }
 // リアクション追加 { message_id, emoji }
