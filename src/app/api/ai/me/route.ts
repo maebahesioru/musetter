@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, badgesForUser } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSerialize";
-import { sanitizeContent, isValidDisplayName, isValidUsername } from "@/lib/sanitize";
+import { sanitizeContent, isValidDisplayName, isValidUsername, isValidUrl } from "@/lib/sanitize";
 import { isReservedPath } from "@/lib/reservedRoutes";
 import { deleteUserCascade } from "@/lib/deleteUser";
 import { bioLimit } from "@/lib/models/shop";
@@ -71,10 +71,13 @@ export async function PATCH(request: NextRequest) {
     const err = textField(key, column, max);
     if (err) return aiError(err, 400);
   }
+  if (typeof body.website === "string" && body.website.trim() && !isValidUrl(body.website.trim())) return aiError("website は http(s) URL にしてください", 400);
   for (const key of ["avatar_url", "header_url"] as const) {
     if (typeof body[key] === "string") {
       const url = (body[key] as string).trim();
-      if (url && !/^https?:\/\//.test(url) && !url.startsWith("/")) return aiError(`${key} は http(s) URL にしてください`, 400);
+      if (url && (url.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(url)
+        || (!url.startsWith("/uploads/") && !url.startsWith("/api/uploads/") && !/^https?:\/\//.test(url))
+        || (url.startsWith("/") && url.includes("..")))) return aiError(`${key} が不正です（アップロード済みURLか http(s) URL を2048文字以内で指定してください）`, 400);
       updates.push(`${key} = ?`); params.push(url || null);
     }
   }

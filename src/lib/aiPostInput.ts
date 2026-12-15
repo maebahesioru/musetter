@@ -64,8 +64,11 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
     const maxOptions = db && opts.userId ? pollOptionLimit(db, opts.userId) : 4;
     if (options.length < 2 || options.length > maxOptions) return aiError(`投票の選択肢は2〜${maxOptions}つにしてください`, 400);
     if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return aiError("投票の選択肢が重複しています", 400);
-    const rawDuration = typeof p.duration_minutes === "number" ? p.duration_minutes : typeof p.duration === "number" ? p.duration : 1440;
-    const duration = Math.min(Math.max(Math.floor(rawDuration) || 1440, 5), 10080);
+    const rawDuration = p.duration_minutes ?? p.duration;
+    if (rawDuration !== undefined && (typeof rawDuration !== "number" || !Number.isInteger(rawDuration) || rawDuration < 5 || rawDuration > 10080)) {
+      return aiError("poll duration は5〜10080分の整数で指定してください", 400);
+    }
+    const duration = rawDuration ?? 1440;
     poll = { options, duration };
   }
 
@@ -107,4 +110,16 @@ export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): st
     return aiError(`image_url は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
   }
   return urls.join(",");
+}
+
+// 単体アップロードURL（下書き・DM・リストカバー等）の検証。UI側と同じく
+// /uploads/ か /api/uploads/ で始まり、2048文字以内、制御文字・バックスラッシュ・
+// パストラバーサル・カンマ連結を含まないものだけを許可する。不正なら null。
+export function parseAiUploadUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const t = value.trim();
+  if (!t || t.length > 2048) return null;
+  if (!t.startsWith("/uploads/") && !t.startsWith("/api/uploads/")) return null;
+  if (t.includes("..") || t.includes("\\") || t.includes(",") || /[\u0000-\u001f\u007f]/.test(t)) return null;
+  return t;
 }

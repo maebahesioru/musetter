@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from 
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows } from "@/lib/aiOps";
 import { listLimit } from "@/lib/models/shop";
+import { parseAiUploadUrl } from "@/lib/aiPostInput";
 
 const LIST_SELECT = `l.id, l.user_id, l.name, l.description, l.is_private, l.cover_image_url, l.created_at,
   u.username AS owner_username, u.display_name AS owner_display_name, u.avatar_url,
@@ -57,6 +58,8 @@ export async function POST(request: NextRequest) {
   if (name.length > 100) return aiError("name は100文字以内です", 400);
   if (typeof body.description === "string" && sanitizeContent(body.description).length > 500) return aiError("description は500文字以内です", 400);
   if (Array.isArray(body.member_usernames) && body.member_usernames.length > 100) return aiError("member_usernames は最大100件です", 400);
+  const coverImageUrl = parseAiUploadUrl(body.cover_image_url);
+  if (body.cover_image_url !== undefined && body.cover_image_url !== null && body.cover_image_url !== "" && !coverImageUrl) return aiError("cover_image_url が不正です（アップロード済みURLを2048文字以内で指定してください）", 400);
   const db = await getDb();
   const maxLists = listLimit(db, auth.userId);
   const listCount = Number(db.exec("SELECT COUNT(*) FROM lists WHERE user_id = ?", [auth.userId])[0]?.values[0]?.[0] ?? 0);
@@ -65,7 +68,7 @@ export async function POST(request: NextRequest) {
     [auth.userId, name,
      typeof body.description === "string" ? sanitizeContent(body.description) : null,
      body.is_private === true ? 1 : 0,
-     typeof body.cover_image_url === "string" && (body.cover_image_url.startsWith("/api/uploads/") || /^https?:\/\//.test(body.cover_image_url)) ? body.cover_image_url : null]);
+     coverImageUrl]);
   const listId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   if (Array.isArray(body.member_usernames)) {
     for (const raw of body.member_usernames) {

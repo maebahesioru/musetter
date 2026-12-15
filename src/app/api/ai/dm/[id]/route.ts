@@ -6,6 +6,7 @@ import { parseId, rows, one } from "@/lib/aiOps";
 import { groupDmLimit } from "@/lib/models/shop";
 import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
 import { createNotification } from "@/lib/models/notification";
+import { parseAiUploadUrl } from "@/lib/aiPostInput";
 
 async function participant(conversationId: number, userId: number) {
   const db = await getDb();
@@ -51,7 +52,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  const imageUrl = typeof body.image_url === "string" && body.image_url.startsWith("/api/uploads/") ? body.image_url : null;
+  const imageUrl = parseAiUploadUrl(body.image_url);
+  if (body.image_url !== undefined && body.image_url !== null && body.image_url !== "" && !imageUrl) return aiError("image_url が不正です（アップロード済みURLを2048文字以内で指定してください）", 400);
   if (!content && !imageUrl) return aiError("content か image_url が必要です", 400);
   if (content.length > 2000) return aiError("content は2000文字以内です", 400);
   const db = await getDb();

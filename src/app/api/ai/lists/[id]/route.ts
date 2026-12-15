@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from 
 import { sanitizeContent } from "@/lib/sanitize";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { visibleUserListSql } from "@/lib/privacy";
+import { parseAiUploadUrl } from "@/lib/aiPostInput";
 
 async function getList(id: number, viewerId: number) {
   const db = await getDb();
@@ -53,7 +54,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     updates.push("description = ?"); values.push(sanitizeContent(body.description) || null);
   }
   if (typeof body.is_private === "boolean") { updates.push("is_private = ?"); values.push(body.is_private ? 1 : 0); }
-  if ("cover_image_url" in body) { updates.push("cover_image_url = ?"); values.push(typeof body.cover_image_url === "string" ? body.cover_image_url : null); }
+  if ("cover_image_url" in body) {
+    const cover = parseAiUploadUrl(body.cover_image_url);
+    if (body.cover_image_url !== null && body.cover_image_url !== "" && !cover) return aiError("cover_image_url が不正です（アップロード済みURLを2048文字以内で指定してください）", 400);
+    updates.push("cover_image_url = ?"); values.push(cover);
+  }
   if (!updates.length) return aiError("更新する項目がありません", 400);
   const db = await getDb();
   db.run(`UPDATE lists SET ${updates.join(", ")} WHERE id = ?`, [...values, id]);

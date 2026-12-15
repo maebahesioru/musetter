@@ -4,7 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from 
 import { sanitizeContent, graphemeLength } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
 import { createPost } from "@/lib/models/post";
-import { parseAiPostInput } from "@/lib/aiPostInput";
+import { parseAiPostInput, parseAiUploadUrl } from "@/lib/aiPostInput";
 import { getMaxPostLength } from "@/lib/settings";
 import { effectivePostLength, draftLimit } from "@/lib/models/shop";
 
@@ -44,7 +44,8 @@ export async function POST(request: NextRequest) {
   // 保存時も投稿上限（ショップ拡張込みの実効上限）を超える本文を受け付けない
   const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
   if (graphemeLength(content) > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
-  const imageUrl = typeof body.image_url === "string" && (body.image_url.startsWith("/api/uploads/") || body.image_url.startsWith("/uploads/")) ? body.image_url : null;
+  const imageUrl = parseAiUploadUrl(body.image_url);
+  if (body.image_url !== undefined && body.image_url !== null && body.image_url !== "" && !imageUrl) return aiError("image_url が不正です（アップロード済みURLを2048文字以内で指定してください）", 400);
   if (typeof body.id === "number") {
     const existing = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId]);
     if (!existing) return aiError("下書きが見つかりません", 404);
