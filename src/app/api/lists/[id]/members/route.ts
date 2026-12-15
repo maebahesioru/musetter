@@ -5,8 +5,7 @@ import { getViewerId, getBlockRelatedUserIds } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { acquireKeyedLock } from "@/lib/locks";
-
-const MAX_LIST_MEMBERS = 500;
+import { listMemberLimit } from "@/lib/models/shop";
 
 // リストメンバー一覧取得
 export async function GET(
@@ -155,9 +154,10 @@ export async function POST(
 
       const countResult = db.exec('SELECT COUNT(*) FROM list_members WHERE list_id = ?', [listId]);
       const memberCount = Number(countResult[0]?.values[0]?.[0] ?? 0);
-      if (memberCount >= MAX_LIST_MEMBERS) {
+      const maxMembers = listMemberLimit(db, Number(userId));
+      if (memberCount >= maxMembers) {
         return NextResponse.json(
-          { error: `リストのメンバーは${MAX_LIST_MEMBERS}人までです` },
+          { error: `リストのメンバーは${maxMembers}人までです` },
           { status: 400 }
         );
       }

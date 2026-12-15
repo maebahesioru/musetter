@@ -3,9 +3,9 @@ import { getDb, saveDbSoon } from '@/lib/db';
 import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { checkRateLimit } from '@/lib/rateLimit';
+import { searchHistoryLimit } from '@/lib/models/shop';
 
 const MAX_SEARCH_HISTORY_QUERY_LENGTH = 500;
-const MAX_SEARCH_HISTORY_ROWS_PER_USER = 100;
 
 // 検索履歴取得
 export async function GET(request: NextRequest) {
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
            SELECT id FROM search_history
            WHERE user_id = ?
            ORDER BY id DESC
-           LIMIT ${MAX_SEARCH_HISTORY_ROWS_PER_USER}
+           LIMIT ${searchHistoryLimit(db, Number(authUser.userId))}
          )`,
       [authUser.userId, authUser.userId]
     );

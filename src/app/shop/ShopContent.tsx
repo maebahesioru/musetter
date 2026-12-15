@@ -71,7 +71,7 @@ export function ShopContent() {
       {gifts.length > 0 && (
         <section>
           <h2 className="font-bold text-lg mb-2">受け取ったギフト</h2>
-          <p className="text-sm text-muted-foreground">{gifts.map((g) => `${{ gift_flower: "花束", gift_cake: "ケーキ", gift_crown: "王冠", gift_coffee: "コーヒー", gift_star: "星", gift_diamond: "ダイヤモンド", gift_rocket: "ロケット", gift_trophy: "トロフィー" }[g.item_id] ?? g.item_id} ×${g.count}`).join("、")}</p>
+          <p className="text-sm text-muted-foreground">{gifts.map((g) => `${{ gift_flower: "花束", gift_cake: "ケーキ", gift_crown: "王冠", gift_coffee: "コーヒー", gift_star: "星", gift_diamond: "ダイヤモンド", gift_rocket: "ロケット", gift_trophy: "トロフィー", gift_balloon: "風船", gift_gem: "宝石" }[g.item_id] ?? g.item_id} ×${g.count}`).join("、")}</p>
         </section>
       )}
       <section>

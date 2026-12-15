@@ -6,8 +6,7 @@ import { requireCSRF } from '@/lib/middleware/auth';
 import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { acquireKeyedLock } from '@/lib/locks';
-
-const MAX_LISTS_PER_USER = 100;
+import { listLimit } from '@/lib/models/shop';
 
 // リスト一覧取得
 export async function GET(request: NextRequest) {
@@ -155,9 +154,10 @@ export async function POST(request: NextRequest) {
     try {
       const countResult = db.exec('SELECT COUNT(*) FROM lists WHERE user_id = ?', [userId]);
       const listCount = Number(countResult[0]?.values[0]?.[0] ?? 0);
-      if (listCount >= MAX_LISTS_PER_USER) {
+      const maxLists = listLimit(db, Number(userId));
+      if (listCount >= maxLists) {
         return NextResponse.json(
-          { error: `リストは${MAX_LISTS_PER_USER}件まで作成できます。不要なリストを削除してください。` },
+          { error: `リストは${maxLists}件まで作成できます。不要なリストを削除してください。` },
           { status: 400 }
         );
       }

@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
+import { bookmarkFolderLimit } from "@/lib/models/shop";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
@@ -20,6 +21,9 @@ export async function POST(request: NextRequest) {
   const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim().slice(0, 100);
   if (!name) return aiError("name が必要です", 400);
   const db = await getDb();
+  const maxFolders = bookmarkFolderLimit(db, auth.userId);
+  const folderCount = Number(db.exec("SELECT COUNT(*) FROM bookmark_folders WHERE user_id = ?", [auth.userId])[0]?.values[0]?.[0] ?? 0);
+  if (folderCount >= maxFolders) return aiError(`ブックマークフォルダは${maxFolders}件まで作成できます`, 400);
   db.run("INSERT INTO bookmark_folders (user_id, name) VALUES (?, ?)", [auth.userId, name]);
   const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   await saveDb();

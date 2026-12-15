@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows } from "@/lib/aiOps";
+import { listLimit } from "@/lib/models/shop";
 
 const LIST_SELECT = `l.id, l.user_id, l.name, l.description, l.is_private, l.cover_image_url, l.created_at,
   u.username AS owner_username, u.display_name AS owner_display_name, u.avatar_url,
@@ -54,6 +55,9 @@ export async function POST(request: NextRequest) {
   const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim().slice(0, 100);
   if (!name) return aiError("name が必要です", 400);
   const db = await getDb();
+  const maxLists = listLimit(db, auth.userId);
+  const listCount = Number(db.exec("SELECT COUNT(*) FROM lists WHERE user_id = ?", [auth.userId])[0]?.values[0]?.[0] ?? 0);
+  if (listCount >= maxLists) return aiError(`リストは${maxLists}件まで作成できます`, 400);
   db.run("INSERT INTO lists (user_id, name, description, is_private, cover_image_url) VALUES (?, ?, ?, ?, ?)",
     [auth.userId, name,
      typeof body.description === "string" ? sanitizeContent(body.description).slice(0, 500) : null,
