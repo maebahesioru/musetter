@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   MessageCircle,
   Repeat2,
-  ThumbsUp,
+  Heart,
   ThumbsDown,
   BarChart2,
   Bookmark,
@@ -129,7 +129,7 @@ export function ActionButtons({
         {retweetsCount > 0 && <span className="text-[13px]">{formatCount(retweetsCount)}</span>}
       </span>
       <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`いいね ${likesCount}件`}>
-        <ThumbsUp className={iconSize} />
+        <Heart className={iconSize} />
         {likesCount > 0 && <span className="text-[13px]">{formatCount(likesCount)}</span>}
       </span>
       <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`表示 ${viewsCount}回`}>
@@ -250,12 +250,12 @@ export function ActionButtons({
             onLike();
           }}
           className={`group flex items-center gap-2 transition-colors p-2 ${
-            isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"
+            isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"
           }`}
           aria-pressed={isLiked}
           aria-label={isLiked ? "いいねを取り消す" : "いいね"}
         >
-          <ThumbsUp className={`${iconSize} ${isLiked ? "fill-blue-500" : ""}`} />
+          <Heart className={`${iconSize} ${isLiked ? "fill-pink-500" : ""}`} />
           {likesCount > 0 && <span className="text-[13px]">{likesCount}</span>}
         </button>
 
@@ -414,13 +414,13 @@ export function ActionButtons({
           onLike();
         }}
         className={`group flex items-center transition-colors flex-1 ${
-          isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"
+          isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"
         }`}
         aria-label={isLiked ? "いいねを取り消す" : "いいね"}
         aria-pressed={isLiked}
       >
-        <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-blue-500/10 transition-colors">
-          <ThumbsUp className={`${iconSize} transition-all ${isLiked ? "fill-blue-500 scale-110" : ""}`} />
+        <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-pink-500/10 transition-colors">
+          <Heart className={`${iconSize} transition-all ${isLiked ? "fill-pink-500 scale-110" : ""}`} />
         </div>
         <span className="text-[13px]">{formatCount(likesCount)}</span>
       </button>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   MessageCircle,
   Repeat2,
-  ThumbsUp,
+  Heart,
   ThumbsDown,
   BarChart2,
   Bookmark,
@@ -165,13 +165,13 @@ export function CommentItem({
                 onLike(comment.id, comment.isLiked || false);
               }}
               className={`group flex items-center transition-colors flex-1 ${
-                comment.isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"
+                comment.isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"
               }`}
               aria-label={comment.isLiked ? "いいねを取り消す" : "いいね"}
               aria-pressed={comment.isLiked || false}
             >
-              <div className="rounded-full p-2 group-hover:bg-blue-500/10">
-                <ThumbsUp className={`h-[18px] w-[18px] ${comment.isLiked ? "fill-blue-500" : ""}`} />
+              <div className="rounded-full p-2 group-hover:bg-pink-500/10">
+                <Heart className={`h-[18px] w-[18px] ${comment.isLiked ? "fill-pink-500" : ""}`} />
               </div>
               <span className="text-[13px]">{formatCount(comment.likes_count)}</span>
             </button>

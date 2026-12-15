@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, ThumbsUp, ThumbsDown, Bookmark, Upload, Repeat2, Trash2 } from "lucide-react";
+import { MessageCircle, Heart, ThumbsDown, Bookmark, Upload, Repeat2, Trash2 } from "lucide-react";
 import { ShareMenu } from "@/components/feed/ShareMenu";
 
 interface Comment {
@@ -50,9 +50,9 @@ export function CommentActions({ comment, showRetweetMenu, setShowRetweetMenu, s
           </div>
         )}
       </div>
-      <button type="button" onClick={onLike} className={`group flex items-center gap-2 transition-colors p-2 ${comment.isLiked ? "text-blue-500" : "text-muted-foreground hover:text-blue-500"}`} aria-label={comment.isLiked ? "いいねを取り消す" : "いいね"}
+      <button type="button" onClick={onLike} className={`group flex items-center gap-2 transition-colors p-2 ${comment.isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"}`} aria-label={comment.isLiked ? "いいねを取り消す" : "いいね"}
         aria-pressed={comment.isLiked || false}>
-        <ThumbsUp className={`h-[22px] w-[22px] ${comment.isLiked ? "fill-blue-500" : ""}`} />{comment.likes_count > 0 && <span className="text-[13px]">{comment.likes_count}</span>}
+        <Heart className={`h-[22px] w-[22px] ${comment.isLiked ? "fill-pink-500" : ""}`} />{comment.likes_count > 0 && <span className="text-[13px]">{comment.likes_count}</span>}
       </button>
       <button type="button" onClick={onDislike} className={`group flex items-center gap-2 transition-colors p-2 ${comment.isDisliked ? "text-red-500" : "text-muted-foreground hover:text-red-500"}`} aria-label={comment.isDisliked ? "タタナイを取り消す" : "タタナイ"}
         aria-pressed={comment.isDisliked || false}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, ThumbsUp, ThumbsDown, Eye, BadgeCheck } from "lucide-react";
+import { X, Heart, ThumbsDown, Eye, BadgeCheck } from "lucide-react";
 import Link from "next/link";
 import { parseDbDate } from "@/lib/utils/date";
 
@@ -114,8 +114,8 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
             }`}
           >
             <div className="flex items-center justify-center gap-1">
-              <ThumbsUp className="h-4 w-4" />
-              <span>抜ける</span>
+              <Heart className="h-4 w-4" />
+              <span>いいね</span>
             </div>
             {activeTab === "likes" && (
               <div className="absolute bottom-0 left-0 right-0 h-1 bg-primary rounded-full" />
@@ -159,7 +159,7 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
             <div className="p-8 text-center text-muted-foreground">読み込み中...</div>
           ) : users.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">
-              {activeTab === "likes" && "まだ抜けるがありません"}
+              {activeTab === "likes" && "まだいいねがありません"}
               {activeTab === "dislikes" && "まだﾀﾀﾅｲがありません"}
               {activeTab === "views" && "まだ閲覧者がいません"}
             </div>

@@ -6,14 +6,14 @@ import {
   MoreHorizontal,
   MessageCircle,
   Repeat2,
-  ThumbsUp,
+  Heart,
   ThumbsDown,
   BarChart2,
   Bookmark,
   Upload,
   Pencil,
 } from "lucide-react";
-// ThumbsUp = 抜ける👍, ThumbsDown = ﾀﾀﾅｲ👎
+// Heart = いいね👍, ThumbsDown = ﾀﾀﾅｲ👎
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { ShareMenu } from "@/components/feed/ShareMenu";
@@ -159,7 +159,7 @@ export function ParentPostSection({
               )}
             </div>
 
-            {/* 抜ける👍 */}
+            {/* いいね👍 */}
             <button
               type="button"
               onClick={(e) => {
@@ -167,13 +167,13 @@ export function ParentPostSection({
                 onLike();
               }}
               className={`group flex items-center transition-colors flex-1 ${
-                parentPost.isLiked ? "text-green-500" : "text-muted-foreground hover:text-green-500"
+                parentPost.isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"
               }`}
-              aria-label={parentPost.isLiked ? "抜けるを取り消す" : "抜ける"}
+              aria-label={parentPost.isLiked ? "いいねを取り消す" : "いいね"}
               aria-pressed={parentPost.isLiked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-green-500/10">
-                <ThumbsUp className={`h-[18px] w-[18px] ${parentPost.isLiked ? "fill-green-500" : ""}`} />
+                <Heart className={`h-[18px] w-[18px] ${parentPost.isLiked ? "fill-pink-500" : ""}`} />
               </div>
               <span className="text-[13px]">{formatCount(parentPost.likes_count)}</span>
             </button>
