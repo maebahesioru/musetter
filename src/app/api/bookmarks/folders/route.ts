@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
 import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { bookmarkFolderLimit } from "@/lib/models/shop";
 
 // フォルダ一覧取得
 export async function GET(request: NextRequest) {
@@ -61,6 +62,11 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDb();
+    const maxFolders = bookmarkFolderLimit(db, Number(userId));
+    const folderCount = Number(db.exec("SELECT COUNT(*) FROM bookmark_folders WHERE user_id = ?", [userId])[0]?.values[0]?.[0] ?? 0);
+    if (folderCount >= maxFolders) {
+      return NextResponse.json({ error: `ブックマークフォルダは${maxFolders}件まで作成できます` }, { status: 400 });
+    }
 
     // 同名フォルダのチェック
     const existingResult = db.exec(

@@ -19,6 +19,10 @@ const PREMIUM_COVERS = new Set([
   "poll_slot_plus",
   "group_dm_plus",
   "bio_plus",
+  "list_slot_plus",
+  "bookmark_folder_plus",
+  "search_history_plus",
+  "list_member_plus",
 ]);
 
 export function hasActiveSubscription(db: SqlJsDatabase, userId: number, type: string): boolean {
@@ -64,6 +68,22 @@ export function groupDmLimit(db: SqlJsDatabase, userId: number): number {
   return hasActiveSubscription(db, userId, "group_dm_plus") ? SLOT_LIMITS.GROUP_DM.plus : SLOT_LIMITS.GROUP_DM.base;
 }
 
+export function listLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "list_slot_plus") ? SLOT_LIMITS.LIST.plus : SLOT_LIMITS.LIST.base;
+}
+
+export function bookmarkFolderLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "bookmark_folder_plus") ? SLOT_LIMITS.BOOKMARK_FOLDER.plus : SLOT_LIMITS.BOOKMARK_FOLDER.base;
+}
+
+export function searchHistoryLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "search_history_plus") ? SLOT_LIMITS.SEARCH_HISTORY.plus : SLOT_LIMITS.SEARCH_HISTORY.base;
+}
+
+export function listMemberLimit(db: SqlJsDatabase, userId: number): number {
+  return hasActiveSubscription(db, userId, "list_member_plus") ? SLOT_LIMITS.LIST_MEMBER.plus : SLOT_LIMITS.LIST_MEMBER.base;
+}
+
 export function bioLimit(db: SqlJsDatabase, userId: number): number {
   return hasActiveSubscription(db, userId, "bio_plus") ? SLOT_LIMITS.BIO.plus : SLOT_LIMITS.BIO.base;
 }
@@ -85,12 +105,12 @@ export function handleFeePercent(db: SqlJsDatabase, sellerId: number, basePercen
 // 同じグループ（名前色・枠・バッジ色・称号・テーマ）を複数持つ場合は、
 // 最後に購入（starts_at更新）したものが表示される。premiumは既定値として扱う。
 const DECORATION_GROUPS: Record<string, Record<string, string>> = {
-  name_color: { name_color_gold: "gold", premium: "gold", name_color_blue: "blue", name_color_pink: "pink", name_color_purple: "purple", name_color_red: "red", name_color_green: "green", name_color_rainbow: "rainbow" },
-  avatar_frame: { avatar_frame_rainbow: "rainbow", premium: "rainbow", avatar_frame_gold: "gold", avatar_frame_sakura: "sakura", avatar_frame_snow: "snow", avatar_frame_flame: "flame", avatar_frame_star: "star", avatar_frame_heart: "heart" },
+  name_color: { name_color_gold: "gold", premium: "gold", name_color_blue: "blue", name_color_pink: "pink", name_color_purple: "purple", name_color_red: "red", name_color_green: "green", name_color_rainbow: "rainbow", name_color_orange: "orange", name_color_cyan: "cyan", name_color_sunset: "sunset" },
+  avatar_frame: { avatar_frame_rainbow: "rainbow", premium: "rainbow", avatar_frame_gold: "gold", avatar_frame_sakura: "sakura", avatar_frame_snow: "snow", avatar_frame_flame: "flame", avatar_frame_star: "star", avatar_frame_heart: "heart", avatar_frame_ice: "ice", avatar_frame_moon: "moon", avatar_frame_lightning: "lightning" },
   badge_color: { blue_badge: "blue", premium: "blue", badge_gold: "gold", badge_gray: "gray" },
-  title: { title_muse_master: "Museマスター", title_night_owl: "夜更かしMuse", title_supporter: "サポーター", title_early_bird: "早起きMuse", title_posting_king: "投稿王" },
-  profile_theme: { profile_theme_sunset: "sunset", profile_theme_ocean: "ocean", profile_theme_forest: "forest", profile_theme_galaxy: "galaxy" },
-  post_card: { post_card_glow: "glow", post_card_neon: "neon", post_card_sakura: "sakura" },
+  title: { title_muse_master: "Museマスター", title_night_owl: "夜更かしMuse", title_supporter: "サポーター", title_early_bird: "早起きMuse", title_posting_king: "投稿王", title_explorer: "探検家Muse", title_creator: "クリエイター", title_legend: "レジェンド" },
+  profile_theme: { profile_theme_sunset: "sunset", profile_theme_ocean: "ocean", profile_theme_forest: "forest", profile_theme_galaxy: "galaxy", profile_theme_aurora: "aurora", profile_theme_sakura: "sakura" },
+  post_card: { post_card_glow: "glow", post_card_neon: "neon", post_card_sakura: "sakura", post_card_gold: "gold", post_card_ocean: "ocean" },
 };
 
 export function decorationSql(alias: string, group: keyof typeof DECORATION_GROUPS): string {

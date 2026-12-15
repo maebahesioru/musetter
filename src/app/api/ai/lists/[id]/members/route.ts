@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { visibleUserListSql } from "@/lib/privacy";
+import { listMemberLimit } from "@/lib/models/shop";
 
 async function ownList(id: number, userId: number) {
   const db = await getDb();
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!list || (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== auth.userId)) return aiError("リストが見つかりません", 404);
   const db = await getDb();
   const members = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url, u.is_verified
-    FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY m.created_at ASC LIMIT 500`, [id]);
+    FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY m.created_at ASC LIMIT 1000`, [id]);
   return NextResponse.json({ members, count: members.length });
 }
 // メンバー追加 { user: "@username"|id } または { users: [...] }（usernames は別名）
@@ -46,6 +47,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const uid = await resolveUserId(String(raw));
     if (!uid) {
       skipped.push({ user: String(raw), reason: "ユーザーが見つかりません" });
+      continue;
+    }
+    const memberCount = Number(db.exec("SELECT COUNT(*) FROM list_members WHERE list_id = ?", [id])[0]?.values[0]?.[0] ?? 0);
+    if (memberCount >= listMemberLimit(db, auth.userId)) {
+      skipped.push({ user: String(raw), reason: `リストのメンバー上限（${listMemberLimit(db, auth.userId)}人）に達しています` });
       continue;
     }
     try { db.run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", [id, uid]); added++; }

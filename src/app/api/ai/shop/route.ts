@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
-import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM, GACHA_TABLE_MINI } from "@/lib/db/schema-economy";
+import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE, GACHA_TABLE_PREMIUM, GACHA_TABLE_MINI, GACHA_TABLE_MEGA } from "@/lib/db/schema-economy";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
     gacha_table: GACHA_TABLE,
     gacha_table_premium: GACHA_TABLE_PREMIUM,
     gacha_table_mini: GACHA_TABLE_MINI,
+    gacha_table_mega: GACHA_TABLE_MEGA,
     subscriptions,
     balance: wallet.balance,
     handle_listings: handleListings,
@@ -148,7 +149,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (item.kind === "gacha") {
-        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : item.id === "gacha_box_mini" ? GACHA_TABLE_MINI : GACHA_TABLE;
+        const table = item.id === "gacha_box_premium" ? GACHA_TABLE_PREMIUM : item.id === "gacha_box_mini" ? GACHA_TABLE_MINI : item.id === "gacha_box_mega" ? GACHA_TABLE_MEGA : GACHA_TABLE;
         const roll = Math.random() * 100;
         let acc = 0;
         let prize = table[0].amount;

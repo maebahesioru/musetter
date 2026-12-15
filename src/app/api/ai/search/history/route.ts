@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { rows } from "@/lib/aiOps";
+import { searchHistoryLimit } from "@/lib/models/shop";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
   const db = await getDb();
   db.run("DELETE FROM search_history WHERE user_id = ? AND query = ?", [auth.userId, query]);
   db.run("INSERT INTO search_history (user_id, query) VALUES (?, ?)", [auth.userId, query]);
+  db.run(`DELETE FROM search_history WHERE user_id = ? AND id NOT IN (SELECT id FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT ${searchHistoryLimit(db, auth.userId)})`, [auth.userId, auth.userId]);
   await saveDb();
   return NextResponse.json({ saved: true, query }, { status: 201 });
 }
