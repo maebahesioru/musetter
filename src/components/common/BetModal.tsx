@@ -35,10 +35,10 @@ interface OwnBet {
 
 // BET_CONFIG（src/lib/db/schema-economy.ts）と同値。APIが取れない場合の表示用。
 const FALLBACK_TIERS: BetTier[] = [
-  { likes: 10, multiplier: 1.5 },
-  { likes: 50, multiplier: 2.0 },
-  { likes: 100, multiplier: 3.0 },
-  { likes: 500, multiplier: 5.0 },
+  { likes: 10, multiplier: 1.4 },
+  { likes: 50, multiplier: 1.8 },
+  { likes: 100, multiplier: 2.5 },
+  { likes: 500, multiplier: 4.0 },
 ];
 
 const STATUS_LABEL: Record<string, string> = {

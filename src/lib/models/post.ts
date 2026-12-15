@@ -134,7 +134,7 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
         const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
 
         if (!(await hasReceivedReward(authorId, TRANSACTION_TYPES.POST_REWARD, undefined, postId))) {
-          const MAX_DAILY_POST_REWARDS = 10;
+          const MAX_DAILY_POST_REWARDS = 5;
           const todayPostRewards = await getTodayRewardCount(authorId, TRANSACTION_TYPES.POST_REWARD);
           if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
             await addCoins(
@@ -143,7 +143,8 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
               TRANSACTION_TYPES.POST_REWARD,
               "投稿作成報酬",
               undefined,
-              postId
+              postId,
+              { locked: true }
             );
           }
         }
@@ -152,7 +153,7 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
           hasPoll &&
           !(await hasReceivedReward(authorId, TRANSACTION_TYPES.POLL_CREATED_REWARD, undefined, postId))
         ) {
-          const MAX_DAILY_POLL_REWARDS = 5;
+          const MAX_DAILY_POLL_REWARDS = 3;
           const todayPollRewards = await getTodayRewardCount(authorId, TRANSACTION_TYPES.POLL_CREATED_REWARD);
           if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
             await addCoins(
@@ -161,7 +162,8 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
               TRANSACTION_TYPES.POLL_CREATED_REWARD,
               "投票作成報酬",
               undefined,
-              postId
+              postId,
+              { locked: true }
             );
           }
         }

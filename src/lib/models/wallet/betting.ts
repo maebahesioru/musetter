@@ -54,9 +54,17 @@ export async function placeBet(
     const db = await getDb();
 
     // メール確認が済むまでベットできない（検証前の使い捨てアカウントからのベット防止）
-    const verifiedResult = db.exec('SELECT email_verified FROM users WHERE id = ?', [userId]);
+    // あわせて作成7日未満のアカウントもベット不可（複垢ファーミング封じ）
+    const { ECONOMY_CONFIG } = await import('../../db/schema-economy');
+    const verifiedResult = db.exec(
+      `SELECT email_verified, created_at <= datetime('now', ?) FROM users WHERE id = ?`,
+      [`-${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS} days`, userId]
+    );
     if (verifiedResult.length === 0 || verifiedResult[0].values.length === 0 || verifiedResult[0].values[0][0] !== 1) {
       return { success: false, error: 'メールアドレスの確認が完了するまでベットできません' };
+    }
+    if (verifiedResult[0].values[0][1] !== 1) {
+      return { success: false, error: `アカウント作成から${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS}日間はベットできません` };
     }
 
     const postResult = db.exec(`SELECT user_id, likes_count FROM posts WHERE id = ?`, [postId]);
@@ -69,10 +77,10 @@ export async function placeBet(
       return { success: false, error: '自分の投稿にはベットできません' };
     }
 
-    // 既に目標いいね数へ到達している投稿は必勝になるため拒否する
+    // 現在いいね数が目標の50%以上だと終盤のほぼ必勝ベットになるため拒否する（インフレ封じ）
     const currentLikes = (postResult[0].values[0][1] as number) || 0;
-    if (currentLikes >= targetLikes) {
-      return { success: false, error: '既に目標のいいね数に達している投稿にはベットできません' };
+    if (currentLikes >= targetLikes * BET_CONFIG.MAX_PROGRESS_RATIO) {
+      return { success: false, error: '既に目標の半分以上のいいねが付いている投稿にはベットできません' };
     }
 
     const existingBet = db.exec(
@@ -85,7 +93,8 @@ export async function placeBet(
 
     const spendResult = await spendCoins(
       userId, amount, TRANSACTION_TYPES.BET_PLACED,
-      `ベット: ${amount}MSC (目標${targetLikes}いいね)`, undefined, postId
+      `ベット: ${amount}MSC (目標${targetLikes}いいね)`, undefined, postId,
+      { unlockedOnly: true }
     );
 
     if (!spendResult.success) {

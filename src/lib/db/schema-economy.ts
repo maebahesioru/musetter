@@ -8,6 +8,7 @@ export function createEconomyTables(db: SqlJsDatabase) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL UNIQUE,
       balance INTEGER DEFAULT 0,
+      locked_balance INTEGER DEFAULT 0,
       total_earned INTEGER DEFAULT 0,
       total_spent INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -130,6 +131,12 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
+  // 送金・チップ・ベット不可残高（自己発行分の複垢ファーミング封じ）。既存残高は全て送金可のまま。
+  try { db.run("ALTER TABLE wallets ADD COLUMN locked_balance INTEGER DEFAULT 0"); } catch { /* 既存 */ }
+  // 送金・チップ手数料（燃焼分）の記録列
+  try { db.run("ALTER TABLE transfers ADD COLUMN fee INTEGER DEFAULT 0"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE tips ADD COLUMN fee INTEGER DEFAULT 0"); } catch { /* 既存 */ }
+
   // 既存のdaily_bonusesテーブルにclaimed_dateカラムを追加（マイグレーション）
   try {
     // カラムが存在するかチェック
@@ -180,7 +187,7 @@ export function createEconomyTables(db: SqlJsDatabase) {
 
 // コイン報酬設定
 export const COIN_REWARDS = {
-  SIGNUP_BONUS: 100,        // 新規登録ボーナス
+  SIGNUP_BONUS: 30,        // 新規登録ボーナス
   DAILY_LOGIN: 10,          // デイリーログインボーナス
   DAILY_STREAK_BONUS: 5,    // 連続ログインボーナス（1日あたり追加）
   WEEKLY_STREAK_BONUS: 50,  // 7日連続ログインボーナス
@@ -240,16 +247,27 @@ export const TRANSACTION_TYPES = {
 };
 
 // ベット設定
+// インフレ対策（2026-12-15）: 倍率を下げ、現在いいね数が目標の50%以上の投稿には
+// 賭けられない（終盤のほぼ必勝ベットによる新規発行を封じる）。
 export const BET_CONFIG = {
   MIN_BET: 10,              // 最小ベット額
   MAX_BET: 1000,            // 最大ベット額
   DURATION_HOURS: 24,       // ベット期間（時間）
+  MAX_PROGRESS_RATIO: 0.5,  // 現在いいね数 / 目標 がこれ以上ならベット不可
   TIERS: [
-    { likes: 10, multiplier: 1.5 },   // 10いいねで1.5倍
-    { likes: 50, multiplier: 2.0 },   // 50いいねで2倍
-    { likes: 100, multiplier: 3.0 },  // 100いいねで3倍
-    { likes: 500, multiplier: 5.0 },  // 500いいねで5倍
+    { likes: 10, multiplier: 1.4 },   // 10いいねで1.4倍
+    { likes: 50, multiplier: 1.8 },   // 50いいねで1.8倍
+    { likes: 100, multiplier: 2.5 },  // 100いいねで2.5倍
+    { likes: 500, multiplier: 4.0 },  // 500いいねで4倍
   ],
+};
+
+// 経済全体の設定（インフレ対策 2026-12-15）
+export const ECONOMY_CONFIG = {
+  // 送金・チップ手数料（%）。受取額から差し引いて燃焼する（切り捨て、20MSC未満は0）
+  TRANSFER_FEE_PERCENT: 5,
+  // アカウント作成からこの日数が経つまで送金・チップ・ベット不可（複垢ファーミング封じ）
+  TRANSFER_UNLOCK_DAYS: 7,
 };
 
 
@@ -592,9 +610,9 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   GACHA_BOX_ULTRA: { id: 'gacha_box_ultra', name: 'ウルトラムセボックス（ガチャ）', description: '超高額ガチャ。確率: 200 MSC 50% / 800 MSC 30% / 1600 MSC 15% / 5000 MSC 4% / 10000 MSC 1%（期待値880 MSC）', price: 1000, duration_days: 0, kind: 'gacha', category: 'ガチャ' },
   GIFT_BOOK: { id: 'gift_book', name: 'ギフト：本', description: '他のMuseに本を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 60, duration_days: 0, kind: 'gift', category: 'ギフト' },
   GIFT_CASTLE: { id: 'gift_castle', name: 'ギフト：城', description: '他のMuseに城を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 3600, duration_days: 0, kind: 'gift', category: 'ギフト' },
-  PREMIUM_365D: { id: 'premium_365d', name: 'musetterプレミアム（365日間）', description: 'musetterプレミアムの365日版（30日版×12より4,600 MSCお得）。再購入で期限が延長されます', price: 11000, duration_days: 365, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
+  PREMIUM_365D: { id: 'premium_365d', name: 'musetterプレミアム（365日間）', description: 'musetterプレミアムの365日版（30日版×12より2,600 MSCお得）。再購入で期限が延長されます', price: 13000, duration_days: 365, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BUNDLE_OCEAN: { id: 'bundle_ocean', name: '海セット', description: 'シアン名前色・波アイコン枠・海テーマ・投稿カード：海・称号「探検家Muse」の30日セット（単品合計1,350 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_cyan', 'avatar_frame_wave', 'profile_theme_ocean', 'post_card_ocean', 'title_explorer'] },
-  PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・投稿カード・最大枠・プロフィールブーストは対象外）', price: 25000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
+  PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・投稿カード・最大枠・プロフィールブーストは対象外）', price: 40000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
   // --- 2026-12-15 追加分5（120→148商品） ---
   NAME_COLOR_CORAL: { id: 'name_color_coral', name: 'コーラル名前色', description: '表示名がコーラル色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   AVATAR_FRAME_DIAMOND: { id: 'avatar_frame_diamond', name: 'ダイヤモンドアイコン枠', description: 'アイコンにダイヤモンド色の光る枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },

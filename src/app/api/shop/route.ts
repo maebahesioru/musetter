@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
       console.error('Shop POST insert error:', insertError);
       let refundSucceeded = false;
       try {
-        await refundSpentCoins(auth.userId, item.price, 'refund', `${item.name}購入失敗の返金`);
+        await refundSpentCoins(auth.userId, item.price, 'refund', `${item.name}購入失敗の返金`, undefined, undefined, { lockedAmount: spendResult.lockedSpent });
         refundSucceeded = true;
       } catch (refundError) {
         console.error('Shop POST refund error:', refundError);

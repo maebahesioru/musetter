@@ -332,7 +332,7 @@ export async function POST(
           const todayCommentRewards = await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.COMMENT_REWARD);
           const todayFromSameUser = await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.COMMENT_REWARD, userId);
 
-          if (!alreadyRewarded && todayCommentRewards < 25 && todayFromSameUser < 1) {
+          if (!alreadyRewarded && todayCommentRewards < 10 && todayFromSameUser < 1) {
             await addCoins(postOwnerId, COIN_REWARDS.RECEIVED_COMMENT, TRANSACTION_TYPES.COMMENT_REWARD, 'コメント報酬', userId, postId);
           }
         } catch (e) {

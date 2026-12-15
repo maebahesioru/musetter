@@ -1,5 +1,5 @@
 import { Database as SqlJsDatabase } from "sql.js";
-import { SLOT_LIMITS } from "@/lib/db/schema-economy";
+import { SHOP_CONFIG, SLOT_LIMITS } from "@/lib/db/schema-economy";
 
 // ショップのサブスクリプション効果判定。
 // premium はバッジ・装飾・枠・手数料割引・メディア枠・長文・アナリティクスPro・
@@ -141,3 +141,42 @@ export const postCardSql = (alias: string) => decorationSql(alias, "post_card");
 // 旧名（互換用）
 export const NAME_COLOR_SQL = nameColorSql("users");
 export const AVATAR_FRAME_SQL = avatarFrameSql("users");
+
+// 装飾コレクション: 有効な装飾を全種類返す（表示は最後に購入した1つだが、
+// 所持自体を見せることで色違い収集が消費の受け皿になる）。
+export interface DecorationCollectionItem {
+  type: string;
+  label: string;
+  group: string;
+  value: string;
+  expires_at: string;
+}
+export function getDecorationCollection(db: SqlJsDatabase, userId: number): DecorationCollectionItem[] {
+  const typeToGroup = new Map<string, { group: string; value: string }>();
+  for (const [group, map] of Object.entries(DECORATION_GROUPS)) {
+    for (const [type, value] of Object.entries(map)) {
+      if (type !== "premium") typeToGroup.set(type, { group, value });
+    }
+  }
+  try {
+    const r = db.exec(
+      `SELECT type, MAX(expires_at) FROM subscriptions
+       WHERE user_id = ? AND datetime(expires_at) > datetime('now')
+       GROUP BY type ORDER BY type`,
+      [userId]
+    );
+    if (!r.length) return [];
+    const items: DecorationCollectionItem[] = [];
+    for (const row of r[0].values) {
+      const type = String(row[0]);
+      const meta = typeToGroup.get(type);
+      if (!meta) continue;
+      const shopItem = Object.values(SHOP_CONFIG).find((i) => (i.subscription_type ?? i.id) === type && i.duration_days < 36500)
+        ?? Object.values(SHOP_CONFIG).find((i) => i.id === type);
+      items.push({ type, label: shopItem?.name ?? type, group: meta.group, value: meta.value, expires_at: String(row[1]) });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}

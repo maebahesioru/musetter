@@ -100,7 +100,7 @@ export async function POST(
           try {
             const { addCoins } = await import('@/lib/models/wallet');
             const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
-            await addCoins(userId, COIN_REWARDS.POLL_VOTE, TRANSACTION_TYPES.POLL_VOTE_REWARD, '投票参加報酬', undefined, postId);
+            await addCoins(userId, COIN_REWARDS.POLL_VOTE, TRANSACTION_TYPES.POLL_VOTE_REWARD, '投票参加報酬', undefined, postId, { locked: true });
           } finally {
             releasePollRewardLock();
           }

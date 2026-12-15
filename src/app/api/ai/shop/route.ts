@@ -52,6 +52,8 @@ export async function GET(request: NextRequest) {
     gacha_table_cosmic: GACHA_TABLE_COSMIC,
     subscriptions,
     balance: wallet.balance,
+    locked_balance: wallet.locked_balance ?? 0,
+    transferable_balance: wallet.balance - (wallet.locked_balance ?? 0),
     handle_listings: handleListings,
     my_handle_listings: myListings,
     gifts_received: giftsReceived,
@@ -108,7 +110,9 @@ export async function POST(request: NextRequest) {
       : item.kind === "gift" ? SHOP_TRANSACTION_TYPES.GIFT_SENT
       : item.kind === "consumable" ? SHOP_TRANSACTION_TYPES.USERNAME_PASS
       : SHOP_TRANSACTION_TYPES.SUBSCRIPTION_PURCHASE;
-    const spend = await spendCoins(auth.userId, item.price, txType, `${item.name}購入`);
+    // ギフト・ガチャは送金可残高のみ（自己発行分の換金・価値移転を封じる）
+    const spend = await spendCoins(auth.userId, item.price, txType, `${item.name}購入`, undefined, undefined,
+      { unlockedOnly: item.kind === "gift" || item.kind === "gacha" });
     if (!spend.success) return aiError(spend.error || "残高が不足しています", 400);
 
     try {
@@ -190,7 +194,7 @@ export async function POST(request: NextRequest) {
       await saveDb();
       return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, effect: "username_change_limit_reset" });
     } catch {
-      await refundSpentCoins(auth.userId, item.price, "refund", `${item.name}購入失敗の返金`);
+      await refundSpentCoins(auth.userId, item.price, "refund", `${item.name}購入失敗の返金`, undefined, undefined, { lockedAmount: spend.lockedSpent });
       return aiError("購入処理に失敗しました。コインは返金されました", 500);
     }
   } finally { release(); }

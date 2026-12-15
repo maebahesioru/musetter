@@ -230,7 +230,7 @@ export async function POST(request: NextRequest) {
       // 課金後に広告行の作成・保存が失敗した場合は返金する。
       // addCoins ではなく refundSpentCoins を使い、total_spent も戻す。
       try {
-        await refundSpentCoins(userIdNum, cost, 'ad_refund', `広告作成失敗の返金（${daysNum}日間）`);
+        await refundSpentCoins(userIdNum, cost, 'ad_refund', `広告作成失敗の返金（${daysNum}日間）`, undefined, undefined, { lockedAmount: spendResult.lockedSpent });
       } catch (refundError) {
         console.error('Ad refund error:', refundError);
       }

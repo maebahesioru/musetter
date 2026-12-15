@@ -117,7 +117,7 @@ export async function POST(
           const alreadyRewarded = await hasReceivedReward(postOwnerId, TRANSACTION_TYPES.LIKE_REWARD, userId, postId);
           const todayLikeRewards = await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.LIKE_REWARD);
 
-          if (!alreadyRewarded && todayLikeRewards < 25) {
+          if (!alreadyRewarded && todayLikeRewards < 10) {
             await addCoins(postOwnerId, COIN_REWARDS.RECEIVED_LIKE, TRANSACTION_TYPES.LIKE_REWARD, 'いいね報酬', userId, postId);
           }
           
@@ -133,7 +133,7 @@ export async function POST(
             if (newLikesCount < milestone.threshold) continue;
             const already = await hasReceivedReward(postOwnerId, milestone.type, undefined, postId);
             if (!already) {
-              await addCoins(postOwnerId, milestone.amount, milestone.type, milestone.description, undefined, postId);
+              await addCoins(postOwnerId, milestone.amount, milestone.type, milestone.description, undefined, postId, { locked: true });
             }
           }
         } catch (e) {

@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
         // 1. 購入者から引く → 2. 売り手へ入金 → 3. ユーザー名交換。
         // 入金が失敗した時点で交換はまだ起きていないので、ハンドルだけ移ることはない。
         const spend = await spendCoins(auth.userId, price, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
-          `ハンドル @${handle} 購入`, sellerId, listingId);
+          `ハンドル @${handle} 購入`, sellerId, listingId, { unlockedOnly: true });
         if (!spend.success) {
           await resetListingToActive();
           return aiError(spend.error || "残高が不足しています", 400);

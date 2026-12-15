@@ -553,7 +553,7 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    // 投稿報酬を付与（予約投稿でない場合のみ、1日10回まで、スパムスコア30未満のみ）
+    // 投稿報酬を付与（予約投稿でない場合のみ、1日5回まで、スパムスコア30未満のみ）
     const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(userId));
     try {
     if (!safeScheduledAt && spamScore < 30) {
@@ -565,22 +565,22 @@ export async function POST(request: NextRequest) {
         const alreadyRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POST_REWARD, undefined, post.id);
         
         if (!alreadyRewarded) {
-          const MAX_DAILY_POST_REWARDS = 10; // 1日最大10回まで報酬
+          const MAX_DAILY_POST_REWARDS = 5; // 1日最大5回まで報酬
           const todayPostRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POST_REWARD);
           
           if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
-            await addCoins(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, '投稿作成報酬', undefined, post.id);
+            await addCoins(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, '投稿作成報酬', undefined, post.id, { locked: true });
           }
         }
         
-        // 投票作成報酬（こちらも1日5回まで）
+        // 投票作成報酬（こちらも1日3回まで）
         if (pollData) {
           const alreadyPollRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD, undefined, post.id);
           if (!alreadyPollRewarded) {
-            const MAX_DAILY_POLL_REWARDS = 5;
+            const MAX_DAILY_POLL_REWARDS = 3;
             const todayPollRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD);
             if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
-              await addCoins(userId, COIN_REWARDS.POLL_CREATED, TRANSACTION_TYPES.POLL_CREATED_REWARD, '投票作成報酬', undefined, post.id);
+              await addCoins(userId, COIN_REWARDS.POLL_CREATED, TRANSACTION_TYPES.POLL_CREATED_REWARD, '投票作成報酬', undefined, post.id, { locked: true });
             }
           }
         }

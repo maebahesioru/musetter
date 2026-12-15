@@ -85,13 +85,13 @@ export async function POST(
       if (postOwnerId !== userId) {
         const releaseRetweetRewardLock = await acquireKeyedLock(rewardLockKey(postOwnerId));
         try {
-          const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
+          const { addCoins, hasReceivedReward, getTodayRewardCount } = await import('@/lib/models/wallet');
           const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
           
           // この投稿に対してこのユーザーからの報酬を既に受け取っていないかチェック
           const alreadyRewarded = await hasReceivedReward(postOwnerId, TRANSACTION_TYPES.RETWEET_REWARD, userId, postId);
           
-          if (!alreadyRewarded) {
+          if (!alreadyRewarded && (await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.RETWEET_REWARD)) < 10) {
             await addCoins(postOwnerId, COIN_REWARDS.RECEIVED_RETWEET, TRANSACTION_TYPES.RETWEET_REWARD, 'リツイート報酬', userId, postId);
           }
         } catch (e) {

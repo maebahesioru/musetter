@@ -53,8 +53,8 @@ export async function applyInviteBonus(
   const { addCoins } = await import('@/lib/models/wallet');
   const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
 
-  await addCoins(inviterId, COIN_REWARDS.INVITE_BONUS, TRANSACTION_TYPES.INVITE_BONUS, '友達招待ボーナス');
-  await addCoins(newUserId, COIN_REWARDS.INVITE_BONUS, TRANSACTION_TYPES.INVITE_BONUS, '招待コード使用ボーナス');
+  await addCoins(inviterId, COIN_REWARDS.INVITE_BONUS, TRANSACTION_TYPES.INVITE_BONUS, '友達招待ボーナス', undefined, undefined, { locked: true });
+  await addCoins(newUserId, COIN_REWARDS.INVITE_BONUS, TRANSACTION_TYPES.INVITE_BONUS, '招待コード使用ボーナス', undefined, undefined, { locked: true });
 
   await saveDb();
   return { success: true, bonus: COIN_REWARDS.INVITE_BONUS };

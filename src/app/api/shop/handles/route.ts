@@ -341,7 +341,8 @@ export async function POST(request: NextRequest) {
           SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
           `ハンドル「@${handleUsername}」を購入`,
           sellerId,
-          listingId
+          listingId,
+          { unlockedOnly: true }
         );
         if (!spendResult.success) {
           await resetListingToActive();

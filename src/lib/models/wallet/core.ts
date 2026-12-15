@@ -20,9 +20,10 @@ export async function getOrCreateWallet(userId: number): Promise<Wallet> {
     return wallet as unknown as Wallet;
   }
 
+  // 登録ボーナスは送金不可残高として付与する（複垢ファーミング封じ）
   db.run(
-    `INSERT OR IGNORE INTO wallets (user_id, balance, total_earned) VALUES (?, ?, ?)`,
-    [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
+    `INSERT OR IGNORE INTO wallets (user_id, balance, locked_balance, total_earned) VALUES (?, ?, ?, ?)`,
+    [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
   );
   
   const walletCreated = db.getRowsModified() > 0;
@@ -69,20 +70,21 @@ export async function addTransaction(
 
 // コイン追加
 export async function addCoins(
-  userId: number, 
-  amount: number, 
-  type: string, 
+  userId: number,
+  amount: number,
+  type: string,
   description: string,
   relatedUserId?: number,
-  relatedPostId?: number
+  relatedPostId?: number,
+  opts?: { locked?: boolean }
 ): Promise<Wallet> {
   const db = await getDb();
   await getOrCreateWallet(userId);
 
   // 残高は絶対値ではなく差分で更新する（並行リクエストでの更新消失を防ぐ）
   db.run(
-    `UPDATE wallets SET balance = balance + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [amount, amount, userId]
+    `UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [amount, opts?.locked ? amount : 0, amount, userId]
   );
   const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
   const cols = updated[0].columns;
@@ -93,8 +95,8 @@ export async function addCoins(
     await addTransaction(userId, type, amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
   } catch (error) {
     db.run(
-      `UPDATE wallets SET balance = balance - ?, total_earned = total_earned - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-      [amount, amount, userId]
+      `UPDATE wallets SET balance = balance - ?, locked_balance = MAX(COALESCE(locked_balance,0) - ?, 0), total_earned = total_earned - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, opts?.locked ? amount : 0, amount, userId]
     );
     await saveDb();
     throw error;
@@ -106,25 +108,40 @@ export async function addCoins(
 
 // コイン消費
 export async function spendCoins(
-  userId: number, 
-  amount: number, 
-  type: string, 
+  userId: number,
+  amount: number,
+  type: string,
   description: string,
   relatedUserId?: number,
-  relatedPostId?: number
-): Promise<{ success: boolean; wallet?: Wallet; error?: string }> {
+  relatedPostId?: number,
+  opts?: { unlockedOnly?: boolean }
+): Promise<{ success: boolean; wallet?: Wallet; error?: string; lockedSpent?: number }> {
   const db = await getDb();
-  await getOrCreateWallet(userId);
+  const before = await getOrCreateWallet(userId);
+  const lockedBefore = Number(before.locked_balance ?? 0);
 
   // 残高チェックと減算を1つの条件付き UPDATE で原子的に行う。
   // getRowsModified() は saveDb（db.export）で 0 にリセットされるため、RETURNING で成否を受け取る。
-  const deducted = db.exec(
-    `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance >= ? RETURNING user_id`,
-    [amount, amount, userId, amount]
-  );
+  // 通常消費（ショップ・広告）は送金不可残高から先に使う。unlockedOnly（ベット・ギフト・
+  // ガチャ・ハンドル購入）は送金可残高だけを使い、自己発行分の換金を封じる。
+  const deducted = opts?.unlockedOnly
+    ? db.exec(
+        `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance - COALESCE(locked_balance,0) >= ? RETURNING user_id`,
+        [amount, amount, userId, amount]
+      )
+    : db.exec(
+        `UPDATE wallets SET balance = balance - ?, locked_balance = MAX(COALESCE(locked_balance,0) - ?, 0), total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance >= ? RETURNING user_id`,
+        [amount, amount, amount, userId, amount]
+      );
   if (deducted.length === 0 || deducted[0].values.length === 0) {
-    return { success: false, error: '残高が不足しています' };
+    return {
+      success: false,
+      error: opts?.unlockedOnly
+        ? '送金可残高が不足しています（登録・デイリー等の自己発行分は送金・ベット・ギフト・ガチャには使えません）'
+        : '残高が不足しています',
+    };
   }
+  const lockedSpent = opts?.unlockedOnly ? 0 : Math.min(lockedBefore, amount);
 
   const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
   const cols = updated[0].columns;
@@ -135,15 +152,15 @@ export async function spendCoins(
     await addTransaction(userId, type, -amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
   } catch (error) {
     db.run(
-      `UPDATE wallets SET balance = balance + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-      [amount, amount, userId]
+      `UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, lockedSpent, amount, userId]
     );
     await saveDb();
     throw error;
   }
   await saveDb();
 
-  return { success: true, wallet: walletObj as unknown as Wallet };
+  return { success: true, wallet: walletObj as unknown as Wallet, lockedSpent };
 }
 
 // 消費失敗時の返金（残高を戻し、total_spent も減算する）
@@ -153,14 +170,17 @@ export async function refundSpentCoins(
   type: string,
   description: string,
   relatedUserId?: number,
-  relatedPostId?: number
+  relatedPostId?: number,
+  opts?: { lockedAmount?: number }
 ): Promise<Wallet> {
   const db = await getDb();
   await getOrCreateWallet(userId);
+  // 消費時に送金不可残高から使った分は、返金でも送金不可に戻す（失敗経由の換金封じ）
+  const lockedAmount = Math.max(0, Math.min(amount, opts?.lockedAmount ?? 0));
 
   db.run(
-    `UPDATE wallets SET balance = balance + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [amount, amount, userId]
+    `UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [amount, lockedAmount, amount, userId]
   );
   const updated = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
   const cols = updated[0].columns;
@@ -171,8 +191,8 @@ export async function refundSpentCoins(
     await addTransaction(userId, type, amount, Number(walletObj.balance), description, relatedUserId, relatedPostId);
   } catch (error) {
     db.run(
-      `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-      [amount, amount, userId]
+      `UPDATE wallets SET balance = balance - ?, locked_balance = MAX(COALESCE(locked_balance,0) - ?, 0), total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+      [amount, lockedAmount, amount, userId]
     );
     await saveDb();
     throw error;
@@ -339,10 +359,10 @@ export async function confiscateCoins(
   
   // 絶対値で上書きすると同時更新を取りこぼすうえ累計消費が台帳とずれるため、差分更新にする
   db.run(
-    `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [actualAmount, actualAmount, userId]
+    `UPDATE wallets SET balance = balance - ?, locked_balance = MIN(COALESCE(locked_balance,0), balance - ?), total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+    [actualAmount, actualAmount, actualAmount, userId]
   );
-  
+
   await addTransaction(userId, TRANSACTION_TYPES.ADMIN_CONFISCATE, -actualAmount, newBalance, description);
   await saveDb();
   

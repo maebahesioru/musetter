@@ -42,5 +42,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch { /* 無し */ }
   let giftsReceived: unknown[] = [];
   try { const { rows } = await import("@/lib/aiOps"); giftsReceived = rows(db, "SELECT item_id, COUNT(*) AS count FROM shop_gifts WHERE receiver_id = ? GROUP BY item_id", [targetId]); } catch { /* 無し */ }
-  return NextResponse.json({ user, ...counts, verification, gifts_received: giftsReceived });
+  const { getDecorationCollection } = await import("@/lib/models/shop");
+  return NextResponse.json({ user, ...counts, verification, gifts_received: giftsReceived, decoration_collection: getDecorationCollection(db, targetId) });
 }

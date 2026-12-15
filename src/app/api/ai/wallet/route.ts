@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { getOrCreateWallet, getTransactions, getWalletRanking, transferCoins, sendTip, claimDailyBonus, hasDailyBonusClaimed, placeBet, getUserBets } from "@/lib/models/wallet";
-import { BET_CONFIG, COIN_REWARDS } from "@/lib/db/schema-economy";
+import { BET_CONFIG, COIN_REWARDS, ECONOMY_CONFIG } from "@/lib/db/schema-economy";
 import { getDb } from "@/lib/db";
 import { one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
@@ -23,7 +23,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     wallet, transactions, ranking, bets,
     daily_bonus_claimed: await hasDailyBonusClaimed(auth.userId),
-    bet_config: BET_CONFIG, rewards: COIN_REWARDS,
+    bet_config: BET_CONFIG, rewards: COIN_REWARDS, economy_config: ECONOMY_CONFIG,
+    transferable_balance: wallet.balance - (wallet.locked_balance ?? 0),
   });
 }
 // { action: "daily_bonus" }
@@ -80,9 +81,9 @@ export async function POST(request: NextRequest) {
     // チップ/送金通知（冪等な再送では二重通知しない）
     if (!result.duplicate) {
       if (action === "tip") {
-        await createNotification(targetId, auth.userId, "tip", tipPostId ?? undefined, undefined, { data: { amount } });
+        await createNotification(targetId, auth.userId, "tip", tipPostId ?? undefined, undefined, { data: { amount: result.net_amount ?? amount, fee: result.fee ?? 0 } });
       } else {
-        await createNotification(targetId, auth.userId, "transfer", undefined, undefined, { data: { amount, message: message ?? null } });
+        await createNotification(targetId, auth.userId, "transfer", undefined, undefined, { data: { amount: result.net_amount ?? amount, fee: result.fee ?? 0, message: message ?? null } });
       }
     }
     const wallet = await getOrCreateWallet(auth.userId);

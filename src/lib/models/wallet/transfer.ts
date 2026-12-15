@@ -3,7 +3,7 @@
  */
 
 import { getDb, saveDb } from '../../db';
-import { COIN_REWARDS, TRANSACTION_TYPES } from '../../db/schema-economy';
+import { COIN_REWARDS, ECONOMY_CONFIG, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { getOrCreateWallet } from './core';
 
 type CoinTransferOptions = {
@@ -28,6 +28,8 @@ export type CoinTransferResult = {
   error?: string;
   duplicate?: boolean;
   conflict?: boolean;
+  fee?: number;
+  net_amount?: number;
 };
 
 /**
@@ -56,10 +58,20 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
 
   const db = await getDb();
   // メール確認が済むまで送金・チップはできない（検証前の使い捨てアカウントからの送金防止）
-  const senderVerified = db.exec('SELECT email_verified FROM users WHERE id = ?', [senderId]);
+  // あわせて作成7日未満のアカウントも送金不可（複垢ファーミング封じ）
+  const senderVerified = db.exec(
+    `SELECT email_verified, created_at <= datetime('now', ?) FROM users WHERE id = ?`,
+    [`-${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS} days`, senderId]
+  );
   if (senderVerified.length === 0 || senderVerified[0].values.length === 0 || senderVerified[0].values[0][0] !== 1) {
     return { success: false, error: kind === 'tip' ? 'メールアドレスの確認が完了するまでチップを送ることはできません' : 'メールアドレスの確認が完了するまでコインを送ることはできません' };
   }
+  if (senderVerified[0].values[0][1] !== 1) {
+    return { success: false, error: `アカウント作成から${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS}日間は送金・チップできません` };
+  }
+  // 手数料（燃焼）: 受取額から差し引く
+  const fee = Math.floor((amount * ECONOMY_CONFIG.TRANSFER_FEE_PERCENT) / 100);
+  const netAmount = amount - fee;
   // getOrCreateWallet は内部で saveDb を呼ぶため、トランザクション開始前に済ませる。
   await getOrCreateWallet(senderId);
   await getOrCreateWallet(receiverId);
@@ -115,20 +127,21 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
       );
     }
 
+    // 送金不可残高（自己発行分）は送れない
     const debited = db.exec(
-      `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance >= ? RETURNING balance`,
+      `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance - COALESCE(locked_balance,0) >= ? RETURNING balance`,
       [amount, amount, senderId, amount]
     );
     if (debited.length === 0 || debited[0].values.length === 0) {
       db.exec('ROLLBACK');
       inTransaction = false;
-      return { success: false, error: '残高が不足しています' };
+      return { success: false, error: '送金可残高が不足しています（登録・デイリー等の自己発行分は送金できません）' };
     }
     const senderBalanceAfter = Number(debited[0].values[0][0]);
 
     const credited = db.exec(
       `UPDATE wallets SET balance = balance + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance`,
-      [amount, amount, receiverId]
+      [netAmount, netAmount, receiverId]
     );
     if (credited.length === 0 || credited[0].values.length === 0) {
       throw new Error('受取ウォレットの更新に失敗しました');
@@ -143,9 +156,9 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
     db.run(
       `INSERT INTO transactions (user_id, type, amount, balance_after, description, related_user_id, related_post_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [receiverId, receiverType, amount, receiverBalanceAfter, receiverDescription, senderId, relatedPostId ?? null]
+      [receiverId, receiverType, netAmount, receiverBalanceAfter, fee > 0 ? `${receiverDescription}（手数料${fee}MSC差引）` : receiverDescription, senderId, relatedPostId ?? null]
     );
-    db.run(insertSql, insertParams);
+    db.run(insertSql, [...insertParams, fee]);
 
     db.exec('COMMIT');
     inTransaction = false;
@@ -156,7 +169,7 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
     } catch (saveError) {
       console.error('executeCoinTransfer saveDb error (committed in memory):', saveError);
     }
-    return { success: true };
+    return { success: true, fee, net_amount: netAmount };
   } catch (error) {
     if (inTransaction) {
       try {
@@ -206,7 +219,7 @@ export async function transferCoins(
     kind: 'transfer',
     idempotencyKey,
     message: message || null,
-    insertSql: `INSERT INTO transfers (sender_id, receiver_id, amount, message) VALUES (?, ?, ?, ?)`,
+    insertSql: `INSERT INTO transfers (sender_id, receiver_id, amount, message, fee) VALUES (?, ?, ?, ?, ?)`,
     insertParams: [senderId, receiverId, amount, message || null],
     failureMessage: '送金処理に失敗しました。コインは返金されました',
   });
@@ -241,7 +254,7 @@ export async function sendTip(
     kind: 'tip',
     idempotencyKey,
     message: message || null,
-    insertSql: `INSERT INTO tips (sender_id, receiver_id, post_id, amount, message) VALUES (?, ?, ?, ?, ?)`,
+    insertSql: `INSERT INTO tips (sender_id, receiver_id, post_id, amount, message, fee) VALUES (?, ?, ?, ?, ?, ?)`,
     insertParams: [senderId, receiverId, postId, amount, message || null],
     failureMessage: 'チップ処理に失敗しました。コインは返金されました',
   });

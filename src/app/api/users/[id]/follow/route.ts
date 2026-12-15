@@ -146,18 +146,20 @@ export async function POST(
     const releaseRewardLock2 = rewardLockIds[1] !== rewardLockIds[0]
       ? await acquireKeyedLock(rewardLockKey(rewardLockIds[1])) : null;
     try {
-      const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
+      const { addCoins, hasReceivedReward, getTodayRewardCount } = await import('@/lib/models/wallet');
       const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
       
       // 過去にこのユーザーをフォローして報酬を受け取ったことがあるかチェック
       const alreadyRewarded = await hasReceivedReward(followerId, TRANSACTION_TYPES.FOLLOWING_REWARD, targetUserId);
       
       if (!alreadyRewarded) {
-        // フォローされた人に報酬
-        await addCoins(targetUserId, COIN_REWARDS.RECEIVED_FOLLOW, TRANSACTION_TYPES.FOLLOW_REWARD, 'フォロー報酬', followerId);
-        
-        // フォローした人にも報酬
-        await addCoins(followerId, COIN_REWARDS.FOLLOW_USER, TRANSACTION_TYPES.FOLLOWING_REWARD, 'フォロー報酬', targetUserId);
+        // フォローされた人に報酬（1日10件まで）
+        if ((await getTodayRewardCount(targetUserId, TRANSACTION_TYPES.FOLLOW_REWARD)) < 10) {
+          await addCoins(targetUserId, COIN_REWARDS.RECEIVED_FOLLOW, TRANSACTION_TYPES.FOLLOW_REWARD, 'フォロー報酬', followerId);
+        }
+
+        // フォローした人にも報酬（送金不可残高）
+        await addCoins(followerId, COIN_REWARDS.FOLLOW_USER, TRANSACTION_TYPES.FOLLOWING_REWARD, 'フォロー報酬', targetUserId, undefined, { locked: true });
       }
     } catch (e) {
       console.error('Failed to add follow reward:', e);

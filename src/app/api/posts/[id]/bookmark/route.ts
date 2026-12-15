@@ -72,7 +72,7 @@ export async function POST(
           const alreadyRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.BOOKMARK_REWARD, undefined, postId);
           
           if (!alreadyRewarded) {
-            await addCoins(userId, COIN_REWARDS.BOOKMARK_POST, TRANSACTION_TYPES.BOOKMARK_REWARD, 'ブックマーク報酬', undefined, postId);
+            await addCoins(userId, COIN_REWARDS.BOOKMARK_POST, TRANSACTION_TYPES.BOOKMARK_REWARD, 'ブックマーク報酬', undefined, postId, { locked: true });
           }
         }
       } catch (e) {

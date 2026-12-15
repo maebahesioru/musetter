@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatJoinDate } from "@/lib/utils/format";
 
-interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; name_color?: string | null; avatar_frame?: string | null; badge_color?: string | null; title?: string | null; profile_theme?: string | null; gifts?: { item_id: string; count: number }[]; created_at: string; }
+interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; name_color?: string | null; avatar_frame?: string | null; badge_color?: string | null; title?: string | null; profile_theme?: string | null; gifts?: { item_id: string; count: number }[]; decoration_collection?: { type: string; label: string; group: string }[]; created_at: string; }
 interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
 
 interface ProfileHeaderProps {
@@ -83,6 +83,11 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
         {user.gifts && user.gifts.length > 0 && (
           <p className="mb-3 text-sm text-muted-foreground">
             受け取ったギフト: {user.gifts.map((g) => `${{ gift_flower: '花束', gift_cake: 'ケーキ', gift_crown: '王冠', gift_coffee: 'コーヒー', gift_star: '星', gift_diamond: 'ダイヤモンド', gift_rocket: 'ロケット', gift_trophy: 'トロフィー', gift_balloon: '風船', gift_gem: '宝石', gift_book: '本', gift_castle: '城', gift_tea: 'お茶', gift_plant: '観葉植物', gift_music: '音楽', gift_moon: '月' }[g.item_id] ?? g.item_id} ×${g.count}`).join('、')}
+          </p>
+        )}
+        {user.decoration_collection && user.decoration_collection.length > 0 && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            装飾コレクション（{user.decoration_collection.length}種）: {user.decoration_collection.map((d) => d.label).join('、')}
           </p>
         )}
         <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">

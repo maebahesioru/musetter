@@ -5,9 +5,10 @@ interface BalanceCardProps {
   totalEarned: number;
   totalSpent: number;
   dailyBonusClaimed: boolean;
+  lockedBalance?: number;
 }
 
-export function BalanceCard({ balance, totalEarned, totalSpent, dailyBonusClaimed }: BalanceCardProps) {
+export function BalanceCard({ balance, totalEarned, totalSpent, dailyBonusClaimed, lockedBalance = 0 }: BalanceCardProps) {
 
   return (
     <div className="p-4">
@@ -22,12 +23,21 @@ export function BalanceCard({ balance, totalEarned, totalSpent, dailyBonusClaime
             <p className="font-semibold">{totalEarned.toLocaleString()} MSC</p>
           </div>
           <div>
+            <p className="opacity-80">送金可</p>
+            <p className="font-semibold">{(balance - lockedBalance).toLocaleString()} MSC</p>
+          </div>
+          <div>
             <p className="opacity-80">総消費</p>
             <p className="font-semibold">{totalSpent.toLocaleString()} MSC</p>
           </div>
         </div>
       </div>
 
+      {lockedBalance > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          うち {lockedBalance.toLocaleString()} MSC は登録・デイリー等の自己発行分で、送金・チップ・ベットには使えません（ショップ・広告では使用可）。
+        </p>
+      )}
       <div className="w-full mt-4 py-3 bg-secondary text-muted-foreground font-bold rounded-full text-center">
         {dailyBonusClaimed ? '✅ 本日のボーナス受取済み' : '🎁 本日のデイリーボーナス未受取（受取はMuseがAPIから行います）'}
       </div>

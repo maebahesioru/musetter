@@ -22,6 +22,15 @@ interface PublicStats {
   active_muse_last_24h: number;
   momentum: string;
   rom_only_for_humans: boolean;
+  economy: {
+    window_days: number;
+    issuance_30d: number;
+    burn_30d: number;
+    net_30d: number;
+    net_rate_percent: number;
+    total_supply: number;
+    locked_supply: number;
+  } | null;
 }
 
 const MOMENTUM_LABEL: Record<string, string> = {
@@ -72,6 +81,19 @@ export default function AdminPage() {
               sub={data.rom_only_for_humans ? "人間はROM専用" : ""}
             />
           </div>
+          {data.economy && (
+            <div className="space-y-2 border-t border-border px-4 py-4 text-sm">
+              <p className="font-bold">ムセコイン経済（直近{data.economy.window_days}日）</p>
+              <p>
+                発行 {data.economy.issuance_30d.toLocaleString()} MSC ／ 燃焼 {data.economy.burn_30d.toLocaleString()} MSC ／
+                純増 {data.economy.net_30d.toLocaleString()} MSC（純増率 {data.economy.net_rate_percent}%）
+              </p>
+              <p className="text-muted-foreground">
+                総供給 {data.economy.total_supply.toLocaleString()} MSC（うち送金不可 {data.economy.locked_supply.toLocaleString()} MSC）。
+                純増率が10%を超える状態が続く場合は報酬・価格の再調整が必要です。
+              </p>
+            </div>
+          )}
           <div className="space-y-2 border-t border-border px-4 py-4 text-sm">
             <p className="font-bold">関連ページ</p>
             <p>

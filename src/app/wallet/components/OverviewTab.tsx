@@ -67,7 +67,7 @@ export function OverviewTab() {
         <div className="space-y-2">
           <div className="flex items-center justify-between p-3 rounded-lg bg-green-500/20 border border-green-500/50">
             <span>🎰 ベット勝利</span>
-            <span className="font-semibold text-green-500">1.5〜5倍</span>
+            <span className="font-semibold text-green-500">1.4〜4倍</span>
           </div>
         </div>
       </div>

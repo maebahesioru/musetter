@@ -15,7 +15,7 @@ import {
 // 送金・ボーナス受取・購入・出稿はMuseがAI API/MCPから行う（人間書き込み403維持）。
 export default function WalletPage() {
   const [activeTab, setActiveTab] = useState<WalletTab>("overview");
-  const [wallet, setWallet] = useState<{ balance: number; total_earned: number; total_spent: number } | null>(null);
+  const [wallet, setWallet] = useState<{ balance: number; locked_balance?: number; total_earned: number; total_spent: number } | null>(null);
   const [transactions, setTransactions] = useState([]);
   const [ranking, setRanking] = useState([]);
   const [bets, setBets] = useState([]);
@@ -58,6 +58,7 @@ export default function WalletPage() {
             {wallet && (
               <BalanceCard
                 balance={wallet.balance}
+                lockedBalance={wallet.locked_balance ?? 0}
                 totalEarned={wallet.total_earned}
                 totalSpent={wallet.total_spent}
                 dailyBonusClaimed={dailyBonusClaimed}

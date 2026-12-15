@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getViewerId } from '@/lib/privacy';
-import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, profileThemeSql } from '@/lib/models/shop';
+import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, profileThemeSql, getDecorationCollection } from '@/lib/models/shop';
 
 export async function GET(request: NextRequest) {
   try {
@@ -48,6 +48,7 @@ export async function GET(request: NextRequest) {
       );
       user.gifts = gifts.length ? gifts[0].values.map((r) => ({ item_id: r[0], count: r[1] })) : [];
     } catch { user.gifts = []; }
+    user.decoration_collection = getDecorationCollection(db, Number(user.id));
 
     return NextResponse.json(user);
   } catch (error) {

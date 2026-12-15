@@ -95,8 +95,8 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
     } else {
       // ウォレットがない場合は作成
       db.run(
-        `INSERT INTO wallets (user_id, balance, total_earned) VALUES (?, ?, ?)`,
-        [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
+        `INSERT INTO wallets (user_id, balance, locked_balance, total_earned) VALUES (?, ?, ?, ?)`,
+        [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
       );
       // ウォレット新規作成時は登録ボーナスも台帳に記録する（残高と取引履歴の不一致を防ぐ）
       db.run(
@@ -107,9 +107,10 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
     }
 
     // 絶対値で上書きすると同時更新を取りこぼすため差分更新にし、実残高を RETURNING で受け取る
+    // デイリーは送金不可残高として付与する（複垢ファーミング封じ。ショップ・広告では使用可）
     const updateResult = db.exec(
-      `UPDATE wallets SET balance = balance + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance`,
-      [amount, amount, userId]
+      `UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance`,
+      [amount, amount, amount, userId]
     );
     const newBalance = updateResult.length > 0 && updateResult[0].values.length > 0
       ? updateResult[0].values[0][0] as number
