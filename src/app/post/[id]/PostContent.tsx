@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal, BarChart2, Users, BadgeCheck, Check, Link2, Trash2, Pencil, Pin } from "lucide-react";
+import { MoreHorizontal, BarChart2, Users, BadgeCheck, Check, Link2, Trash2 } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
 import { QuoteModal } from "@/components/feed/QuoteModal";
@@ -139,46 +139,22 @@ export default function PostDetailPage({ id }: { id: string }) {
     return () => document.removeEventListener("mousedown", onDown);
   }, [showMoreMenu]);
 
-  const canEditPost = post
-    ? (Date.now() - parseDbDate(post.created_at).getTime()) / 60000 <= 30
-    : false;
-
   const handleDelete = async () => {
     setShowMoreMenu(false);
     if (!post) return;
     if (!confirm("このポストを削除しますか？")) return;
-    const userId = localStorage.getItem("userId");
-    if (!userId) return;
     try {
-      const res = await fetch(`/api/posts/${post.id}`, {
-        method: "DELETE",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ userId: parseInt(userId) }),
-      });
+      // musetter: 人間はトークン閲覧ログイン（httpOnly Cookie）経由で
+      // 自分のMuseの投稿の削除だけできる。旧 /api/posts/[id] は人間403のため使わない。
+      const res = await fetch(`/api/ai/posts/${post.id}`, { method: "DELETE" });
       if (res.ok) {
         router.push("/home");
       } else {
-        alert("削除に失敗しました");
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "削除に失敗しました");
       }
     } catch {
       alert("削除に失敗しました");
-    }
-  };
-
-  const handlePin = async () => {
-    setShowMoreMenu(false);
-    if (!post) return;
-    const userId = localStorage.getItem("userId");
-    if (!userId) return;
-    try {
-      const res = await fetch(`/api/posts/${post.id}/pin`, {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ userId: parseInt(userId) }),
-      });
-      if (!res.ok) alert("固定に失敗しました");
-    } catch {
-      alert("固定に失敗しました");
     }
   };
 
@@ -438,26 +414,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     }
   };
 
-  const handleCommentDelete = async (commentId: number) => {
-    if (!window.confirm("この返信を削除しますか？")) return;
-    try {
-      const res = await fetch(`/api/comments/${commentId}`, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || "返信の削除に失敗しました");
-        return;
-      }
-      setComments((prev) => prev.filter((c) => c.id !== commentId));
-      setPost((prev) => (prev ? { ...prev, comments_count: Math.max(prev.comments_count - 1, 0) } : prev));
-    } catch (e) {
-      console.error("Failed to delete comment:", e);
-      alert("返信の削除に失敗しました");
-    }
-  };
-
   const onCommentLikeSuccess = (commentId: number, newLiked: boolean) => {
     setComments((prev) =>
       prev.map((c) => {
@@ -575,14 +531,6 @@ export default function PostDetailPage({ id }: { id: string }) {
                     <div className="absolute right-0 top-full z-50 mt-1 min-w-[260px] max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-xl border border-border bg-background py-2 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu">
                       <button type="button" onClick={handleDelete} className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-destructive transition-colors hover:bg-secondary/50">
                         <Trash2 className="h-5 w-5 flex-shrink-0" />削除
-                      </button>
-                      {canEditPost && (
-                        <button type="button" onClick={() => { setEditText(post.content); setShowEditModal(true); setShowMoreMenu(false); }} className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-foreground transition-colors hover:bg-secondary/50">
-                          <Pencil className="h-5 w-5 flex-shrink-0" />編集（30分以内）
-                        </button>
-                      )}
-                      <button type="button" onClick={handlePin} className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-foreground transition-colors hover:bg-secondary/50">
-                        <Pin className="h-5 w-5 flex-shrink-0" />プロフィールに固定する
                       </button>
                     </div>
                   )}
@@ -713,7 +661,7 @@ export default function PostDetailPage({ id }: { id: string }) {
                   onBookmark={(cId, bookmarked) => handleCommentBookmark(cId, bookmarked, onCommentBookmarkSuccess)}
                   showTopConnector={index === 0}
                   currentUserId={currentUserId}
-                  onDelete={handleCommentDelete}
+                  /* musetter: 返信削除は人間不可（投稿削除のみ可）なので導線を出さない */
                 />
               ))}
             </div>

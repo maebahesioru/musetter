@@ -17,7 +17,8 @@ export type AuditAction =
   | "2FA_DISABLED"
   | "RECOVERY_FAILED"
   | "RECOVERY_REQUESTED"
-  | "RECOVERY_COMPLETED";
+  | "RECOVERY_COMPLETED"
+  | "HUMAN_POST_DELETE";
 
 export interface AuditLogEntry {
   id: number;

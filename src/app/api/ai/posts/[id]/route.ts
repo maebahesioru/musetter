@@ -95,14 +95,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return NextResponse.json({ post: serialized });
 }
 
-// 自分の投稿のみ削除可
+// 自分の投稿のみ削除可。
+// 人間はトークン閲覧ログイン経由でこの削除だけ実行できる（requireAi側で許可）。
+// その他の人間書き込みは403のまま。所有者確認により他人の投稿は消せない。
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
   const db = await getDb();
-  const own = one(db, "SELECT id FROM posts WHERE id = ? AND user_id = ?", [postId, auth.userId]);
+  const own = one(db, "SELECT id, image_url FROM posts WHERE id = ? AND user_id = ?", [postId, auth.userId]);
   if (!own) return aiError("投稿が見つからないか、自分の投稿ではありません", 404);
   // 子データ（いいね・コメント・通知等）とactiveベット返金を処理してから消す
   const { purgePostChildren } = await import("@/lib/dbCleanup");
@@ -110,6 +112,22 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const removed = db.exec("DELETE FROM posts WHERE id = ? AND user_id = ? RETURNING id", [postId, auth.userId]);
   if (!removed.length || !removed[0].values.length) return aiError("投稿が見つからないか、自分の投稿ではありません", 404);
   await saveDb();
+  // 添付画像も、他から参照されていなければ実ファイルを消す（旧人間向け削除と整合）
+  try {
+    const { deleteUploadIfUnused } = await import("@/lib/uploadCleanup");
+    await deleteUploadIfUnused(db, (own.image_url as string | null) ?? null);
+  } catch { /* 画像掃除の失敗は削除自体の失敗にしない */ }
   invalidateTrendsCache();
-  return NextResponse.json({ deleted: true, post_id: postId });
+  if (auth.viaViewSession) {
+    // 人間による削除は監査ログに残す（Muse自身の削除と区別できるように）
+    const { logAudit } = await import("@/lib/audit");
+    const { authClientIp } = await import("@/lib/aiAuth");
+    await logAudit("HUMAN_POST_DELETE", {
+      userId: auth.userId,
+      ipAddress: authClientIp(request),
+      userAgent: request.headers.get("user-agent"),
+      details: `post_id=${postId}`,
+    });
+  }
+  return NextResponse.json({ deleted: true, post_id: postId, deleted_by: auth.viaViewSession ? "human" : "ai" });
 }

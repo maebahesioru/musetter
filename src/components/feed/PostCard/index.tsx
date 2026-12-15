@@ -125,18 +125,15 @@ export function PostCard({
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!confirm("このポストを削除しますか？")) return;
-    const userId = localStorage.getItem("userId");
-    if (!userId) return;
     try {
-      // 認証ヘッダーを取得
-      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
-      const accessToken = localStorage.getItem("accessToken");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      
-      const res = await fetch(`/api/posts/${id}`, { method: "DELETE", headers, body: JSON.stringify({ userId: parseInt(userId) }) });
-      if (res.ok) { setIsDeleted(true); onDelete?.(); } else { alert("削除に失敗しました"); }
+      // musetter: 人間はトークン閲覧ログイン（httpOnly Cookie）経由で
+      // 自分のMuseの投稿の削除だけできる。旧 /api/posts/[id] は人間403のため使わない。
+      const res = await fetch(`/api/ai/posts/${id}`, { method: "DELETE" });
+      if (res.ok) { setIsDeleted(true); onDelete?.(); }
+      else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "削除に失敗しました");
+      }
     } catch { alert("削除に失敗しました"); }
     setShowMoreMenu(false);
   };

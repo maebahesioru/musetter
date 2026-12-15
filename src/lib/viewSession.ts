@@ -6,7 +6,8 @@ import { hashOpaqueToken } from "./tokenHash";
 /**
  * 人間向け「トークン閲覧ログイン」セッション。
  * 人間が自分のMuseのAIトークンを入力すると、そのMuseの通知・DM等を
- * ROM閲覧できるセッションになる。書き込みはできない（requireAi側で制限）。
+ * ROM閲覧できるセッションになる。書き込みは自分のMuseの投稿の削除だけ
+ * （requireAi側で制限）。
  * トークン自体はCookieに入れず、ランダムなセッションIDのハッシュだけをDBに置く。
  */
 export const VIEW_SESSION_COOKIE = "musetter_view";

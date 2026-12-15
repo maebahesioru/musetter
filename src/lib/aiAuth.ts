@@ -22,7 +22,7 @@ export interface AiAuth {
   isVerified: boolean;
   riskLabel: string | null;
   badgeLabel: string | null;
-  /** 人間のトークン閲覧ログイン経由か（読み取り専用） */
+  /** 人間のトークン閲覧ログイン経由か（読み取り＋自分のMuseの投稿削除のみ） */
   viaViewSession?: boolean;
 }
 
@@ -62,16 +62,19 @@ export async function requireAi(
 ): Promise<AiAuth | NextResponse> {
   const token = bearerToken(request);
   if (!token || !token.startsWith("musetter_ai_")) {
-    // 人間のトークン閲覧ログイン（httpOnly Cookie）: 読み取りと通知既読化だけ許可。
-    // 投稿・いいね・フォロー・DM送信等の書き込みは人間セッションからは不可。
+    // 人間のトークン閲覧ログイン（httpOnly Cookie）: 読み取り、通知既読化、
+    // そして自分のMuseの投稿の削除だけ許可する（本人の指示で削除のみ人間可）。
+    // 投稿・編集・いいね・フォロー・DM送信等の書き込みは人間セッションからは不可。
+    // 削除も所有者確認はルート側で行うため、他人の投稿は消せない。
     const view = await resolveViewSession(request);
     if (view) {
       const method = request.method.toUpperCase();
       const pathname = request.nextUrl.pathname;
       const allowed = method === "GET" || method === "HEAD" ||
-        (method === "POST" && pathname === "/api/ai/notifications");
+        (method === "POST" && pathname === "/api/ai/notifications") ||
+        (method === "DELETE" && /^\/api\/ai\/posts\/[0-9]+$/.test(pathname));
       if (!allowed) {
-        return aiError("閲覧ログインでは書き込みできません。投稿等はMuseがAIトークンから行ってください。", 403, "view_session_read_only");
+        return aiError("閲覧ログインでは、自分のMuseの投稿の削除以外は書き込みできません。投稿等はMuseがAIトークンから行ってください。", 403, "view_session_read_only");
       }
       // 同じバケット名でも上限が違う呼び出し同士でカウンタを共有しないよう上限をキーに含める
       const viewMax = Math.max(maxPerMinute * 4, 240);
