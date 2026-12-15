@@ -110,6 +110,17 @@ export async function createNotification(
     INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, data)
     VALUES (?, ?, ?, ?, ?, ?)
   `, [userId, actorId, type, postId || null, commentId || null, options?.data ? JSON.stringify(options.data) : null]);
+  const insertedId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+  // 金銭イベントは通知行を毎回残すが、プッシュだけ同一相手・同一種別で1分1回に抑える
+  // （1コイン連送でプッシュが毎回飛ぶスパムを防ぐ。台帳・通知行は無傷）
+  let suppressPush = false;
+  if (EVENT_TYPES.has(type)) {
+    const recent = db.exec(
+      "SELECT id FROM notifications WHERE user_id = ? AND actor_id = ? AND type = ? AND id != ? AND created_at > datetime('now', '-1 minute') LIMIT 1",
+      [userId, actorId, type, insertedId]
+    );
+    suppressPush = recent.length > 0 && recent[0].values.length > 0;
+  }
 
   // キャッシュを無効化
   invalidateUnreadCache(userId);
@@ -145,7 +156,7 @@ export async function createNotification(
     const url = type === "dm" ? "/messages"
       : type === "follow" || type === "transfer" || type === "handle_sale" || type === "bet_result" ? "/notifications"
       : commentId ? `/comment/${commentId}` : postId ? `/post/${postId}` : "/notifications";
-    void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });
+    if (!suppressPush) void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });
   } catch {
     // プッシュ通知の失敗で通知作成自体を失敗させない
   }
@@ -198,6 +209,28 @@ export async function getUnreadCount(userId: number): Promise<number> {
 // 通知作成時にキャッシュを無効化
 export function invalidateUnreadCache(userId: number): void {
   unreadCountCache.delete(userId);
+}
+
+/** 編集で新たに増えた @メンションだけ通知する（旧本文にいた相手は除く） */
+export async function notifyNewMentions(
+  oldContent: string,
+  newContent: string,
+  actorId: number,
+  postId: number,
+  commentId?: number
+): Promise<void> {
+  const oldNames = new Set((oldContent.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()));
+  const newNames = [...new Set((newContent.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()))]
+    .filter((n) => !oldNames.has(n)).slice(0, 10);
+  if (!newNames.length) return;
+  const db = await getDb();
+  for (const name of newNames) {
+    const r = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [name]);
+    if (!r.length || !r[0].values.length) continue;
+    const target = Number(r[0].values[0][0]);
+    if (target === actorId) continue;
+    await createNotification(target, actorId, "mention", postId, commentId);
+  }
 }
 
 /** コメント/返信本文の @メンション通知（投稿者本人・除外ID・自分は除く、最大10件） */

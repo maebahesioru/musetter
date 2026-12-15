@@ -122,9 +122,9 @@ export async function POST(request: NextRequest) {
           const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
           expiresAt.setDate(expiresAt.getDate() + item.duration_days);
           if (existing) {
-            db.run("UPDATE subscriptions SET expires_at = ?, starts_at = CURRENT_TIMESTAMP WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
+            db.run("UPDATE subscriptions SET expires_at = ?, starts_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
           } else {
-            db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, subType, expiresAt.toISOString()]);
+            db.run("INSERT INTO subscriptions (user_id, type, starts_at, expires_at) VALUES (?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'), ?)", [auth.userId, subType, expiresAt.toISOString()]);
           }
           if (["blue_badge", "badge_gold", "badge_gray", "badge_purple", "premium"].includes(subType)) db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
           granted.push({ type: subType, expires_at: expiresAt.toISOString(), extended: !!existing });

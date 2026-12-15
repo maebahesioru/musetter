@@ -150,6 +150,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if (!added.length && typeof body.group_name !== "string") return aiError("add_members か group_name が必要です", 400);
   await saveDb();
+  // 追加された本人へ通知（dm種別は会話単位で1時間重複抑制される）
+  for (const uid of added) {
+    await createNotification(uid, auth.userId, "dm", undefined, undefined, { data: { conversation_id: id } });
+  }
   const participants = rows(db, `SELECT u.id, u.username, u.display_name, u.avatar_url
     FROM conversation_participants cp JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ?`, [id]);
   return NextResponse.json({ conversation_id: id, added_member_ids: added, group_name: groupName, participants });

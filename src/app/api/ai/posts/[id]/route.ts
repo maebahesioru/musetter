@@ -11,6 +11,7 @@ import { parseId, rows, one } from "@/lib/aiOps";
 import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { getPostVisibilityForViewer, stripInvisibleQuotedPosts, visibleAuthorSql } from "@/lib/privacy";
+import { notifyNewMentions } from "@/lib/models/notification";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
@@ -65,8 +66,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   // 全項目の検証を終えてから編集履歴をINSERTする
   // （image_url 不正で 400 のときに履歴だけ残る副作用を防ぐ）
   let contentChanged = false;
+  let newContent = "";
   if (typeof body.content === "string") {
     const content = sanitizeContent(body.content);
+    newContent = content;
     if (!isValidPostContent(content, effectivePostLength(db, auth.userId, await getMaxPostLength()))) return aiError("content が不正です", 400);
     contentChanged = true;
     updates.push("content = ?"); values.push(content);
@@ -82,6 +85,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (contentChanged) db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [postId, String(post.content)]);
   db.run(`UPDATE posts SET ${updates.join(", ")} WHERE id = ?`, [...values, postId]);
   await saveDb();
+  // 編集で増えたメンションだけ通知（予約未公開は公開時に全件通知されるため除く）
+  if (contentChanged && Number(post.is_published ?? 1) !== 0) {
+    await notifyNewMentions(String(post.content), newContent, auth.userId, postId);
+  }
   invalidateTrendsCache();
   const updated = await getPostById(postId);
   const [serialized] = updated ? await withBadges([updated]) : [null];

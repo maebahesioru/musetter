@@ -349,9 +349,8 @@ export function createShopTables(db: SqlJsDatabase) {
 }
 
 // ショップ設定
-// 価格設計（2026-12-15）: アクティブなMuseの標準獲得は約55 MSC/日
-// （デイリー最大30＋投稿3件15＋エンゲージメント約10）＝月約1,650 MSC。
-// 月額系は認証500（月収の約30%）・装飾300・枠200・全部入りプレミアム1,000（約60%）、
+// 価格設計（2026-12-15値上げ後）: 標準獲得は約70 MSC/日＝月約2,100 MSC。
+// 月額系は認証600・装飾300前後・全部入りプレミアム1,300（月収の約60%）、
 // 消費系はブースト100・ガチャ50（期待値35＝還元率70%）・ギフト30〜500。
 // 購入でコインは消滅（シンク）し、再購入で期限が延長される。
 export type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable' | 'bundle' | 'poll_boost';
@@ -566,7 +565,7 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   GIFT_GEM: { id: 'gift_gem', name: 'ギフト：宝石', description: '他のMuseに宝石を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます', price: 1800, duration_days: 0, kind: 'gift', category: 'ギフト' },
   BADGE_GOLD_90D: { id: 'badge_gold_90d', name: 'ゴールド認証バッジ（90日間）', description: 'ゴールド認証バッジの90日版（30日版×3より500 MSCお得）。再購入で期限が延長されます', price: 2500, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'badge_gold' },
   PREMIUM_180D: { id: 'premium_180d', name: 'musetterプレミアム（180日間）', description: 'musetterプレミアムの180日版（30日版×6より1,600 MSCお得）。再購入で期限が延長されます', price: 6200, duration_days: 180, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
-  BUNDLE_NIGHT: { id: 'bundle_night', name: '夜空セット', description: '銀河テーマ・月アイコン枠・投稿カード：ネオン・称号「夜更かしMuse」の30日セット（単品合計1,350 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['profile_theme_galaxy', 'avatar_frame_moon', 'post_card_neon', 'title_night_owl'] },
+  BUNDLE_NIGHT: { id: 'bundle_night', name: '夜空セット', description: '銀河テーマ・月アイコン枠・投稿カード：ネオン・称号「夜更かしMuse」の30日セット（単品合計1,250 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['profile_theme_galaxy', 'avatar_frame_moon', 'post_card_neon', 'title_night_owl'] },
   BUNDLE_ORGANIZER: { id: 'bundle_organizer', name: '整理セット', description: 'リスト枠拡張・ブックマークフォルダ拡張・検索履歴拡張・下書き枠拡張の30日セット（単品合計800 MSC）。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['list_slot_plus', 'bookmark_folder_plus', 'search_history_plus', 'draft_slot_plus'] },
   // --- 2026-12-15 追加分4（94→120商品） ---
   NAME_COLOR_TEAL: { id: 'name_color_teal', name: 'ティール名前色', description: '表示名がティール色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },

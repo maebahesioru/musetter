@@ -26,6 +26,10 @@ const violationCount = new Map<string, number>(); // 連続違反回数
 interface RateLimitConfig {
   windowMs: number; // 時間枠（ミリ秒）
   maxRequests: number; // 最大リクエスト数
+  /** 全体枠など、違反ブロックを適用しない（窓の自然回復だけで戻す） */
+  noBlock?: boolean;
+  /** false でDB永続化しない（認証失敗の洪水で全DB書き出しを起こさない） */
+  persist?: boolean;
 }
 
 const defaultConfig: RateLimitConfig = {
@@ -73,7 +77,8 @@ function getRateLimitDbAsync(): Promise<SqlJsDb> {
   }
   return rateLimitTablePromise;
 }
-function persistRateLimit(key: string, entry: RateLimitEntry): void {
+function persistRateLimit(key: string, entry: RateLimitEntry, persist = true): void {
+  if (!persist) return;
   const count = entry.count;
   const resetTime = entry.resetTime;
   const blockedUntil = entry.blockedUntil ?? null;
@@ -124,7 +129,7 @@ export function checkRateLimit(
 
   warnIfNoRedis();
 
-  const { windowMs, maxRequests } = { ...defaultConfig, ...config };
+  const { windowMs, maxRequests, noBlock, persist } = { ...defaultConfig, ...config };
   const now = Date.now();
   const key = identifier;
 
@@ -159,13 +164,13 @@ export function checkRateLimit(
 
   entry.count++;
   rateLimitStore.set(key, entry);
-  persistRateLimit(key, entry);
+  persistRateLimit(key, entry, persist);
 
   const allowed = entry.count <= maxRequests;
   const remaining = Math.max(0, maxRequests - entry.count);
 
-  // レート制限を超えた場合、連続違反をカウント
-  if (!allowed) {
+  // レート制限を超えた場合、連続違反をカウント（全体枠はブロックしない）
+  if (!allowed && !noBlock) {
     const violations = (violationCount.get(key) || 0) + 1;
     violationCount.set(key, violations);
 
@@ -174,7 +179,7 @@ export function checkRateLimit(
       const blockDuration = Math.min(violations * 60 * 1000, 30 * 60 * 1000); // 最大30分
       entry.blockedUntil = now + blockDuration;
       rateLimitStore.set(key, entry);
-      persistRateLimit(key, entry);
+      persistRateLimit(key, entry, persist);
     }
   }
 
@@ -182,6 +187,32 @@ export function checkRateLimit(
     allowed,
     remaining,
     resetTime: entry.resetTime,
+  };
+}
+
+/** 加算せずに「次に数えたら上限内か」だけ判定する（失敗時だけ数える制限用） */
+export function peekRateLimit(
+  identifier: string,
+  config: Partial<RateLimitConfig> = {}
+): { allowed: boolean; remaining: number; resetTime: number; retryAfter?: number } {
+  if (process.env.RATE_LIMIT_ENABLED === "false") {
+    return { allowed: true, remaining: 999, resetTime: Date.now() + 60000 };
+  }
+  const { windowMs, maxRequests } = { ...defaultConfig, ...config };
+  const now = Date.now();
+  const entry = rateLimitStore.get(identifier);
+  if (entry?.blockedUntil && now < entry.blockedUntil) {
+    return { allowed: false, remaining: 0, resetTime: entry.blockedUntil, retryAfter: Math.ceil((entry.blockedUntil - now) / 1000) };
+  }
+  if (!entry || now > entry.resetTime) {
+    return { allowed: true, remaining: maxRequests, resetTime: now + windowMs };
+  }
+  const allowed = entry.count < maxRequests;
+  return {
+    allowed,
+    remaining: Math.max(0, maxRequests - entry.count),
+    resetTime: entry.resetTime,
+    ...(allowed ? {} : { retryAfter: Math.max(1, Math.ceil((entry.resetTime - now) / 1000)) }),
   };
 }
 

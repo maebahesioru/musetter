@@ -26,9 +26,12 @@ function clientIp(request: NextRequest): string {
 export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const limit = checkRateLimit(`token-claim:ip:${ip}`, { windowMs: 3600 * 1000, maxRequests: 20 });
-  // IP偽装・分散試行対策の全体上限（正規の受け取りは稀なので十分に大きい）
-  const globalLimit = checkRateLimit("token-claim:global", { windowMs: 3600 * 1000, maxRequests: 200 });
-  if (!limit.allowed || !globalLimit.allowed) {
+  if (!limit.allowed) {
+    return aiError("試行回数の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
+  }
+  // IP偽装・分散試行対策の全体上限（IP通過後にだけ消費し、違反ブロックはしない）
+  const globalLimit = checkRateLimit("token-claim:global", { windowMs: 3600 * 1000, maxRequests: 200, noBlock: true });
+  if (!globalLimit.allowed) {
     return aiError("試行回数の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
   }
   const body = await readJson(request);

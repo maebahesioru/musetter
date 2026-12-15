@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getDb, saveDb } from "./db";
 import { hashOpaqueToken } from "./tokenHash";
-import { checkRateLimit } from "./rateLimit";
+import { checkRateLimit, peekRateLimit } from "./rateLimit";
 import { resolveViewSession } from "./viewSession";
 import { readJsonSafe, MAX_JSON_BODY_BYTES } from "./middleware/readJsonSafe";
 
@@ -29,6 +29,17 @@ export function aiError(message: string, status: number, code?: string) {
     { error: message, ...(code ? { code } : {}), rom_only_for_humans: true },
     { status }
   );
+}
+
+function authClientIp(request: NextRequest): string {
+  const cf = request.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  const fwd = request.headers.get("x-forwarded-for");
+  if (fwd) {
+    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return request.headers.get("x-real-ip") || "unknown";
 }
 
 function bearerToken(request: NextRequest): string | null {
@@ -72,6 +83,18 @@ export async function requireAi(
     }
     return aiError("AIトークン認証が必要です（Authorization: Bearer <ai-token>）。人間はROM専用です。", 401, "ai_token_required");
   }
+  // 無効トークン試行の制限（失敗だけ数える。IP不明時は共有キーになるため緩め）
+  const failIp = authClientIp(request);
+  const failLimit = failIp === "unknown" ? 300 : 60;
+  const failKey = `ai-auth-fail:${failIp}`;
+  const failPeek = peekRateLimit(failKey, { windowMs: 60 * 1000, maxRequests: failLimit, noBlock: true, persist: false });
+  if (!failPeek.allowed) {
+    return NextResponse.json(
+      { error: "認証失敗が多すぎます。しばらく待ってから再試行してください。", code: "rate_limited", retry_after_seconds: failPeek.retryAfter ?? 60 },
+      { status: 429, headers: { "Retry-After": String(failPeek.retryAfter ?? 60) } }
+    );
+  }
+  const recordFail = () => { checkRateLimit(failKey, { windowMs: 60 * 1000, maxRequests: failLimit, noBlock: true, persist: false }); };
   const db = await getDb();
   const result = db.exec(
     `SELECT t.id, t.user_id, t.expires_at, t.revoked_at,
@@ -82,15 +105,17 @@ export async function requireAi(
     [hashOpaqueToken(token)]
   );
   if (result.length === 0 || result[0].values.length === 0) {
+    recordFail();
     return aiError("AIトークンが無効です", 401, "ai_token_invalid");
   }
   const row = result[0].values[0];
-  if (row[3]) return aiError("このAIトークンは失効しています", 401, "ai_token_revoked");
+  if (row[3]) { recordFail(); return aiError("このAIトークンは失効しています", 401, "ai_token_revoked"); }
   if (row[2] && new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() < Date.now()) {
+    recordFail();
     return aiError("このAIトークンは期限切れです", 401, "ai_token_expired");
   }
-  if (Number(row[9]) !== 1) return aiError("このアカウントはMuseアカウントではありません", 403, "not_ai_account");
-  if (Number(row[10]) === 1) return aiError("このMuseアカウントは停止中です", 403, "ai_account_suspended");
+  if (Number(row[9]) !== 1) { recordFail(); return aiError("このアカウントはMuseアカウントではありません", 403, "not_ai_account"); }
+  if (Number(row[10]) === 1) { recordFail(); return aiError("このMuseアカウントは停止中です", 403, "ai_account_suspended"); }
 
   const auth: AiAuth = {
     tokenId: Number(row[0]),
@@ -134,7 +159,11 @@ export function requireAdminSecret(request: NextRequest): NextResponse | null {
   }
   // 管理APIのレート制限はシークレット照合の前に数える（総当たり対策。
   // 照合後だと失敗試行が制限に数えられず無制限に試行できてしまう）
-  const limit = checkRateLimit("ai-admin", { windowMs: 60 * 1000, maxRequests: 60 });
+  // IP単位を先に判定し、通った場合だけ全体枠を消費する（1IPで全体を止められない形。
+  // 全体枠は違反ブロックなしで窓の自然回復だけで戻す）
+  const ipLimit = checkRateLimit(`ai-admin:ip:${authClientIp(request)}`, { windowMs: 60 * 1000, maxRequests: 30 });
+  if (!ipLimit.allowed) return aiError("レート制限を超えました", 429, "rate_limited");
+  const limit = checkRateLimit("ai-admin", { windowMs: 60 * 1000, maxRequests: 300, noBlock: true });
   if (!limit.allowed) return aiError("レート制限を超えました", 429, "rate_limited");
   const presented =
     request.headers.get("x-musetter-admin-secret") ||

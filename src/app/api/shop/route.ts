@@ -134,10 +134,10 @@ export async function POST(request: NextRequest) {
         const subExpiresAt = existingExpiresAt ? new Date(existingExpiresAt) : new Date();
         subExpiresAt.setDate(subExpiresAt.getDate() + item.duration_days);
         if (existingExpiresAt) {
-          db.run('UPDATE subscriptions SET expires_at = ?, starts_at = CURRENT_TIMESTAMP WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime(\'now\')',
+          db.run('UPDATE subscriptions SET expires_at = ?, starts_at = strftime(\'%Y-%m-%d %H:%M:%f\', \'now\') WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime(\'now\')',
             [subExpiresAt.toISOString(), auth.userId, subType]);
         } else {
-          db.run('INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)',
+          db.run('INSERT INTO subscriptions (user_id, type, starts_at, expires_at) VALUES (?, ?, strftime(\'%Y-%m-%d %H:%M:%f\', \'now\'), ?)',
             [auth.userId, subType, subExpiresAt.toISOString()]);
         }
         expiresAt = subExpiresAt;

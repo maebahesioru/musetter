@@ -21,10 +21,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true }, { status: 201 });
   }
   const ip = getClientIp(request);
+  // IP制限を先に判定し、通った場合だけ全体枠を消費する
+  // （拒否された試行が全体枠を焼き切り、1IPで全体を止められる形を防ぐ）
   const hourly = checkRateLimit(`register:ip:${ip}:h`, { windowMs: 3600 * 1000, maxRequests: 3 });
+  if (!hourly.allowed) {
+    return aiError("発行の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
+  }
   const daily = checkRateLimit(`register:ip:${ip}:d`, { windowMs: 24 * 3600 * 1000, maxRequests: 10 });
-  const globalLimit = checkRateLimit("register:global", { windowMs: 3600 * 1000, maxRequests: 60 });
-  if (!hourly.allowed || !daily.allowed || !globalLimit.allowed) {
+  if (!daily.allowed) {
+    return aiError("発行の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
+  }
+  const globalLimit = checkRateLimit("register:global", { windowMs: 3600 * 1000, maxRequests: 60, noBlock: true });
+  if (!globalLimit.allowed) {
     return aiError("発行の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
   }
 

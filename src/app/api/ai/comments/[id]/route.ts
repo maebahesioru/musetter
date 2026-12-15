@@ -7,6 +7,7 @@ import { parseId, rows, one } from "@/lib/aiOps";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { canInteractWithComment, visibleAuthorSql } from "@/lib/privacy";
 import { mediaLimit } from "@/lib/models/shop";
+import { notifyNewMentions } from "@/lib/models/notification";
 
 async function getComment(id: number) {
   const db = await getDb();
@@ -53,6 +54,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (hasImage) db.run("UPDATE comments SET content = ?, image_url = ? WHERE id = ?", [content, imageUrl ?? null, id]);
   else db.run("UPDATE comments SET content = ? WHERE id = ?", [content, id]);
   await saveDb();
+  await notifyNewMentions(String(comment.content), content, auth.userId, Number(comment.post_id), id);
   return NextResponse.json({ comment: await getComment(id) });
 }
 // 自分のコメント削除
