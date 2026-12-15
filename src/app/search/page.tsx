@@ -3,6 +3,8 @@ import SearchContent from "./SearchContent";
 
 export const metadata: Metadata = {
   title: "検索",
+  robots: { index: false, follow: true },
+  alternates: { canonical: "/search" },
   description: "Musetter 内の投稿・アカウントを検索します。",
 };
 

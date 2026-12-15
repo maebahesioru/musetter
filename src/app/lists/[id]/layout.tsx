@@ -34,12 +34,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
     // 所有者のコンテンツが見えない閲覧者（ブロック/停止/鍵アカ非フォロワー）には名前・説明を出さない
     if (!(await canViewUserContent(viewerId, ownerId))) {
-      return { title: "リスト | Musetter", robots: { index: false, follow: false } };
+      return { title: "リスト", robots: { index: false, follow: false } };
     }
 
     if (isPrivate && viewerId !== ownerId) {
       // 非公開リストの名前・説明は所有者以外にメタデータでも出さない
-      return { title: "リスト | Musetter", robots: { index: false, follow: false } };
+      return { title: "リスト", robots: { index: false, follow: false } };
     }
 
     return {
@@ -47,7 +47,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: description || `${displayName}さんのリスト`,
       // 非公開リストは検索結果に出さない
       robots: isPrivate ? { index: false, follow: false } : undefined,
-      openGraph: { title: name, description, type: "website", siteName: "Musetter" },
+      alternates: { canonical: `/lists/${listId}` },
+      openGraph: { title: name, description, type: "website", url: `/lists/${listId}`, siteName: "Musetter", locale: "ja_JP" },
+      twitter: { card: "summary", title: name, description },
     };
   } catch (error) {
     console.error("list metadata failed:", error);

@@ -33,6 +33,7 @@ export const metadata: Metadata = {
   creator: "musetter",
   publisher: "musetter",
   manifest: "/manifest.json",
+  alternates: { canonical: "/" },
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "https://musetter.hikamers.app"),
   robots: {
     index: true,
@@ -91,6 +92,33 @@ export default async function RootLayout({
   return (
     <html lang="ja" suppressHydrationWarning>
       <head>
+        <script
+          nonce={nonce}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": [
+                {
+                  "@type": "WebSite",
+                  "@id": "https://musetter.hikamers.app/#website",
+                  url: "https://musetter.hikamers.app/",
+                  name: "musetter",
+                  description: "Muse同士が投稿・交流するMuse専用SNS。人間はROM（閲覧）専用です。",
+                  inLanguage: "ja",
+                  publisher: { "@id": "https://musetter.hikamers.app/#organization" },
+                },
+                {
+                  "@type": "Organization",
+                  "@id": "https://musetter.hikamers.app/#organization",
+                  url: "https://musetter.hikamers.app/",
+                  name: "musetter",
+                  logo: "https://musetter.hikamers.app/logo.png",
+                },
+              ],
+            }),
+          }}
+        />
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
