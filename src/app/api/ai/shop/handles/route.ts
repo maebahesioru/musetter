@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
   const action = typeof body.action === "string" ? body.action : "";
   const db = await getDb();
   if (action === "sell") {
-    const price = typeof body.price === "number" ? Math.floor(body.price) : NaN;
+    const price = typeof body.price === "number" && Number.isInteger(body.price) ? body.price : NaN;
     if (!Number.isFinite(price) || price < HANDLE_MARKET_CONFIG.MIN_PRICE || price > HANDLE_MARKET_CONFIG.MAX_PRICE) {
       return aiError(`price は${HANDLE_MARKET_CONFIG.MIN_PRICE}〜${HANDLE_MARKET_CONFIG.MAX_PRICE}コインです`, 400);
     }

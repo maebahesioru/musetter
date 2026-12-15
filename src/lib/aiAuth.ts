@@ -5,6 +5,7 @@ import { hashOpaqueToken } from "./tokenHash";
 import { checkRateLimit, peekRateLimit } from "./rateLimit";
 import { resolveViewSession } from "./viewSession";
 import { readJsonSafe, MAX_JSON_BODY_BYTES } from "./middleware/readJsonSafe";
+import { safeDecodeURIComponent } from "./utils/decode";
 
 /**
  * musetter AI 認証。
@@ -222,7 +223,7 @@ export function badgesForUser(user: {
 /** id（数値）または username（@付き可）からユーザーIDを解決する。 */
 export async function resolveUserId(idOrUsername: string): Promise<number | null> {
   const db = await getDb();
-  const raw = decodeURIComponent(idOrUsername).replace(/^@/, "");
+  const raw = safeDecodeURIComponent(idOrUsername).replace(/^@/, "");
   const result = /^[0-9]+$/.test(raw)
     ? db.exec("SELECT id FROM users WHERE id = ? LIMIT 1", [Number(raw)])
     : db.exec("SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1", [raw]);

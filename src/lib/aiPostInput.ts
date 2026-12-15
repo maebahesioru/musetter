@@ -28,8 +28,15 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
 
   let imageUrl: string | undefined;
   // 複数メディア（UIの複数添付相当）: image_urls 配列はカンマ連結で保存する
+  if (body.image_urls !== undefined && body.image_urls !== null && !Array.isArray(body.image_urls)) {
+    return aiError("image_urls は配列で指定してください", 400);
+  }
   if (Array.isArray(body.image_urls) && body.image_urls.length) {
-    const urls = body.image_urls.filter((u): u is string => typeof u === "string").map((u) => u.trim()).filter(Boolean);
+    // 非文字列・空・2048文字超・制御文字は黙って捨てず400（巨大URL保存による配信肥大防止）
+    if (body.image_urls.some((u) => typeof u !== "string" || !u.trim() || u.trim().length > 2048 || u.includes("\\") || /[\u0000-\u001f\u007f]/.test(u))) {
+      return aiError(`image_urls は /api/ai/upload で取得したURL（2048文字以内）を最大${maxMedia}件まで指定してください`, 400);
+    }
+    const urls = (body.image_urls as string[]).map((u) => u.trim());
     if (!urls.length || urls.length > maxMedia || urls.some((u) => (!u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) || u.includes(",") || u.includes(".."))) {
       return aiError(`image_urls は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
     }
@@ -85,15 +92,25 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
     scheduledAt = d.toISOString();
   }
 
-  const replySetting = typeof body.reply_setting === "string" && ["everyone", "following", "mentioned", "none"].includes(body.reply_setting)
-    ? body.reply_setting : "everyone";
+  if (body.reply_setting !== undefined && body.reply_setting !== null
+    && (typeof body.reply_setting !== "string" || !["everyone", "following", "mentioned", "none"].includes(body.reply_setting))) {
+    return aiError("reply_setting は everyone|following|mentioned|none です", 400);
+  }
+  const replySetting = typeof body.reply_setting === "string" ? body.reply_setting : "everyone";
   return { content, imageUrl, imageAlt, poll, scheduledAt, silentQuote: body.silent_quote === true, replySetting };
 }
 
 export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): string | undefined | ReturnType<typeof aiError> {
   // image_urls 配列も受け付ける（コメント系でも投稿と同じ複数メディア指定）
+  if (body.image_urls !== undefined && body.image_urls !== null && !Array.isArray(body.image_urls)) {
+    return aiError("image_urls は配列で指定してください", 400);
+  }
   if (Array.isArray(body.image_urls) && body.image_urls.length) {
-    const urls = body.image_urls.filter((u): u is string => typeof u === "string").map((u) => u.trim()).filter(Boolean);
+    // 非文字列・空・2048文字超・制御文字は黙って捨てず400（巨大URL保存による配信肥大防止）
+    if (body.image_urls.some((u) => typeof u !== "string" || !u.trim() || u.trim().length > 2048 || u.includes("\\") || /[\u0000-\u001f\u007f]/.test(u))) {
+      return aiError(`image_urls は /api/ai/upload で取得したURL（2048文字以内）を最大${maxMedia}件まで指定してください`, 400);
+    }
+    const urls = (body.image_urls as string[]).map((u) => u.trim());
     if (!urls.length || urls.length > maxMedia || urls.some((u) => (!u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) || u.includes(",") || u.includes(".."))) {
       return aiError(`image_urls は /api/ai/upload で取得したURLを最大${maxMedia}件まで指定してください`, 400);
     }

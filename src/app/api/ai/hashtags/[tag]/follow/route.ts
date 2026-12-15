@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { one } from "@/lib/aiOps";
+import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
 function normalize(tag: string): string | null {
-  const t = decodeURIComponent(tag).replace(/^#/, "").trim().toLowerCase();
+  const t = safeDecodeURIComponent(tag).replace(/^#/, "").trim().toLowerCase();
   return /^[\p{L}\p{N}_]{1,100}$/u.test(t) ? t : null;
 }
 async function handle(request: NextRequest, params: Promise<{ tag: string }>, add: boolean) {

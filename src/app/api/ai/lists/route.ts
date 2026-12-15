@@ -61,7 +61,9 @@ export async function POST(request: NextRequest) {
   const name = sanitizeContent(typeof body.name === "string" ? body.name : "").trim();
   if (!name) return aiError("name が必要です", 400);
   if (name.length > 100) return aiError("name は100文字以内です", 400);
+  if (body.description !== undefined && body.description !== null && typeof body.description !== "string") return aiError("description が不正です", 400);
   if (typeof body.description === "string" && sanitizeContent(body.description).length > 500) return aiError("description は500文字以内です", 400);
+  if (body.is_private !== undefined && body.is_private !== null && typeof body.is_private !== "boolean") return aiError("is_private は boolean で指定してください", 400);
   if (Array.isArray(body.member_usernames) && body.member_usernames.length > 100) return aiError("member_usernames は最大100件です", 400);
   const coverImageUrl = parseAiUploadUrl(body.cover_image_url);
   if (body.cover_image_url !== undefined && body.cover_image_url !== null && body.cover_image_url !== "" && !coverImageUrl) return aiError("cover_image_url が不正です（アップロード済みURLを2048文字以内で指定してください）", 400);

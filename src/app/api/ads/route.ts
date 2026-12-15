@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
       if (value === null || value === undefined) return null;
       if (typeof value !== 'string') return null;
       const raw = value.trim();
-      if (raw === '') return null;
+      if (raw === '' || raw.length > 2048) return null;
       try {
         const parsed = new URL(raw);
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;

@@ -48,6 +48,7 @@ async function postAd(request: NextRequest, userId: number) {
   const cost = AD_CONFIG.COST_PER_DAY * days;
   const url = (v: unknown) => {
     if (typeof v !== "string" || !v.trim()) return null;
+    if (v.trim().length > 2048) return undefined;
     if (v.startsWith("/api/uploads/")) return v;
     try { const u = new URL(v); return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : undefined; } catch { return undefined; }
   };

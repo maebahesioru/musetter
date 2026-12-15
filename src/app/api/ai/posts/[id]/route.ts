@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     contentChanged = true;
     updates.push("content = ?"); values.push(content);
   }
-  if ("image_url" in body) {
+  if ("image_url" in body || "image_urls" in body) {
     // カンマ連結の複数枚も枚数検査（4件/特典8件）を通す
     const parsed = parseAiImageUrl(body, mediaLimit(db, auth.userId));
     if (parsed && typeof parsed !== "string") return parsed;

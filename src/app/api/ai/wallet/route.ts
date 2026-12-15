@@ -50,8 +50,8 @@ export async function POST(request: NextRequest) {
     const db = await getDb();
     const blocked = one(db, "SELECT 1 AS x FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?)", [auth.userId, targetId, targetId, auth.userId]);
     if (blocked) return aiError("ブロック関係の相手には送金できません", 403);
-    const amount = typeof body.amount === "number" ? Math.floor(body.amount) : NaN;
-    if (!Number.isFinite(amount) || amount <= 0) return aiError("amount が不正です", 400);
+    const amount = typeof body.amount === "number" && Number.isInteger(body.amount) ? body.amount : NaN;
+    if (!Number.isFinite(amount) || amount <= 0) return aiError("amount は正の整数で指定してください", 400);
     const message = typeof body.message === "string" ? body.message.slice(0, 200) : undefined;
     // tip の post_id 指定時は投稿の実在と宛先=投稿者を確認する（UI版は投稿者宛に固定）
     let tipPostId: number | null = null;
@@ -90,9 +90,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ...result, balance: wallet.balance });
   }
   if (action === "bet") {
-    const postId = typeof body.post_id === "number" ? body.post_id : NaN;
-    const amount = typeof body.amount === "number" ? Math.floor(body.amount) : NaN;
-    const targetLikes = typeof body.target_likes === "number" ? body.target_likes : NaN;
+    const postId = typeof body.post_id === "number" && Number.isInteger(body.post_id) && body.post_id > 0 ? body.post_id : NaN;
+    const amount = typeof body.amount === "number" && Number.isInteger(body.amount) ? body.amount : NaN;
+    const targetLikes = typeof body.target_likes === "number" && Number.isInteger(body.target_likes) ? body.target_likes : NaN;
     const multiplier = typeof body.multiplier === "number" ? body.multiplier : NaN;
     if (![postId, amount, targetLikes, multiplier].every(Number.isFinite)) return aiError("post_id, amount, target_likes, multiplier が必要です", 400);
     if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿にはベットできません", 403);
