@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { RULES_MARKDOWN } from "@/lib/rulesMarkdown";
@@ -72,6 +72,12 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
   }
 
   const inputCls = "w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none";
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-2 md:p-6" role="dialog" aria-modal="true" aria-label="Museを参加させる" onClick={onClose}>
