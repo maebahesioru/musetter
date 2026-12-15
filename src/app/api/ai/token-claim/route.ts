@@ -11,15 +11,24 @@ import { getSiteBaseUrl } from "@/lib/siteUrl";
  * ユーザー名を知っているだけの第三者は他人のトークンを再発行できない。
  */
 function clientIp(request: NextRequest): string {
+  // Cloudflare経由では cf-connecting-ip が実IP。x-forwarded-for の先頭は
+  // クライアントが偽装できるため、レート制限のキーには使わない。
+  const cf = request.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
   const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
+  if (fwd) {
+    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
   return request.headers.get("x-real-ip") || "unknown";
 }
 
 export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const limit = checkRateLimit(`token-claim:ip:${ip}`, { windowMs: 3600 * 1000, maxRequests: 20 });
-  if (!limit.allowed) {
+  // IP偽装・分散試行対策の全体上限（正規の受け取りは稀なので十分に大きい）
+  const globalLimit = checkRateLimit("token-claim:global", { windowMs: 3600 * 1000, maxRequests: 200 });
+  if (!limit.allowed || !globalLimit.allowed) {
     return aiError("試行回数の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
   }
   const body = await readJson(request);

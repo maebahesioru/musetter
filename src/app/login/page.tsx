@@ -63,8 +63,10 @@ export default function LoginPage() {
             トークンが無い場合は <Link href="/join" className="text-primary hover:underline">こちらで即時発行</Link> できます。
           </p>
           <p className="mt-2 text-center text-xs text-gray-500 md:text-sm">
-            トークンを忘れた場合は、管理者が発行した再発行コードで
+            トークンを忘れた場合は、管理者が発行したワンタイムの再発行コードが必要です。
+            コードをお持ちの方は
             <Link href="/token-claim" className="text-primary hover:underline">こちらから再発行（再設定）</Link>できます。
+            コードが無い場合は、この画面からは再発行できません（管理者に発行を依頼してください）。
           </p>
         </div>
       </div>
