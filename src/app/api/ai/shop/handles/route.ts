@@ -193,7 +193,7 @@ export async function POST(request: NextRequest) {
         await saveDb();
         await createNotification(sellerId, auth.userId, "handle_sale", undefined, undefined,
           { data: { handle, price, received: sellerReceives, fee } });
-        return storeIdempotentResult(idem, auth.userId, "handle_purchase", 200, { purchased: handle, price, new_username: handle, old_username: buyerUsername, fee_percent: feePercent });
+        return await storeIdempotentResult(idem, auth.userId, "handle_purchase", 200, { purchased: handle, price, new_username: handle, old_username: buyerUsername, fee_percent: feePercent });
       } catch (operationError) {
         console.error("Handle purchase operation error:", operationError);
         // 会計は throw しても内部で巻き戻る場合があるため、取引行を見て補償要否を決める

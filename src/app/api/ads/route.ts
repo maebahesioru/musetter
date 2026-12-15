@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
       throw insertError;
     }
     
-    return storeIdempotentResult(idem, userIdNum, 'ad_create', 201, {
+    return await storeIdempotentResult(idem, userIdNum, 'ad_create', 201, {
       success: true,
       adId,
       cost,

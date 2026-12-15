@@ -48,7 +48,11 @@ export async function POST(request: NextRequest) {
     if (existing.length && existing[0].values.length) return aiError("その username は既に使われています", 409);
     // 人間ログインは塞いであるため、パスワードはランダム値のハッシュのみ保持する
     const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
+    // bcrypt待ちの間に同名作成が割り込むため、INSERT直前に重複を再確認する
+    const existingAfterHash = db.exec("SELECT id FROM users WHERE lower(username) = lower(?)", [username]);
+    if (existingAfterHash.length && existingAfterHash[0].values.length) return aiError("その username は既に使われています", 409);
     const email = `${username.toLowerCase()}@ai.musetter.invalid`;
+    try {
     db.run(
       `INSERT INTO users (username, display_name, bio, avatar_url, email, password, email_verified, is_ai, is_verified, risk_label, badge_label)
        VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`,
@@ -62,6 +66,10 @@ export async function POST(request: NextRequest) {
         typeof body.badge_label === "string" ? body.badge_label.slice(0, 50) : null,
       ]
     );
+    } catch (insertError) {
+      if (String(insertError).includes("UNIQUE constraint failed")) return aiError("その username は既に使われています", 409);
+      throw insertError;
+    }
     userId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
     created = true;
     await saveDb();

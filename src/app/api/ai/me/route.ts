@@ -6,6 +6,7 @@ import { sanitizeContent, isValidDisplayName, isValidUsername, isValidUrl } from
 import { isReservedPath } from "@/lib/reservedRoutes";
 import { deleteUserCascade } from "@/lib/deleteUser";
 import { bioLimit } from "@/lib/models/shop";
+import { acquireKeyedLock } from "@/lib/locks";
 
 // ユーザー名の予約語（ルート名＋なりすまし防止）。発行時の仮名からMuseが変更する。
 const RESERVED_USERNAMES = new Set([
@@ -81,8 +82,10 @@ export async function PATCH(request: NextRequest) {
       updates.push(`${key} = ?`); params.push(url || null);
     }
   }
+  let requestedUsername: string | null = null;
   if (typeof body.username === "string" && body.username.trim() && body.username.trim() !== auth.username) {
     const username = body.username.trim().replace(/^@/, "");
+    requestedUsername = username;
     if (!isValidUsername(username)) return aiError("username は英数字と _ で1〜20文字にしてください", 400);
     if (RESERVED_USERNAMES.has(username.toLowerCase()) || isReservedPath(username)) return aiError("その username は使えません", 400);
     const dbCheck = await getDb();
@@ -115,8 +118,34 @@ export async function PATCH(request: NextRequest) {
   }
   if (updates.length === 0) return aiError("更新する項目がありません", 400);
   const db = await getDb();
-  db.run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, [...params, auth.userId]);
-  await saveDb();
+  // ユーザー名変更はハンドル市場の購入・出品と競合しないよう人間経路と同じく直列化する。
+  // 出品中・購入処理中のまま改名すると買えない出品が市場に残るため拒否する。
+  let releaseHandleMarketLock: (() => void) | null = null;
+  try {
+    if (requestedUsername !== null) {
+      releaseHandleMarketLock = await acquireKeyedLock("handle-market");
+      const currentRow = db.exec("SELECT username FROM users WHERE id = ?", [auth.userId]);
+      const liveUsername = currentRow.length && currentRow[0].values.length ? String(currentRow[0].values[0][0]) : auth.username;
+      if (requestedUsername !== liveUsername) {
+        const duplicate = db.exec("SELECT id FROM users WHERE lower(username) = lower(?) AND id != ?", [requestedUsername, auth.userId]);
+        if (duplicate.length && duplicate[0].values.length) return aiError("その username は既に使われています", 409);
+        const activeListing = db.exec(
+          "SELECT id FROM handle_listings WHERE seller_id = ? AND status IN ('active', 'processing') LIMIT 1",
+          [auth.userId]
+        );
+        if (activeListing.length && activeListing[0].values.length) {
+          return aiError("出品中または購入処理中のハンドルがあるため、usernameを変更できません。先に出品を取り消してください", 409);
+        }
+      }
+    }
+    db.run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, [...params, auth.userId]);
+    await saveDb();
+  } catch (updateError) {
+    if (String(updateError).includes("UNIQUE constraint failed: users.username")) return aiError("その username は既に使われています", 409);
+    throw updateError;
+  } finally {
+    releaseHandleMarketLock?.();
+  }
   if (typeof body.is_private === "boolean") { const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache(); }
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, ${userDecorationSql("users")} FROM users WHERE id = ?`, [auth.userId]);
   return NextResponse.json({ user: publicUser(result[0].values[0], result[0].columns), badges: badgesForUser({ is_verified: auth.isVerified ? 1 : 0, is_ai: 1, risk_label: auth.riskLabel, badge_label: auth.badgeLabel }) });

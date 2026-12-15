@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
           granted.push({ type: subType, expires_at: expiresAt.toISOString(), extended: !!existing });
         }
         await saveDb();
-        return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, expires_at: granted[0]?.expires_at, extended: granted[0]?.extended ?? false, granted });
+        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, expires_at: granted[0]?.expires_at, extended: granted[0]?.extended ?? false, granted });
       }
 
       if (item.kind === "boost" && boostPostId) {
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
         base.setHours(base.getHours() + 24 * item.duration_days);
         db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [base.toISOString(), boostPostId]);
         await saveDb();
-        return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, post_id: boostPostId, boosted_until: base.toISOString() });
+        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, post_id: boostPostId, boosted_until: base.toISOString() });
       }
 
       if (item.kind === "poll_boost" && boostPostId) {
@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
         boostBase.setHours(boostBase.getHours() + 24 * item.duration_days);
         db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [boostBase.toISOString(), boostPostId]);
         await saveDb();
-        return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, post_id: boostPostId, poll_ends_at: endsBase.toISOString(), boosted_until: boostBase.toISOString() });
+        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, post_id: boostPostId, poll_ends_at: endsBase.toISOString(), boosted_until: boostBase.toISOString() });
       }
 
       if (item.kind === "gacha") {
@@ -178,7 +178,7 @@ export async function POST(request: NextRequest) {
         }
         await addCoins(auth.userId, prize, SHOP_TRANSACTION_TYPES.GACHA_PRIZE, `${item.name}当選 ${prize} MSC`);
         const after = await getOrCreateWallet(auth.userId);
-        return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, prize, balance: after.balance });
+        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, prize, balance: after.balance });
       }
 
       if (item.kind === "gift" && giftTarget) {
@@ -186,13 +186,13 @@ export async function POST(request: NextRequest) {
           [auth.userId, giftTarget.id, item.id, item.price]);
         await saveDb();
         await createNotification(giftTarget.id, auth.userId, "gift", undefined, undefined, { data: { item_id: item.id, price: item.price } });
-        return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, gifted_to: giftTarget.username });
+        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, gifted_to: giftTarget.username });
       }
 
       // consumable: ユーザー名変更パス
       db.run("UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?", [auth.userId]);
       await saveDb();
-      return storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, effect: "username_change_limit_reset" });
+      return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, effect: "username_change_limit_reset" });
     } catch {
       await refundSpentCoins(auth.userId, item.price, "refund", `${item.name}購入失敗の返金`, undefined, undefined, { lockedAmount: spend.lockedSpent });
       return aiError("購入処理に失敗しました。コインは返金されました", 500);

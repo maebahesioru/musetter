@@ -397,7 +397,7 @@ export async function POST(request: NextRequest) {
             { data: { handle: handleUsername, price: handlePrice, received: sellerReceives, fee: platformFee } });
         }
 
-        return storeIdempotentResult(idem, auth.userId, 'handle_purchase', 200, {
+        return await storeIdempotentResult(idem, auth.userId, 'handle_purchase', 200, {
           success: true,
           message: `ハンドル「@${handleUsername}」を購入しました！あなたの新しいユーザー名は @${handleUsername} です。`,
           newUsername: handleUsername,

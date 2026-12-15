@@ -65,7 +65,7 @@ async function postAd(request: NextRequest, userId: number) {
       [auth.userId, content, imageUrl, linkUrl, cost, endsAt.toISOString()]);
     const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
     await saveDb();
-    return storeIdempotentResult(idem, auth.userId, "ad_create", 201, { ad: { id, content, cost, ends_at: endsAt.toISOString() } });
+    return await storeIdempotentResult(idem, auth.userId, "ad_create", 201, { ad: { id, content, cost, ends_at: endsAt.toISOString() } });
   } catch {
     await refundSpentCoins(auth.userId, cost, "ad_refund", `広告作成失敗の返金（${days}日間）`, undefined, undefined, { lockedAmount: spend.lockedSpent });
     return aiError("広告作成に失敗しました。コインは返金されました", 500);

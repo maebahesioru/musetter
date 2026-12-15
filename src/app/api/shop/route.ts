@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    return storeIdempotentResult(idem, auth.userId, 'shop_purchase', 200, {
+    return await storeIdempotentResult(idem, auth.userId, 'shop_purchase', 200, {
       success: true,
       message: `${item.name}を購入しました！`,
       expiresAt: expiresAt.toISOString(),
