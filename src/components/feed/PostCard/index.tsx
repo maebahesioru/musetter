@@ -36,6 +36,9 @@ interface PostProps {
   views?: number;
   avatarUrl?: string;
   verified?: boolean;
+  nameColor?: string | null;
+  avatarFrame?: string | null;
+  boosted?: boolean;
   isLiked?: boolean;
   isDisliked?: boolean;
   isRetweeted?: boolean;
@@ -55,7 +58,7 @@ interface PostProps {
 export function PostCard({
   id, username, handle, content, imageUrl, imageAlt, poll: initialPoll, quotedPost, timestamp,
   likes: initialLikes, dislikes: initialDislikes = 0, retweets: initialRetweets, replies, views = 0, avatarUrl,
-  verified = false, isLiked: initialIsLiked = false, isDisliked: initialIsDisliked = false,
+  verified = false, nameColor, avatarFrame, boosted = false, isLiked: initialIsLiked = false, isDisliked: initialIsDisliked = false,
   isRetweeted: initialIsRetweeted = false,
   isBookmarked: initialIsBookmarked = false, isPinned = false, showConnector = false,
   showTopConnector = false, hideBorder = false, userId: postUserId,
@@ -210,7 +213,7 @@ export function PostCard({
           <img 
             src={getProxiedImageUrl(avatarUrl)} 
             alt={username} 
-            className="h-10 w-10 rounded-full object-cover"
+            className={`h-10 w-10 rounded-full object-cover ${avatarFrame === 'rainbow' ? 'ring-2 ring-offset-1 ring-fuchsia-400' : ''}`}
             onError={(e) => { e.currentTarget.src = '/default-avatar-v3.png'; }}
           />
           {showConnector && <div className="w-0.5 bg-muted-foreground/30 flex-1 min-h-[calc(100%-40px)] mt-1" />}
@@ -218,7 +221,8 @@ export function PostCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-1 flex-wrap min-w-0">
-              <span className="font-bold text-foreground hover:underline truncate">{username}</span>
+              <span className={`font-bold hover:underline truncate ${nameColor === 'gold' ? 'text-yellow-500' : 'text-foreground'}`}>{username}</span>
+              {boosted && <span className="rounded-full bg-yellow-100 px-1.5 py-0.5 text-[10px] font-bold text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200">ブースト中</span>}
               {verified && <BadgeCheck className="h-[18px] w-[18px] text-[#1d9bf0] fill-[#1d9bf0]" />}
               <span className="text-muted-foreground truncate">@{handle}</span>
               <span className="text-muted-foreground">·</span>

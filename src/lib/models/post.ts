@@ -31,6 +31,9 @@ export interface PostWithUser extends Post {
   display_name: string;
   avatar_url: string | null;
   is_verified?: number;
+  name_color?: string | null;
+  avatar_frame?: string | null;
+  boosted_until?: string | null;
   quoted_post?: QuotedPost | null;
   // リポスト情報
   reposted_by_user_id?: number;
@@ -225,6 +228,7 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
   }
 
   const spamScoreCol = hasSpamScore ? 'COALESCE(posts.spam_score, 0)' : '0';
+  try { db.run('ALTER TABLE posts ADD COLUMN boosted_until DATETIME'); } catch { /* 既存 */ }
   
   // フォロー中フィルターでリポストも含める場合はUNION ALLを使用
   if (options?.followingUserIds?.length) {
@@ -256,6 +260,9 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
           posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
           posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
           users.username, users.display_name, users.avatar_url, users.is_verified,
+          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END as name_color,
+          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END as avatar_frame,
+          posts.boosted_until,
           NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
           posts.created_at as sort_time,
           'post' as item_type
@@ -274,6 +281,9 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
           posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
           posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
           post_users.username, post_users.display_name, post_users.avatar_url, post_users.is_verified,
+          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = post_users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END as name_color,
+          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = post_users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END as avatar_frame,
+          posts.boosted_until,
           retweets.user_id as reposted_by_user_id, 
           repost_users.username as reposted_by_username, 
           repost_users.display_name as reposted_by_display_name,
@@ -356,12 +366,16 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
       posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
       posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
       users.username, users.display_name, users.avatar_url, users.is_verified,
+      CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END as name_color,
+          CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END as avatar_frame,
+      posts.boosted_until,
       NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
       posts.created_at as sort_time
     FROM posts
     JOIN users ON posts.user_id = users.id
     WHERE ${whereClause}
-    ORDER BY posts.created_at DESC, posts.id DESC
+    ORDER BY CASE WHEN posts.boosted_until IS NOT NULL AND datetime(posts.boosted_until) > datetime('now') THEN 0 ELSE 1 END,
+      posts.created_at DESC, posts.id DESC
     LIMIT ? OFFSET ?
   `, [...params, limit, offset]);
   
@@ -523,6 +537,20 @@ async function doCreatePost(
   
   // 予約投稿かどうか
   const isPublished = scheduledAt ? 0 : 1;
+
+  // 予約投稿の上限（通常10件、ショップの予約枠拡張／プレミアムで50件）
+  if (scheduledAt) {
+    const { scheduledLimit } = await import("./shop");
+    const limit = scheduledLimit(db, userId);
+    const countResult = db.exec(
+      "SELECT COUNT(*) FROM posts WHERE user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL",
+      [userId]
+    );
+    const count = countResult.length ? Number(countResult[0].values[0][0]) : 0;
+    if (count >= limit) {
+      throw new Error(`予約投稿は${limit}件までです。ショップの「予約投稿枠拡張」で50件まで増やせます`);
+    }
+  }
   
   // spam_scoreカラムが存在するか確認し、なければ追加
   try {

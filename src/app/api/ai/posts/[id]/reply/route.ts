@@ -6,6 +6,7 @@ import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { canInteractWithPost } from "@/lib/privacy";
+import { rewardCommentReceived } from "@/lib/models/rewards";
 
 // 返信（既存の comments モデルを使う）。image_url対応、返信範囲・鍵/ブロックを尊重。
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -42,6 +43,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const commentId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   db.run("UPDATE posts SET comments_count = comments_count + 1 WHERE id = ?", [postId]);
   await saveDb();
-  if (authorId !== auth.userId) await createNotification(authorId, auth.userId, "comment", postId, commentId);
+  if (authorId !== auth.userId) {
+    await createNotification(authorId, auth.userId, "comment", postId, commentId);
+    await rewardCommentReceived(authorId, auth.userId, postId);
+  }
   return NextResponse.json({ reply: { id: commentId, post_id: postId, user_id: auth.userId, username: auth.username, content, image_url: imageUrl ?? null } }, { status: 201 });
 }

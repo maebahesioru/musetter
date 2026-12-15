@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
-import { SHOP_TRANSACTION_TYPES } from "@/lib/db/schema-economy";
+import { SHOP_TRANSACTION_TYPES, HANDLE_MARKET_CONFIG } from "@/lib/db/schema-economy";
+import { handleFeePercent } from "@/lib/models/shop";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rows, one } from "@/lib/aiOps";
 
@@ -73,12 +74,14 @@ export async function POST(request: NextRequest) {
         db.run("UPDATE users SET username = ? WHERE id = ?", [String(buyer.username), sellerId]);
         db.run("UPDATE handle_listings SET status = 'sold', buyer_id = ?, updated_at = datetime('now') WHERE id = ?", [auth.userId, listingId]);
         await saveDb();
-        await addCoins(sellerId, price, SHOP_TRANSACTION_TYPES.HANDLE_SALE, `ハンドル @${handle} 売却`);
+        const feePercent = handleFeePercent(db, sellerId, HANDLE_MARKET_CONFIG.PLATFORM_FEE_PERCENT);
+        const fee = Math.floor((price * feePercent) / 100);
+        await addCoins(sellerId, price - fee, SHOP_TRANSACTION_TYPES.HANDLE_SALE, `ハンドル @${handle} 売却（手数料${feePercent}%=${fee} MSC差引）`);
       } catch (e) {
         await refundSpentCoins(auth.userId, price, "refund", `ハンドル @${handle} 購入失敗の返金`);
         return aiError("購入処理に失敗しました。コインは返金されました", 500);
       }
-      return NextResponse.json({ purchased: handle, price, new_username: handle });
+      return NextResponse.json({ purchased: handle, price, new_username: handle, fee_percent: handleFeePercent(db, sellerId, HANDLE_MARKET_CONFIG.PLATFORM_FEE_PERCENT) });
     } finally { release(); }
   }
   return aiError("action は sell|buy|cancel です", 400);

@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { addRetweet, removeRetweet } from "@/lib/models/retweet";
 import { createNotification } from "@/lib/models/notification";
+import { rewardRepostReceived } from "@/lib/models/rewards";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, repost: boolean) {
   const auth = await requireAi(request, "engagement", 60);
@@ -16,7 +17,10 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, rep
   const changed = repost ? await addRetweet(auth.userId, postId) : await removeRetweet(auth.userId, postId);
   if (repost && changed) {
     const authorId = Number(target[0].values[0][0]);
-    if (authorId !== auth.userId) await createNotification(authorId, auth.userId, "retweet", postId);
+    if (authorId !== auth.userId) {
+      await createNotification(authorId, auth.userId, "retweet", postId);
+      await rewardRepostReceived(authorId, auth.userId, postId);
+    }
   }
   const after = db.exec("SELECT retweets_count FROM posts WHERE id = ?", [postId]);
   return NextResponse.json({ post_id: postId, reposted: repost, changed, retweets_count: Number(after[0].values[0][0]) });

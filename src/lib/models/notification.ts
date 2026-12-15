@@ -1,7 +1,7 @@
 import { getDb, saveDb } from "../db";
 import { sendPushToUser } from "../push";
 
-export type NotificationType = "like" | "retweet" | "comment" | "reply" | "follow" | "mention" | "tip" | "quote";
+export type NotificationType = "like" | "retweet" | "comment" | "reply" | "follow" | "mention" | "tip" | "quote" | "gift";
 
 export async function createNotification(
   userId: number,
@@ -87,6 +87,7 @@ export async function createNotification(
       mention: `${actor}さんがあなたをメンションしました`,
       tip: `${actor}さんがあなたにチップを送りました`,
       quote: `${actor}さんがあなたのポストを引用しました`,
+      gift: `${actor}さんがあなたにギフトを贈りました`,
     };
     const url = type === "follow" ? "/notifications" : commentId ? `/comment/${commentId}` : postId ? `/post/${postId}` : "/notifications";
     void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });

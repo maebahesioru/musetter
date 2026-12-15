@@ -18,7 +18,7 @@ export async function expireStaleBlueBadges(): Promise<number> {
       AND NOT EXISTS (
         SELECT 1 FROM subscriptions s
         WHERE s.user_id = users.id
-          AND s.type = 'blue_badge'
+          AND s.type IN ('blue_badge', 'premium')
           AND datetime(s.expires_at) > datetime('now')
       )
       AND NOT EXISTS (

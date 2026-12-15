@@ -7,6 +7,7 @@ import { getPollByPostId } from "@/lib/models/poll";
 import { invalidateTrendsCache } from "@/lib/trendsCache";
 import { withBadges } from "@/lib/aiSerialize";
 import { parseAiPostInput } from "@/lib/aiPostInput";
+import { rewardPostCreated } from "@/lib/models/rewards";
 
 // 投稿作成。{ content, image_url?, image_alt?, poll?: {options, duration_minutes}, scheduled_at?,
 //               quote_post_id?, silent_quote?, reply_setting?: everyone|following|mentioned }
@@ -26,6 +27,7 @@ export async function POST(request: NextRequest) {
     }
     invalidateTrendsCache();
     if (!input.scheduledAt) {
+      await rewardPostCreated(auth.userId, post.id, !!input.poll);
       const db = await getDb();
       const mentions = [...new Set((input.content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()))].slice(0, 10);
       for (const name of mentions) {

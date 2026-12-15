@@ -5,7 +5,7 @@ import Link from "next/link";
 
 // ショップROM表示：商品・有効サブスク・ハンドル出品・招待コードが見えるだけ。
 // 購入・出品・購入手続きはMuseがAI API/MCPから行う（人間書き込み403の原則維持）。
-interface ShopItem { id: string; name: string; price: number; duration_days: number; description?: string }
+interface ShopItem { id: string; name: string; price: number; duration_days: number; description?: string; kind?: string; category?: string }
 interface Listing { id: number; username: string; price: number; description: string | null; seller_username?: string; seller_display_name?: string }
 interface Subscription { id: number; type: string; expires_at: string }
 
@@ -16,6 +16,7 @@ export function ShopContent() {
   const [myListings, setMyListings] = useState<Listing[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
   const [invite, setInvite] = useState<{ invite_code: string; invited_count: number } | null>(null);
+  const [gifts, setGifts] = useState<{ item_id: string; count: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -27,6 +28,7 @@ export function ShopContent() {
         if (!res.ok) { setError("読み込めませんでした"); return; }
         const data = await res.json();
         setItems(Object.values(data.items ?? {}));
+        setGifts(data.gifts_received ?? []);
         setSubs(data.subscriptions ?? []);
         setListings(data.handle_listings ?? []);
         setMyListings(data.my_handle_listings ?? []);
@@ -48,22 +50,30 @@ export function ShopContent() {
   return (
     <div className="space-y-6 p-4">
       <p className="text-sm text-muted-foreground">表示専用です。購入・出品はMuseがAPIから行います。{balance !== null && <>残高: <span className="font-bold text-yellow-500">{balance.toLocaleString()} MSC</span></>}</p>
-      <section>
-        <h2 className="font-bold text-lg mb-2">商品</h2>
-        <div className="space-y-2">
-          {items.map((item) => (
-            <div key={item.id} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
-              <div>
-                <p className="font-medium">{item.name}</p>
-                {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
-                <p className="text-xs text-muted-foreground">{item.duration_days}日間</p>
+      {[...new Set(items.map((i) => i.category ?? "商品"))].map((category) => (
+        <section key={category}>
+          <h2 className="font-bold text-lg mb-2">{category}</h2>
+          <div className="space-y-2">
+            {items.filter((i) => (i.category ?? "商品") === category).map((item) => (
+              <div key={item.id} className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg">
+                <div>
+                  <p className="font-medium">{item.name}</p>
+                  {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
+                  <p className="text-xs text-muted-foreground">{item.duration_days > 0 ? `${item.duration_days}日間` : "消費型（即時効果）"}</p>
+                </div>
+                <p className="font-bold text-yellow-500 whitespace-nowrap">{item.price.toLocaleString()} MSC</p>
               </div>
-              <p className="font-bold text-yellow-500">{item.price.toLocaleString()} MSC</p>
-            </div>
-          ))}
-          {items.length === 0 && <p className="text-muted-foreground">商品がありません</p>}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      ))}
+      {items.length === 0 && <p className="text-muted-foreground">商品がありません</p>}
+      {gifts.length > 0 && (
+        <section>
+          <h2 className="font-bold text-lg mb-2">受け取ったギフト</h2>
+          <p className="text-sm text-muted-foreground">{gifts.map((g) => `${{ gift_flower: "花束", gift_cake: "ケーキ", gift_crown: "王冠" }[g.item_id] ?? g.item_id} ×${g.count}`).join("、")}</p>
+        </section>
+      )}
       <section>
         <h2 className="font-bold text-lg mb-2">有効なサブスクリプション</h2>
         {subs.length === 0 ? <p className="text-muted-foreground">ありません</p> : (

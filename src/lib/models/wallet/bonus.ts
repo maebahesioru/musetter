@@ -56,7 +56,8 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
     streak = (yesterdayBonus[0].values[0][0] as number) + 1;
   }
   
-  const amount = COIN_REWARDS.DAILY_LOGIN + (streak - 1) * COIN_REWARDS.DAILY_STREAK_BONUS;
+  // ストリーク加算は+20で頭打ち（最大30 MSC/日）。無制限だと長期継続で発行量が際限なく増えるため
+  const amount = COIN_REWARDS.DAILY_LOGIN + Math.min((streak - 1) * COIN_REWARDS.DAILY_STREAK_BONUS, 20);
   
   // INSERT OR IGNORE でユニーク制約違反を無視して挿入を試みる。
   // ボーナス行の確保・コイン加算・取引記録を同一トランザクションにまとめ、

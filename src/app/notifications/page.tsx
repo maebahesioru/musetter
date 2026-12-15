@@ -178,6 +178,8 @@ export default function NotificationsPage() {
         return <AtSign className="h-5 w-5 text-primary" />;
       case "tip":
         return <Coins className="h-5 w-5 text-yellow-500" />;
+      case "gift":
+        return <Coins className="h-5 w-5 text-pink-500" />;
       case "quote":
         return <Quote className="h-5 w-5 text-purple-500" />;
       default:
@@ -201,6 +203,8 @@ export default function NotificationsPage() {
         return "があなたをメンションしました";
       case "tip":
         return "があなたにチップを送りました";
+      case "gift":
+        return "があなたにギフトを贈りました";
       case "quote":
         return "があなたの投稿を引用しました";
       default:

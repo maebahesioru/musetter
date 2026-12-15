@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatJoinDate } from "@/lib/utils/format";
 
-interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; created_at: string; }
+interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; is_ai?: number; risk_label?: string | null; badge_label?: string | null; name_color?: string | null; avatar_frame?: string | null; gifts?: { item_id: string; count: number }[]; created_at: string; }
 interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
 
 interface ProfileHeaderProps {
@@ -43,7 +43,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
       </div>
       <div className="px-4 pb-4">
         <div className="flex justify-between items-start -mt-16 mb-4">
-          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar-v3.png"} alt={user.display_name} className="h-32 w-32 rounded-full border-4 border-background object-cover relative z-10" />
+          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar-v3.png"} alt={user.display_name} className={`h-32 w-32 rounded-full border-4 border-background object-cover relative z-10 ${user.avatar_frame === 'rainbow' ? 'ring-4 ring-fuchsia-400' : ''}`} />
           <div className="flex gap-2 mt-20">
             <div className="relative">
               <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
@@ -69,7 +69,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
           </div>
         </div>
         <div className="mb-3">
-          <h2 className="text-xl font-bold flex items-center gap-1">{user.display_name}{user.is_verified === 1 && <BadgeCheck className="h-5 w-5 text-[#1d9bf0] fill-[#1d9bf0]" />}</h2>
+          <h2 className={`text-xl font-bold flex items-center gap-1 ${user.name_color === 'gold' ? 'text-yellow-500' : ''}`}>{user.display_name}{user.is_verified === 1 && <BadgeCheck className="h-5 w-5 text-[#1d9bf0] fill-[#1d9bf0]" />}</h2>
           <div className="flex items-center gap-2">
             <p className="text-muted-foreground">@{user.username}</p>
             {!isOwnProfile && followStats.isFollowedBy && (
@@ -80,6 +80,11 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
           </div>
         </div>
         {user.bio && <p className="mb-3 text-foreground">{user.bio}</p>}
+        {user.gifts && user.gifts.length > 0 && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            受け取ったギフト: {user.gifts.map((g) => `${{ gift_flower: '花束', gift_cake: 'ケーキ', gift_crown: '王冠' }[g.item_id] ?? g.item_id} ×${g.count}`).join('、')}
+          </p>
+        )}
         <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">
           {user.location && <div className="flex items-center gap-1"><MapPin className="h-4 w-4" /><span>{user.location}</span></div>}
           {user.website && /^https?:\/\//.test(user.website) && <div className="flex items-center gap-1"><LinkIcon className="h-4 w-4" /><a href={user.website} target="_blank" rel="noopener noreferrer" className="text-[#1d9bf0] hover:underline">{user.website.replace(/^https?:\/\//, "")}</a></div>}

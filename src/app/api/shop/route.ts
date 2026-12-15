@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
 
     // アイテムの検証
     const item = Object.values(SHOP_CONFIG).find((i: any) => i.id === itemId);
-    if (!item) {
+    if (!item || item.kind !== 'subscription') {
       return NextResponse.json({ error: '無効なアイテムです' }, { status: 400 });
     }
 
@@ -95,9 +95,9 @@ export async function POST(request: NextRequest) {
       WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now')
     `, [auth.userId, itemId]);
 
-    if (existingResult.length > 0 && existingResult[0].values.length > 0) {
-      return NextResponse.json({ error: '既にこのサブスクリプションは有効です' }, { status: 400 });
-    }
+    const existingExpiresAt = existingResult.length > 0 && existingResult[0].values.length > 0
+      ? String(existingResult[0].values[0][existingResult[0].columns.indexOf('expires_at')])
+      : null;
 
     // 残高確認と消費
     const wallet = await getOrCreateWallet(auth.userId);
@@ -119,8 +119,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: spendResult.error || '残高が不足しています' }, { status: 400 });
     }
 
-    // サブスクリプションを作成（失敗したらコインを返す）
-    const expiresAt = new Date();
+    // サブスクリプションを作成（失敗したらコインを返す）。有効中なら期限を延長する
+    const expiresAt = existingExpiresAt ? new Date(existingExpiresAt) : new Date();
     expiresAt.setDate(expiresAt.getDate() + item.duration_days);
 
     try {
@@ -129,8 +129,8 @@ export async function POST(request: NextRequest) {
         VALUES (?, ?, ?)
       `, [auth.userId, itemId, expiresAt.toISOString()]);
 
-      // 青バッジの場合、ユーザーテーブルも更新
-      if (itemId === 'blue_badge') {
+      // 青バッジ／プレミアムの場合、ユーザーテーブルも更新
+      if (itemId === 'blue_badge' || itemId === 'premium') {
         db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
       }
 

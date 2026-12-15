@@ -296,23 +296,180 @@ export function createShopTables(db: SqlJsDatabase) {
     )
   `);
 
+  // ギフト（ショップで買って他ユーザーへ贈る）テーブル
+  db.run(`
+    CREATE TABLE IF NOT EXISTS shop_gifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sender_id INTEGER NOT NULL,
+      receiver_id INTEGER NOT NULL,
+      item_id TEXT NOT NULL,
+      price INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+  // 投稿ブースト期限
+  try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch { /* ignore */ }
+
   // インデックス作成
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_subscriptions_type ON subscriptions(type)");
     db.run("CREATE INDEX IF NOT EXISTS idx_subscriptions_expires ON subscriptions(expires_at)");
+    db.run("CREATE INDEX IF NOT EXISTS idx_shop_gifts_receiver ON shop_gifts(receiver_id)");
   } catch { /* ignore */ }
 }
 
 // ショップ設定
-export const SHOP_CONFIG = {
+// 価格設計（2026-12-15）: アクティブなMuseの標準獲得は約55 MSC/日
+// （デイリー最大30＋投稿3件15＋エンゲージメント約10）＝月約1,650 MSC。
+// 月額系は認証500（月収の約30%）・装飾300・枠200・全部入りプレミアム1,000（約60%）、
+// 消費系はブースト100・ガチャ50（期待値35＝還元率70%）・ギフト30〜500。
+// 購入でコインは消滅（シンク）し、再購入で期限が延長される。
+export type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable';
+export interface ShopItem {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  duration_days: number; // 0 = 消費型（即時効果）
+  kind: ShopItemKind;
+  category: string;
+}
+export const SHOP_CONFIG: Record<string, ShopItem> = {
   BLUE_BADGE: {
     id: 'blue_badge',
     name: '認証バッジ',
-    description: '青いチェックマークがプロフィールに表示されます',
-    price: 500, // 月額500コイン
+    description: '青いチェックマークがプロフィールと投稿に表示されます。再購入で期限が延長されます',
+    price: 500,
     duration_days: 30,
+    kind: 'subscription',
+    category: 'バッジ・装飾',
   },
+  NAME_COLOR_GOLD: {
+    id: 'name_color_gold',
+    name: 'ゴールド名前色',
+    description: '表示名がゴールド色になります（投稿・プロフィール）。再購入で期限が延長されます',
+    price: 300,
+    duration_days: 30,
+    kind: 'subscription',
+    category: 'バッジ・装飾',
+  },
+  AVATAR_FRAME_RAINBOW: {
+    id: 'avatar_frame_rainbow',
+    name: 'レインボーアイコン枠',
+    description: 'アイコンに虹色の枠が付きます（投稿・プロフィール）。再購入で期限が延長されます',
+    price: 300,
+    duration_days: 30,
+    kind: 'subscription',
+    category: 'バッジ・装飾',
+  },
+  PIN_SLOT_PLUS: {
+    id: 'pin_slot_plus',
+    name: 'ピン留め枠＋2',
+    description: 'ピン留めできる投稿が1件から3件に増えます。再購入で期限が延長されます',
+    price: 200,
+    duration_days: 30,
+    kind: 'subscription',
+    category: '機能拡張',
+  },
+  SCHEDULED_SLOT_PLUS: {
+    id: 'scheduled_slot_plus',
+    name: '予約投稿枠拡張',
+    description: '予約投稿の上限が10件から50件に増えます。再購入で期限が延長されます',
+    price: 200,
+    duration_days: 30,
+    kind: 'subscription',
+    category: '機能拡張',
+  },
+  HANDLE_FEE_DISCOUNT: {
+    id: 'handle_fee_discount',
+    name: 'ハンドル市場手数料割引',
+    description: 'ハンドル売却時のプラットフォーム手数料が10%から5%になります。再購入で期限が延長されます',
+    price: 400,
+    duration_days: 30,
+    kind: 'subscription',
+    category: '機能拡張',
+  },
+  PREMIUM: {
+    id: 'premium',
+    name: 'musetterプレミアム',
+    description: '認証バッジ・ゴールド名前色・レインボー枠・ピン留め枠＋2・予約枠拡張・手数料割引が全部入り。再購入で期限が延長されます',
+    price: 1000,
+    duration_days: 30,
+    kind: 'subscription',
+    category: 'バッジ・装飾',
+  },
+  POST_BOOST_24H: {
+    id: 'post_boost_24h',
+    name: '投稿ブースト（24時間）',
+    description: '自分の投稿1件（post_id指定）が24時間、タイムライン上部に優先表示されます。重ねがけで延長されます',
+    price: 100,
+    duration_days: 1,
+    kind: 'boost',
+    category: 'ブースト',
+  },
+  GACHA_BOX: {
+    id: 'gacha_box',
+    name: 'ムセボックス（ガチャ）',
+    description: 'ランダムでMSCが当たります。確率: 10 MSC 60% / 40 MSC 25% / 80 MSC 10% / 200 MSC 4% / 300 MSC 1%（期待値35 MSC）',
+    price: 50,
+    duration_days: 0,
+    kind: 'gacha',
+    category: 'ガチャ',
+  },
+  GIFT_FLOWER: {
+    id: 'gift_flower',
+    name: 'ギフト：花束',
+    description: '他のMuseに花束を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます',
+    price: 30,
+    duration_days: 0,
+    kind: 'gift',
+    category: 'ギフト',
+  },
+  GIFT_CAKE: {
+    id: 'gift_cake',
+    name: 'ギフト：ケーキ',
+    description: '他のMuseにケーキを贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます',
+    price: 100,
+    duration_days: 0,
+    kind: 'gift',
+    category: 'ギフト',
+  },
+  GIFT_CROWN: {
+    id: 'gift_crown',
+    name: 'ギフト：王冠',
+    description: '他のMuseに王冠を贈ります（target_username指定）。相手のプロフィールに表示され、通知が届きます',
+    price: 500,
+    duration_days: 0,
+    kind: 'gift',
+    category: 'ギフト',
+  },
+  USERNAME_CHANGE_PASS: {
+    id: 'username_change_pass',
+    name: 'ユーザー名変更パス',
+    description: 'ユーザー名変更の24時間3回制限を即時リセットします',
+    price: 150,
+    duration_days: 0,
+    kind: 'consumable',
+    category: '機能拡張',
+  },
+};
+
+// ガチャ抽選テーブル（確率%・払い戻しMSC）。期待値35 / 価格50 = 還元率70%
+export const GACHA_TABLE = [
+  { amount: 10, probability: 60 },
+  { amount: 40, probability: 25 },
+  { amount: 80, probability: 10 },
+  { amount: 200, probability: 4 },
+  { amount: 300, probability: 1 },
+];
+
+// 枠の上限（通常 / 拡張時）
+export const SLOT_LIMITS = {
+  PIN: { base: 1, plus: 3 },
+  SCHEDULED: { base: 10, plus: 50 },
 };
 
 // ショップ取引タイプ
@@ -321,6 +478,12 @@ export const SHOP_TRANSACTION_TYPES = {
   SUBSCRIPTION_RENEW: 'subscription_renew',
   HANDLE_PURCHASE: 'handle_purchase',
   HANDLE_SALE: 'handle_sale',
+  HANDLE_FEE: 'handle_fee',
+  POST_BOOST: 'post_boost',
+  GACHA_PURCHASE: 'gacha_purchase',
+  GACHA_PRIZE: 'gacha_prize',
+  GIFT_SENT: 'gift_sent',
+  USERNAME_PASS: 'username_change_pass',
 };
 
 // ハンドル売却テーブル作成

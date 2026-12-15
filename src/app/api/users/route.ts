@@ -19,6 +19,9 @@ export async function GET(request: NextRequest) {
     const viewerId = await getViewerId(request);
     const result = db.exec(
       `SELECT id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, is_private, created_at,
+              badge_label, risk_label,
+              CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END AS name_color,
+              CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = users.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END AS avatar_frame,
               CASE WHEN id = ? THEN birth_date ELSE NULL END AS birth_date
        FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1`,
       [viewerId ?? -1, username]
@@ -32,7 +35,16 @@ export async function GET(request: NextRequest) {
     const row = result[0].values[0];
     const user: Record<string, unknown> = {};
     columns.forEach((col, idx) => { user[col] = row[idx]; });
-    
+
+    // 受け取ったギフト（ショップ）の集計
+    try {
+      const gifts = db.exec(
+        "SELECT item_id, COUNT(*) FROM shop_gifts WHERE receiver_id = ? GROUP BY item_id",
+        [Number(user.id)]
+      );
+      user.gifts = gifts.length ? gifts[0].values.map((r) => ({ item_id: r[0], count: r[1] })) : [];
+    } catch { user.gifts = []; }
+
     return NextResponse.json(user);
   } catch (error) {
     console.error('Error fetching users:', error);

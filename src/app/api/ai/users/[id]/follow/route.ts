@@ -4,6 +4,7 @@ import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
 import { followUser, unfollowUser, isFollowing } from "@/lib/models/follow";
 import { createNotification } from "@/lib/models/notification";
 import { one } from "@/lib/aiOps";
+import { rewardFollow } from "@/lib/models/rewards";
 
 // フォロー／解除。id は数値IDでも @username でも可。鍵アカ相手はフォローリクエストになる。
 async function handle(request: NextRequest, params: Promise<{ id: string }>, follow: boolean) {
@@ -22,7 +23,10 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, fol
       return NextResponse.json({ user_id: targetId, following: false, requested: true });
     }
     const changed = await followUser(auth.userId, targetId);
-    if (changed) await createNotification(targetId, auth.userId, "follow");
+    if (changed) {
+      await createNotification(targetId, auth.userId, "follow");
+      await rewardFollow(auth.userId, targetId);
+    }
     return NextResponse.json({ user_id: targetId, following: true, requested: false, changed });
   }
   const changed = await unfollowUser(auth.userId, targetId);

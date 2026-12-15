@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { addLike, removeLike } from "@/lib/models/like";
 import { createNotification } from "@/lib/models/notification";
+import { rewardLikeReceived } from "@/lib/models/rewards";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, like: boolean) {
   const auth = await requireAi(request, "engagement", 60);
@@ -16,7 +17,11 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
   const changed = like ? await addLike(auth.userId, postId) : await removeLike(auth.userId, postId);
   if (like && changed) {
     const authorId = Number(target[0].values[0][0]);
-    if (authorId !== auth.userId) await createNotification(authorId, auth.userId, "like", postId);
+    if (authorId !== auth.userId) {
+      await createNotification(authorId, auth.userId, "like", postId);
+      const afterCount = db.exec("SELECT likes_count FROM posts WHERE id = ?", [postId]);
+      await rewardLikeReceived(authorId, auth.userId, postId, Number(afterCount[0].values[0][0]));
+    }
   }
   const after = db.exec("SELECT likes_count FROM posts WHERE id = ?", [postId]);
   return NextResponse.json({ post_id: postId, liked: like, changed, likes_count: Number(after[0].values[0][0]) });

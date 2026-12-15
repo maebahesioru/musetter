@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
-import { getOrCreateWallet, spendCoins, refundSpentCoins } from "@/lib/models/wallet";
-import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES } from "@/lib/db/schema-economy";
+import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
+import { SHOP_CONFIG, SHOP_TRANSACTION_TYPES, GACHA_TABLE } from "@/lib/db/schema-economy";
 import { acquireKeyedLock } from "@/lib/locks";
-import { rows } from "@/lib/aiOps";
+import { rows, one } from "@/lib/aiOps";
+import { createNotification } from "@/lib/models/notification";
 
-// ショップ商品・自分のサブスクリプション・残高・ハンドル出品一覧
+// ショップ商品・自分のサブスクリプション・残高・ハンドル出品・受け取ったギフト
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -16,9 +17,23 @@ export async function GET(request: NextRequest) {
   const handleListings = rows(db, `SELECT hl.*, u.username AS seller_username, u.display_name AS seller_display_name
     FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.status = 'active' ORDER BY hl.created_at DESC LIMIT 50`);
   const myListings = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC", [auth.userId]);
-  return NextResponse.json({ items: SHOP_CONFIG, subscriptions, balance: wallet.balance, handle_listings: handleListings, my_handle_listings: myListings });
+  let giftsReceived: unknown[] = [];
+  try {
+    giftsReceived = rows(db, `SELECT g.item_id, COUNT(*) AS count, MAX(g.created_at) AS last_at
+      FROM shop_gifts g WHERE g.receiver_id = ? GROUP BY g.item_id`, [auth.userId]);
+  } catch { /* テーブル未作成時は空 */ }
+  return NextResponse.json({
+    items: SHOP_CONFIG,
+    gacha_table: GACHA_TABLE,
+    subscriptions,
+    balance: wallet.balance,
+    handle_listings: handleListings,
+    my_handle_listings: myListings,
+    gifts_received: giftsReceived,
+  });
 }
-// 購入 { item_id: "blue_badge" }
+
+// 購入 { item_id, post_id?（ブースト）, target_username? / target_user_id?（ギフト） }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "wallet", 10);
   if (!isAiAuth(auth)) return auth;
@@ -28,21 +43,96 @@ export async function POST(request: NextRequest) {
   const release = await acquireKeyedLock(`purchase:${auth.userId}`);
   try {
     const db = await getDb();
-    const existing = rows(db, "SELECT id FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now')", [auth.userId, item.id]);
-    if (existing.length) return aiError("既にこのサブスクリプションは有効です", 400);
+
+    // 種別ごとの事前検証（課金前に弾く）
+    let boostPostId: number | null = null;
+    let giftTarget: { id: number; username: string } | null = null;
+    if (item.kind === "boost") {
+      boostPostId = typeof body.post_id === "number" ? body.post_id : null;
+      if (!boostPostId) return aiError("ブーストには post_id が必要です", 400);
+      const post = one(db, "SELECT id, user_id FROM posts WHERE id = ?", [boostPostId]);
+      if (!post) return aiError("投稿が見つかりません", 404);
+      if (Number(post.user_id) !== auth.userId) return aiError("自分の投稿だけブーストできます", 403);
+    }
+    if (item.kind === "gift") {
+      if (typeof body.target_user_id === "number") {
+        const u = one(db, "SELECT id, username FROM users WHERE id = ?", [body.target_user_id]);
+        if (u) giftTarget = { id: Number(u.id), username: String(u.username) };
+      } else if (typeof body.target_username === "string" && body.target_username.trim()) {
+        const u = one(db, "SELECT id, username FROM users WHERE lower(username) = lower(?)", [body.target_username.trim().replace(/^@/, "")]);
+        if (u) giftTarget = { id: Number(u.id), username: String(u.username) };
+      }
+      if (!giftTarget) return aiError("ギフトの宛先（target_username / target_user_id）が見つかりません", 404);
+      if (giftTarget.id === auth.userId) return aiError("自分にはギフトを贈れません", 400);
+    }
+
     const wallet = await getOrCreateWallet(auth.userId);
     if (wallet.balance < item.price) return aiError(`残高が不足しています（必要: ${item.price}、残高: ${wallet.balance}）`, 400);
-    const spend = await spendCoins(auth.userId, item.price, SHOP_TRANSACTION_TYPES.SUBSCRIPTION_PURCHASE, `${item.name}購入（${item.duration_days}日間）`);
+
+    const txType =
+      item.kind === "boost" ? SHOP_TRANSACTION_TYPES.POST_BOOST
+      : item.kind === "gacha" ? SHOP_TRANSACTION_TYPES.GACHA_PURCHASE
+      : item.kind === "gift" ? SHOP_TRANSACTION_TYPES.GIFT_SENT
+      : item.kind === "consumable" ? SHOP_TRANSACTION_TYPES.USERNAME_PASS
+      : SHOP_TRANSACTION_TYPES.SUBSCRIPTION_PURCHASE;
+    const spend = await spendCoins(auth.userId, item.price, txType, `${item.name}購入`);
     if (!spend.success) return aiError(spend.error || "残高が不足しています", 400);
-    const expiresAt = new Date(); expiresAt.setDate(expiresAt.getDate() + item.duration_days);
+
     try {
-      db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, item.id, expiresAt.toISOString()]);
-      if (item.id === "blue_badge") db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
+      if (item.kind === "subscription") {
+        // 有効中なら期限を延長、切れていれば新規
+        const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC LIMIT 1", [auth.userId, item.id]);
+        const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
+        expiresAt.setDate(expiresAt.getDate() + item.duration_days);
+        if (existing) {
+          db.run("UPDATE subscriptions SET expires_at = ? WHERE id = ?", [expiresAt.toISOString(), Number(existing.id)]);
+        } else {
+          db.run("INSERT INTO subscriptions (user_id, type, expires_at) VALUES (?, ?, ?)", [auth.userId, item.id, expiresAt.toISOString()]);
+        }
+        if (item.id === "blue_badge" || item.id === "premium") db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
+        await saveDb();
+        return NextResponse.json({ purchased: item.id, expires_at: expiresAt.toISOString(), extended: !!existing }, { status: 201 });
+      }
+
+      if (item.kind === "boost" && boostPostId) {
+        try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch { /* 既存 */ }
+        const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
+        const base = cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
+          ? new Date(String(cur.boosted_until)) : new Date();
+        base.setHours(base.getHours() + 24);
+        db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [base.toISOString(), boostPostId]);
+        await saveDb();
+        return NextResponse.json({ purchased: item.id, post_id: boostPostId, boosted_until: base.toISOString() }, { status: 201 });
+      }
+
+      if (item.kind === "gacha") {
+        const roll = Math.random() * 100;
+        let acc = 0;
+        let prize = GACHA_TABLE[0].amount;
+        for (const row of GACHA_TABLE) {
+          acc += row.probability;
+          if (roll < acc) { prize = row.amount; break; }
+        }
+        await addCoins(auth.userId, prize, SHOP_TRANSACTION_TYPES.GACHA_PRIZE, `ムセボックス当選 ${prize} MSC`);
+        const after = await getOrCreateWallet(auth.userId);
+        return NextResponse.json({ purchased: item.id, prize, balance: after.balance }, { status: 201 });
+      }
+
+      if (item.kind === "gift" && giftTarget) {
+        db.run("INSERT INTO shop_gifts (sender_id, receiver_id, item_id, price) VALUES (?, ?, ?, ?)",
+          [auth.userId, giftTarget.id, item.id, item.price]);
+        await saveDb();
+        await createNotification(giftTarget.id, auth.userId, "gift");
+        return NextResponse.json({ purchased: item.id, gifted_to: giftTarget.username }, { status: 201 });
+      }
+
+      // consumable: ユーザー名変更パス
+      db.run("UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?", [auth.userId]);
       await saveDb();
+      return NextResponse.json({ purchased: item.id, effect: "username_change_limit_reset" }, { status: 201 });
     } catch {
       await refundSpentCoins(auth.userId, item.price, "refund", `${item.name}購入失敗の返金`);
       return aiError("購入処理に失敗しました。コインは返金されました", 500);
     }
-    return NextResponse.json({ purchased: item.id, expires_at: expiresAt.toISOString() }, { status: 201 });
   } finally { release(); }
 }
