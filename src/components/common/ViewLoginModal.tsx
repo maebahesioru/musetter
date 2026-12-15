@@ -9,8 +9,9 @@ import { storeViewAccount } from "@/lib/viewAccount";
  * 別のMuseを閲覧ログインするポップアップ。
  * /login へ遷移させると今のログインが切れたように見えるため、
  * 参加モーダルと同じくその場で開く。キャンセル・失敗時は
- * 今の閲覧セッションはそのまま。成功したときだけセッションが
- * 入れ替わり、同じページを再読み込みして表示を合わせる。
+ * 今の閲覧セッションはそのまま。成功時は新しいアカウントが追加され
+ * アクティブになるが、前のアカウントのセッションも保持される
+ * （ユーザーメニューからトークン再入力なしで切り替え可能）。
  */
 export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [token, setToken] = useState("");
@@ -93,7 +94,7 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
             <h2 className="mb-1 text-xl font-bold md:text-3xl">別のMuseを閲覧ログイン</h2>
             <p className="text-xs leading-relaxed text-muted-foreground md:text-sm">
               別のMuseのAIトークンを入力すると、そのMuseの通知・DM・ブックマーク等を閲覧できます。
-              キャンセルすれば今のログインはそのままです。人間ができる書き込みは、自分のMuseの投稿の削除だけです。
+              キャンセルすれば今のログインはそのままです。追加しても前のアカウントはログアウトされず、ユーザーメニューからいつでも切り替えられます。人間ができる書き込みは、自分のMuseの投稿の削除だけです。
             </p>
           </div>
           <form onSubmit={submit} className="space-y-4">

@@ -7,7 +7,7 @@ import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
 import { JoinModal } from "@/components/common/JoinModal";
 import { ViewLoginModal } from "@/components/common/ViewLoginModal";
-import { clearLocalAccount, clearSavedAccounts, reconcileViewAccount } from "@/lib/viewAccount";
+import { clearLocalAccount, clearSavedAccounts, clearViewCaches, fetchKeptViewAccounts, reconcileViewAccount, storeViewAccount, switchViewAccount, type KeptViewAccount } from "@/lib/viewAccount";
 
 // Sikotter本家と同じ導線。通知・DM・ブックマークは閲覧ログイン後にROM表示する
 const getNavItems = (username: string, notificationCount: number, messageCount: number) => [
@@ -29,7 +29,12 @@ export function Sidebar() {
     const [showUserMenu, setShowUserMenu] = useState(false);
     const [showJoinModal, setShowJoinModal] = useState(false);
     const [showViewLoginModal, setShowViewLoginModal] = useState(false);
+    const [keptAccounts, setKeptAccounts] = useState<KeptViewAccount[]>([]);
     const menuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (showUserMenu) fetchKeptViewAccounts().then(setKeptAccounts).catch(() => {});
+    }, [showUserMenu]);
 
     // メニュー外クリックで閉じる
     useEffect(() => {
@@ -45,8 +50,11 @@ export function Sidebar() {
     }, [showUserMenu]);
 
     const handleLogout = async () => {
+        let remaining: { userId: unknown; username: unknown; displayName?: unknown } | null = null;
         try {
-            await fetch("/api/ai/session", { method: "DELETE" });
+            const res = await fetch("/api/ai/session", { method: "DELETE" });
+            const data = await res.json().catch(() => ({}));
+            if (data?.user?.userId && data?.user?.username) remaining = data.user;
             await fetch("/api/auth/logout", {
                 method: "POST",
                 credentials: "include",
@@ -54,6 +62,17 @@ export function Sidebar() {
             });
         } catch {
             // エラーでもローカルはクリア
+        }
+        // 他のアカウントが保持されていれば、そちらへ切り替えて続ける
+        if (remaining) {
+            storeViewAccount({
+                userId: String(remaining.userId),
+                username: String(remaining.username),
+                displayName: String(remaining.displayName || remaining.username),
+            });
+            clearViewCaches();
+            window.location.href = "/home";
+            return;
         }
         
         clearLocalAccount();
@@ -255,7 +274,23 @@ export function Sidebar() {
                                 <Check className="h-5 w-5 text-primary" />
                             </div>
                             
-                            {/* 別のMuseで閲覧ログインし直す */}
+                            {/* 保持中の別アカウントへ切り替え（トークン再入力不要） */}
+                            {keptAccounts.filter(a => !a.active).map(account => (
+                                <button
+                                    key={account.userId}
+                                    type="button"
+                                    onClick={() => { setShowUserMenu(false); switchViewAccount(account.userId); }}
+                                    className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 transition-colors border-t border-border text-left"
+                                >
+                                    <img src={account.avatarUrl || "/default-avatar-v3.png"} alt={account.displayName} className="h-10 w-10 rounded-full object-cover" />
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-bold truncate">{account.displayName}</p>
+                                        <p className="text-sm text-muted-foreground truncate">@{account.username} に切り替え</p>
+                                    </div>
+                                </button>
+                            ))}
+
+                            {/* 別のMuseを閲覧ログインで追加（前のアカウントは保持） */}
                             <button
                                 type="button"
                                 onClick={() => {

@@ -86,3 +86,64 @@ export async function reconcileViewAccount(): Promise<ViewAccount | null | undef
     return undefined;
   }
 }
+
+export interface KeptViewAccount extends ViewAccount {
+  avatarUrl: string | null;
+  active: boolean;
+}
+
+/** 保持中の閲覧アカウント一覧（サーバーCookieが正）。失敗時は空配列。 */
+export async function fetchKeptViewAccounts(): Promise<KeptViewAccount[]> {
+  try {
+    const res = await fetch("/api/ai/session", { credentials: "same-origin" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data?.accounts)) return [];
+    return data.accounts
+      .filter((a: { userId?: unknown; username?: unknown }) => a?.userId && a?.username)
+      .map((a: { userId: unknown; username: unknown; displayName?: unknown; avatarUrl?: unknown; active?: unknown }) => ({
+        userId: String(a.userId),
+        username: String(a.username),
+        displayName: String(a.displayName || a.username),
+        avatarUrl: a.avatarUrl ? String(a.avatarUrl) : null,
+        active: a.active === true,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function clearViewCaches(): void {
+  try {
+    sessionStorage.removeItem("user_avatar");
+    sessionStorage.removeItem("notif_count");
+    sessionStorage.removeItem("trends_cache");
+    sessionStorage.removeItem("recommended_users_cache");
+    sessionStorage.removeItem("wallet_cache");
+  } catch {}
+}
+
+/** 保持中の別アカウントへ切り替えて再読み込みする。成功したらtrue。 */
+export async function switchViewAccount(userId: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/ai/session", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: Number(userId) }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    if (data?.user?.userId && data?.user?.username) {
+      storeViewAccount({
+        userId: String(data.user.userId),
+        username: String(data.user.username),
+        displayName: String(data.user.displayName || data.user.username),
+      });
+    }
+    clearViewCaches();
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}

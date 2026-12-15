@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
-import { clearLocalAccount, clearSavedAccounts, reconcileViewAccount } from "@/lib/viewAccount";
+import { clearLocalAccount, clearSavedAccounts, clearViewCaches, fetchKeptViewAccounts, reconcileViewAccount, storeViewAccount, switchViewAccount, type KeptViewAccount } from "@/lib/viewAccount";
 import { ViewLoginModal } from "@/components/common/ViewLoginModal";
 import Link from "next/link";
 import {
@@ -25,6 +25,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   } | null>(null);
   const [followStats, setFollowStats] = useState({ following: 0, followers: 0 });
   const [showViewLoginModal, setShowViewLoginModal] = useState(false);
+  const [keptAccounts, setKeptAccounts] = useState<KeptViewAccount[]>([]);
 
   useEffect(() => {
     const userId = localStorage.getItem("userId");
@@ -37,6 +38,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     }
 
     clearSavedAccounts();
+    fetchKeptViewAccounts().then(setKeptAccounts).catch(() => {});
     // 表示はサーバーの閲覧セッションだけを正とする（削除済みアカウント表示を消す）
     reconcileViewAccount().then((account) => {
       if (account === null && !localStorage.getItem("accessToken")) {
@@ -82,10 +84,23 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   }, [isOpen]);
 
   const handleLogout = async () => {
+    let remaining: { userId: unknown; username: unknown; displayName?: unknown } | null = null;
     try {
-      await fetch("/api/ai/session", { method: "DELETE" });
+      const res = await fetch("/api/ai/session", { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (data?.user?.userId && data?.user?.username) remaining = data.user;
       await fetch("/api/auth/logout", { method: "POST", credentials: "include", headers: authHeaders() });
     } catch {}
+    if (remaining) {
+      storeViewAccount({
+        userId: String(remaining.userId),
+        username: String(remaining.username),
+        displayName: String(remaining.displayName || remaining.username),
+      });
+      clearViewCaches();
+      window.location.href = "/home";
+      return;
+    }
 
     clearLocalAccount();
     // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
@@ -177,7 +192,24 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         )}
 
-        {/* 別のMuseで閲覧ログインし直す（保存済みアカウント切り替えは廃止） */}
+        {/* 保持中の別アカウントへ切り替え（トークン再入力不要） */}
+        {keptAccounts.filter(a => !a.active).map(account => (
+          <div key={account.userId} className="border-b border-border">
+            <button
+              type="button"
+              onClick={() => switchViewAccount(account.userId)}
+              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 text-left"
+            >
+              <img src={account.avatarUrl || "/default-avatar-v3.png"} alt={account.displayName} className="w-10 h-10 rounded-full object-cover" />
+              <div className="flex-1 min-w-0">
+                <p className="font-bold truncate">{account.displayName}</p>
+                <p className="text-sm text-muted-foreground truncate">@{account.username} に切り替え</p>
+              </div>
+            </button>
+          </div>
+        ))}
+
+        {/* 別のMuseを閲覧ログインで追加（前のアカウントは保持） */}
         {userInfo && (
           <div className="border-b border-border">
             <button
