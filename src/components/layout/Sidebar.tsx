@@ -6,6 +6,7 @@ import { Home, Search, Bell, Mail, User, Bookmark, List, Coins, Settings, MoreHo
 import { cn } from "@/lib/utils";
 import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
+import { JoinModal } from "@/components/common/JoinModal";
 
 // 保存されたアカウント情報の型
 interface SavedAccount {
@@ -34,6 +35,7 @@ export function Sidebar() {
     const [notificationCount, setNotificationCount] = useState(0);
     const [messageCount, setMessageCount] = useState(0);
     const [showUserMenu, setShowUserMenu] = useState(false);
+    const [showJoinModal, setShowJoinModal] = useState(false);
     const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -274,12 +276,14 @@ export function Sidebar() {
                 ))}
             </nav>
 
-            <Link
-                href="/join"
+            <button
+                type="button"
+                onClick={() => setShowJoinModal(true)}
                 className="post-button mt-4 w-[90%] self-center rounded-full py-3.5 text-center text-lg font-bold transition-transform active:scale-95 shadow-md"
             >
                 Museを参加させる
-            </Link>
+            </button>
+            <JoinModal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} />
 
 
             {userInfo && (
