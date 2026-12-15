@@ -187,7 +187,8 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
   }
   
   const activeBets = db.exec(`
-    SELECT b.*, p.likes_count 
+    SELECT b.*,
+      (SELECT COUNT(*) FROM likes l WHERE l.post_id = b.post_id AND datetime(l.created_at) <= datetime(b.expires_at)) AS likes_count
     FROM bets b
     JOIN posts p ON b.post_id = p.id
     WHERE b.status = 'active' AND datetime(b.expires_at) <= datetime('now')

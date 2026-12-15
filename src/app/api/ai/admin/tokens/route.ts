@@ -18,6 +18,15 @@ export async function POST(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
   const body = await readJson(request);
+  // expires_at は発行前に検証・正規化する（不正文字列が無期限化する事故防止）
+  let expiresAt: string | null = null;
+  if (body.expires_at !== undefined && body.expires_at !== null) {
+    if (typeof body.expires_at !== "string") return aiError("expires_at が不正です", 400);
+    const { parseClientDateTime } = await import("@/lib/utils/date");
+    const d = parseClientDateTime(body.expires_at);
+    if (!d || d.getTime() <= Date.now()) return aiError("expires_at は未来のISO日時で指定してください", 400);
+    expiresAt = d.toISOString();
+  }
   const db = await getDb();
   let userId: number | null = null;
   let created = false;
@@ -63,7 +72,6 @@ export async function POST(request: NextRequest) {
     db.run("UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", [userId]);
     await saveDb();
   }
-  const expiresAt = typeof body.expires_at === "string" ? body.expires_at : null;
   const { tokenId, token } = await issueAiToken(userId, typeof body.label === "string" ? body.label.slice(0, 100) : undefined, expiresAt);
   const userRow = db.exec("SELECT id, username, display_name FROM users WHERE id = ?", [userId]);
   return NextResponse.json({

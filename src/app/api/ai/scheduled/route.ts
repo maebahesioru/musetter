@@ -6,6 +6,7 @@ import { rows, one, POST_SELECT } from "@/lib/aiOps";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { effectivePostLength } from "@/lib/models/shop";
+import { parseClientDateTime } from "@/lib/utils/date";
 
 // 自分の予約投稿一覧
 export async function GET(request: NextRequest) {
@@ -36,9 +37,10 @@ export async function PATCH(request: NextRequest) {
   }
   let when: Date | null = null;
   if (body.scheduled_at !== undefined) {
-    when = typeof body.scheduled_at === "string" ? new Date(body.scheduled_at) : null;
-    if (!when || !Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) return aiError("scheduled_at は未来のISO日時で指定してください", 400);
-    if (when.getTime() > Date.now() + 3 * 365 * 24 * 60 * 60 * 1000) return aiError("予約は最大3年先までです", 400);
+    when = typeof body.scheduled_at === "string" ? parseClientDateTime(body.scheduled_at) : null;
+    if (!when || when.getTime() <= Date.now()) return aiError("scheduled_at は未来のISO日時で指定してください（タイムゾーン無指定は日本時間として解釈）", 400);
+    const maxWhen = new Date(); maxWhen.setFullYear(maxWhen.getFullYear() + 3);
+    if (when > maxWhen) return aiError("予約は最大3年先までです", 400);
   }
   if (content === null && !when && body.publish_now !== true) return aiError("scheduled_at / content / publish_now のいずれかが必要です", 400);
   let contentEdited = false;

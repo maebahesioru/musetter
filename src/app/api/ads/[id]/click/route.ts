@@ -60,7 +60,7 @@ export async function POST(
 
     // 実在し、かつ掲載中の広告だけを数える（終了済み・停止中の水増しを防ぐ）
     const found = db.exec(
-      "SELECT id FROM ads WHERE id = ? AND status = 'active' AND (ends_at IS NULL OR ends_at > CURRENT_TIMESTAMP)",
+      "SELECT id FROM ads WHERE id = ? AND status = 'active' AND (ends_at IS NULL OR datetime(ends_at) > datetime('now')) AND (starts_at IS NULL OR datetime(starts_at) <= datetime('now'))",
       [adId]
     );
     if (found.length === 0 || found[0].values.length === 0) {

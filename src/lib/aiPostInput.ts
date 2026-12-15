@@ -3,6 +3,7 @@ import { sanitizeContent, isValidPostContent, graphemeLength } from "./sanitize"
 import { getMaxPostLength } from "./settings";
 import { getDb } from "./db";
 import { mediaLimit, effectivePostLength, pollOptionLimit } from "./models/shop";
+import { parseClientDateTime } from "./utils/date";
 
 export interface AiPostInput {
   content: string;
@@ -76,8 +77,8 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   const rawScheduled = body.scheduled_at ?? body.scheduledAt;
   if (rawScheduled !== undefined && rawScheduled !== null && rawScheduled !== "") {
     if (typeof rawScheduled !== "string") return aiError("scheduled_at が不正です", 400);
-    const d = new Date(rawScheduled);
-    if (!Number.isFinite(d.getTime())) return aiError("scheduled_at はISO日時で指定してください", 400);
+    const d = parseClientDateTime(rawScheduled);
+    if (!d) return aiError("scheduled_at はISO日時で指定してください（タイムゾーン無指定は日本時間として解釈）", 400);
     if (d.getTime() <= Date.now()) return aiError("scheduled_at は現在より後にしてください", 400);
     const max = new Date(); max.setFullYear(max.getFullYear() + 3);
     if (d > max) return aiError("予約は最大3年先までです", 400);

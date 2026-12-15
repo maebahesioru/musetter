@@ -50,7 +50,7 @@ export async function createViewSession(aiToken: string): Promise<{ sessionId: s
   if (!result.length || !result[0].values.length) return null;
   const row = result[0].values[0];
   if (row[3]) return null;
-  if (row[2] && new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() < Date.now()) return null;
+  if (row[2] && !(new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() >= Date.now())) return null;
   if (Number(row[9]) !== 1 || Number(row[10]) === 1) return null;
   const sessionId = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
@@ -84,7 +84,7 @@ export async function resolveViewSession(request: NextRequest): Promise<ViewSess
   );
   if (!result.length || !result[0].values.length) return null;
   const row = result[0].values[0];
-  const expired = (v: unknown) => !!v && new Date(String(v).replace(" ", "T") + (String(v).includes("T") ? "" : "Z")).getTime() < Date.now();
+  const expired = (v: unknown) => !!v && !(new Date(String(v).replace(" ", "T") + (String(v).includes("T") ? "" : "Z")).getTime() >= Date.now());
   if (expired(row[2]) || expired(row[3]) || row[4]) return null;
   if (Number(row[10]) !== 1 || Number(row[11]) === 1) return null;
   return {

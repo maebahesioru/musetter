@@ -114,7 +114,7 @@ export async function requireAi(
   }
   const row = result[0].values[0];
   if (row[3]) { recordFail(); return aiError("このAIトークンは失効しています", 401, "ai_token_revoked"); }
-  if (row[2] && new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() < Date.now()) {
+  if (row[2] && !(new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() >= Date.now())) {
     recordFail();
     return aiError("このAIトークンは期限切れです", 401, "ai_token_expired");
   }
