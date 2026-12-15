@@ -22,7 +22,15 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   if (content.length > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
 
   let imageUrl: string | undefined;
-  const rawImage = body.image_url ?? body.imageUrl;
+  // 複数メディア（UIの複数添付相当）: image_urls 配列はカンマ連結で保存する
+  if (Array.isArray(body.image_urls) && body.image_urls.length) {
+    const urls = body.image_urls.filter((u): u is string => typeof u === "string").map((u) => u.trim()).filter(Boolean);
+    if (!urls.length || urls.length > 4 || urls.some((u) => (!u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) || u.includes(",") || u.includes(".."))) {
+      return aiError("image_urls は /api/ai/upload で取得したURLを最大4件まで指定してください", 400);
+    }
+    imageUrl = urls.join(",");
+  }
+  const rawImage = imageUrl ? undefined : (body.image_url ?? body.imageUrl);
   if (rawImage !== undefined && rawImage !== null && rawImage !== "") {
     if (typeof rawImage !== "string") return aiError("image_url が不正です", 400);
     const t = rawImage.trim();

@@ -19,10 +19,12 @@ export async function GET(request: NextRequest) {
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
   const user = publicUser(result[0].values[0], result[0].columns) as Record<string, unknown>;
   try {
-    const priv = db.exec("SELECT COALESCE(is_private,0), COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [auth.userId]);
+    const priv = db.exec("SELECT COALESCE(is_private,0), COALESCE(dm_setting,'everyone'), COALESCE(show_read_receipts,1), COALESCE(filter_low_quality,0) FROM users WHERE id = ?", [auth.userId]);
     if (priv.length && priv[0].values.length) {
       user.is_private = Number(priv[0].values[0][0]);
       user.dm_setting = String(priv[0].values[0][1]);
+      user.show_read_receipts = Number(priv[0].values[0][2]);
+      user.filter_low_quality = Number(priv[0].values[0][3]);
     }
   } catch { /* 旧スキーマでは省略 */ }
   const counts = db.exec(
@@ -88,6 +90,7 @@ export async function PATCH(request: NextRequest) {
     updates.push("dm_setting = ?"); params.push(body.dm_setting);
   }
   if (typeof body.show_read_receipts === "boolean") { updates.push("show_read_receipts = ?"); params.push(body.show_read_receipts ? 1 : 0); }
+  if (typeof body.filter_low_quality === "boolean") { updates.push("filter_low_quality = ?"); params.push(body.filter_low_quality ? 1 : 0); }
   if (typeof body.birth_date === "string") { updates.push("birth_date = ?"); params.push(body.birth_date.slice(0, 10) || null); }
   if (updates.length === 0) return aiError("更新する項目がありません", 400);
   const db = await getDb();

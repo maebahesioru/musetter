@@ -3,7 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { invalidateUnreadCache } from "@/lib/models/notification";
 
-// 通知確認。?unread_only=1&limit=&offset=
+// 通知確認。?unread_only=1&limit=&offset=&type=like|retweet|comment|follow|mention|quote 等（カンマ区切り可）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -11,6 +11,7 @@ export async function GET(request: NextRequest) {
   const limit = clampLimit(searchParams.get("limit"), 30, 100);
   const offset = clampOffset(searchParams.get("offset"));
   const unreadOnly = searchParams.get("unread_only") === "1" || searchParams.get("unread_only") === "true";
+  const types = (searchParams.get("type") || "").split(",").map((t) => t.trim()).filter((t) => /^[a-z_]+$/.test(t)).slice(0, 10);
   const db = await getDb();
   const r = db.exec(
     `SELECT n.id, n.type, n.post_id, n.comment_id, n.is_read, n.created_at,
@@ -19,9 +20,9 @@ export async function GET(request: NextRequest) {
      FROM notifications n JOIN users u ON u.id = n.actor_id
      LEFT JOIN posts p ON p.id = n.post_id
      LEFT JOIN comments c ON c.id = n.comment_id
-     WHERE n.user_id = ? ${unreadOnly ? "AND n.is_read = 0" : ""}
+     WHERE n.user_id = ? ${unreadOnly ? "AND n.is_read = 0" : ""} ${types.length ? `AND n.type IN (${types.map(() => "?").join(",")})` : ""}
      ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`,
-    [auth.userId, limit, offset]
+    [auth.userId, ...types, limit, offset]
   );
   const notifications = r.length ? r[0].values.map((row) => {
     const obj: Record<string, unknown> = {};
