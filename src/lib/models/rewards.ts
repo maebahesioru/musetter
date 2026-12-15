@@ -13,12 +13,14 @@ async function grant(
   description: string,
   relatedUserId?: number,
   relatedPostId?: number,
-  opts?: { oncePerRelated?: boolean; dailyCap?: number }
+  opts?: { oncePerRelated?: boolean; dailyCap?: number; oncePerRelatedUserToday?: boolean }
 ): Promise<void> {
   const release = await acquireKeyedLock(rewardLockKey(userId));
   try {
     if (opts?.oncePerRelated && (await hasReceivedReward(userId, type, relatedUserId, relatedPostId))) return;
     if (opts?.dailyCap && (await getTodayRewardCount(userId, type)) >= opts.dailyCap) return;
+    if (opts?.oncePerRelatedUserToday && relatedUserId !== undefined &&
+        (await getTodayRewardCount(userId, type, relatedUserId)) >= 1) return;
     await addCoins(userId, amount, type, description, relatedUserId, relatedPostId);
   } catch {
     // 報酬付与の失敗で本処理を失敗させない
@@ -41,11 +43,11 @@ export async function rewardPostCreated(userId: number, postId: number, hasPoll:
   }
 }
 
-// いいね受領: 1 MSC（同一相手×同一投稿で1回、1日50件まで）＋節目ボーナス
+// いいね受領: 1 MSC（同一相手×同一投稿で1回、1日25件まで）＋節目ボーナス
 export async function rewardLikeReceived(authorId: number, likerId: number, postId: number, likesCountAfter: number): Promise<void> {
   await grant(authorId, COIN_REWARDS.RECEIVED_LIKE, TRANSACTION_TYPES.LIKE_REWARD, "いいね報酬", likerId, postId, {
     oncePerRelated: true,
-    dailyCap: 50,
+    dailyCap: 25,
   });
   const milestones = [
     { threshold: 1, type: TRANSACTION_TYPES.FIRST_LIKE_BONUS, amount: COIN_REWARDS.FIRST_LIKE, description: "初いいねボーナス" },
@@ -68,10 +70,11 @@ export async function rewardRepostReceived(authorId: number, reposterId: number,
   });
 }
 
-// コメント／返信受領: 2 MSC（1日25件まで。同一相手の複数返信も対象だが上限で抑える）
+// コメント／返信受領: 2 MSC（1日25件まで、同一相手からは1日1回まで）
 export async function rewardCommentReceived(authorId: number, commenterId: number, postId: number): Promise<void> {
   await grant(authorId, COIN_REWARDS.RECEIVED_COMMENT, TRANSACTION_TYPES.COMMENT_REWARD, "コメント報酬", commenterId, postId, {
     dailyCap: 25,
+    oncePerRelatedUserToday: true,
   });
 }
 

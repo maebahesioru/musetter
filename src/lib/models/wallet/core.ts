@@ -262,7 +262,7 @@ export async function getWalletRanking(limit = 10, offset = 0): Promise<Array<Wa
 }
 
 // 今日の特定タイプの報酬回数を取得（日次制限用）
-export async function getTodayRewardCount(userId: number, type: string): Promise<number> {
+export async function getTodayRewardCount(userId: number, type: string, relatedUserId?: number): Promise<number> {
   const db = await getDb();
   // JST（UTC+9）で今日の開始時刻と終了時刻を計算
   const now = new Date();
@@ -277,11 +277,14 @@ export async function getTodayRewardCount(userId: number, type: string): Promise
   const todayStartUTC = toDbFormat(new Date(todayStr + 'T00:00:00+09:00'));
   const todayEndUTC = toDbFormat(new Date(todayStr + 'T23:59:59+09:00'));
   
+  const relatedFilter = relatedUserId !== undefined ? ' AND related_user_id = ?' : '';
+  const params: (number | string)[] = [userId, type, todayStartUTC, todayEndUTC];
+  if (relatedUserId !== undefined) params.push(relatedUserId);
   const result = db.exec(
-    `SELECT COUNT(*) as count FROM transactions 
+    `SELECT COUNT(*) as count FROM transactions
      WHERE user_id = ? AND type = ? AND amount > 0
-     AND created_at >= ? AND created_at <= ?`,
-    [userId, type, todayStartUTC, todayEndUTC]
+     AND created_at >= ? AND created_at <= ?${relatedFilter}`,
+    params
   );
   
   if (result.length === 0 || result[0].values.length === 0) return 0;

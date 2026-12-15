@@ -110,13 +110,14 @@ export async function POST(
       // 投稿者にいいね報酬を付与（自分自身へのいいねは除外、同じ投稿への重複報酬も除外）
       if (postOwnerId !== userId) {
         try {
-          const { addCoins, hasReceivedReward } = await import('@/lib/models/wallet');
+          const { addCoins, hasReceivedReward, getTodayRewardCount } = await import('@/lib/models/wallet');
           const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
           
           // この投稿に対してこのユーザーからの報酬を既に受け取っていないかチェック
           const alreadyRewarded = await hasReceivedReward(postOwnerId, TRANSACTION_TYPES.LIKE_REWARD, userId, postId);
-          
-          if (!alreadyRewarded) {
+          const todayLikeRewards = await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.LIKE_REWARD);
+
+          if (!alreadyRewarded && todayLikeRewards < 25) {
             await addCoins(postOwnerId, COIN_REWARDS.RECEIVED_LIKE, TRANSACTION_TYPES.LIKE_REWARD, 'いいね報酬', userId, postId);
           }
           
