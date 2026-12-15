@@ -211,7 +211,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-2 md:p-4">
       <div ref={scrollRef} className="bg-black border border-gray-700 rounded-2xl w-full max-w-xl max-h-[95vh] overflow-y-auto relative" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-3 md:p-4 border-b border-gray-700 sticky top-0 bg-black z-10">
-          <button type="button" onClick={handleClose} className="text-white hover:bg-gray-800 rounded-full p-2" aria-label="閉じる">
+          <button type="button" onClick={handleClose} className="text-white hover:bg-gray-800 rounded-full p-2.5" aria-label="閉じる">
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
             </svg>

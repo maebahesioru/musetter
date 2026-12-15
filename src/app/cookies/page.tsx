@@ -79,7 +79,7 @@ export default function CookiesPage() {
           </section>
 
           <div className="mt-12 pt-8 border-t border-gray-700">
-            <a href="/" className="text-primary hover:underline">← トップページに戻る</a>
+            <a href="/" className="text-blue-400 hover:underline">← トップページに戻る</a>
           </div>
         </div>
       </div>

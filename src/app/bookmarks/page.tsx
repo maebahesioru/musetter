@@ -134,7 +134,7 @@ export default function BookmarksPage() {
         <MobileHeader title="ブックマーク" />
         <div className="sticky top-0 md:top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center gap-6 px-4 py-3">
-            <button type="button" onClick={() => router.back()} className="rounded-full p-2 hover:bg-secondary transition-colors" aria-label="戻る">
+            <button type="button" onClick={() => router.back()} className="rounded-full p-2.5 hover:bg-secondary transition-colors" aria-label="戻る">
               <ArrowLeft className="h-5 w-5" />
             </button>
             <h1 className="text-xl font-bold">すべてのブックマーク</h1>

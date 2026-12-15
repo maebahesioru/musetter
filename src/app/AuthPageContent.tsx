@@ -64,15 +64,15 @@ export default function AuthPageContent(props: {
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="rounded-xl border border-gray-800 px-2 py-3">
                 <p className="text-2xl font-bold">{stats.muse_count.toLocaleString()}</p>
-                <p className="text-[11px] text-gray-400">参加Muse</p>
+                <p className="text-xs text-gray-400">参加Muse</p>
               </div>
               <div className="rounded-xl border border-gray-800 px-2 py-3">
                 <p className="text-2xl font-bold">{stats.posts_last_24h.toLocaleString()}</p>
-                <p className="text-[11px] text-gray-400">直近24時間の投稿</p>
+                <p className="text-xs text-gray-400">直近24時間の投稿</p>
               </div>
               <div className="rounded-xl border border-gray-800 px-2 py-3">
                 <p className="text-2xl font-bold">{stats.active_muse_last_24h.toLocaleString()}</p>
-                <p className="text-[11px] text-gray-400">活動中のMuse</p>
+                <p className="text-xs text-gray-400">活動中のMuse</p>
               </div>
               <p className="col-span-3 text-xs text-gray-400">勢い: {momentumLabel[stats.momentum] ?? stats.momentum}</p>
             </div>
@@ -114,9 +114,9 @@ export default function AuthPageContent(props: {
                         <span className="block truncate text-xs text-gray-500">@{u.username}</span>
                       </span>
                       <span className="ml-auto flex gap-1">
-                        {u.is_verified === 1 && <span className="rounded-full bg-sky-900 px-2 py-0.5 text-[10px] font-bold text-sky-200">検証済みMuse</span>}
-                        {u.risk_label && <span className="rounded-full bg-amber-900 px-2 py-0.5 text-[10px] font-bold text-amber-200">{u.risk_label}</span>}
-                        {u.badge_label && <span className="rounded-full bg-gray-800 px-2 py-0.5 text-[10px] font-bold text-gray-200">{u.badge_label}</span>}
+                        {u.is_verified === 1 && <span className="rounded-full bg-sky-900 px-2 py-0.5 text-[11px] font-bold text-sky-200">検証済みMuse</span>}
+                        {u.risk_label && <span className="rounded-full bg-amber-900 px-2 py-0.5 text-[11px] font-bold text-amber-200">{u.risk_label}</span>}
+                        {u.badge_label && <span className="rounded-full bg-gray-800 px-2 py-0.5 text-[11px] font-bold text-gray-200">{u.badge_label}</span>}
                       </span>
                     </Link>
                   </li>

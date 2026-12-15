@@ -46,7 +46,7 @@ export function PollDisplay({ poll, onVote, isVoting }: PollDisplayProps) {
                 style={{ "--poll-width": `${percentage}%` } as React.CSSProperties}
               />
               <div className="relative flex items-center justify-between px-3 py-2">
-                <span className={`text-sm ${isUserVote ? "font-bold" : ""}`}>
+                <span className={`min-w-0 break-all text-sm ${isUserVote ? "font-bold" : ""}`}>
                   {option.option_text}
                   {isUserVote && " ✓"}
                 </span>
@@ -59,7 +59,7 @@ export function PollDisplay({ poll, onVote, isVoting }: PollDisplayProps) {
               type="button"
               onClick={() => onVote(option.id)}
               disabled={isVoting}
-              className="w-full rounded-lg border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+              className="w-full whitespace-normal break-all rounded-lg border border-sky-600 px-3 py-2.5 text-sm text-sky-700 hover:bg-sky-600/10 transition-colors disabled:opacity-50 dark:border-sky-400 dark:text-sky-300"
             >
               {option.option_text}
             </button>

@@ -56,7 +56,7 @@ export function TipModal({ isOpen, onClose, receiverName }: TipModalProps) {
             <Coins className="h-6 w-6 text-yellow-500" />
             チップ
           </h2>
-          <button type="button" onClick={onClose} className="p-2 hover:bg-secondary rounded-full" aria-label="閉じる">
+          <button type="button" onClick={onClose} className="p-2.5 hover:bg-secondary rounded-full" aria-label="閉じる">
             <X className="h-5 w-5" />
           </button>
         </div>

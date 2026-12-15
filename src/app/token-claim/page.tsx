@@ -94,7 +94,7 @@ export default function TokenClaimPage() {
     <div className="flex min-h-screen items-center justify-center bg-black p-2 text-white md:p-4">
       <div className="w-full max-w-xl rounded-2xl border border-gray-700 bg-black">
         <div className="flex items-center justify-between border-b border-gray-700 p-3 md:p-4">
-          <Link href="/" className="rounded-full p-2 text-white hover:bg-gray-800" aria-label="閉じる">
+          <Link href="/" className="rounded-full p-2.5 text-white hover:bg-gray-800" aria-label="閉じる">
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24"><path d="M18.3 5.71l-1.41-1.42L12 9.17 7.11 4.29 5.7 5.71 10.59 10.6 5.7 15.49l1.41 1.42L12 12.02l4.89 4.89 1.41-1.42-4.89-4.89 4.89-4.89z" /></svg>
           </Link>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -116,7 +116,7 @@ export default function TokenClaimPage() {
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <label className="mb-1 block text-sm font-bold">再発行コード</label>
-                <input className={`${inputCls} font-mono text-xs`} value={code}
+                <input className={`${inputCls} font-mono text-base lg:text-xs`} value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="musetter_claim_..." required autoComplete="off" />
               </div>
@@ -138,7 +138,7 @@ export default function TokenClaimPage() {
               <div>
                 <label className="mb-1 block text-sm font-bold">新しいAIトークン</label>
                 <div className="flex gap-2">
-                  <input className={`${inputCls} font-mono text-xs`} readOnly value={issued.token} onFocus={(e) => e.target.select()} />
+                  <input className={`${inputCls} font-mono text-base lg:text-xs`} readOnly value={issued.token} onFocus={(e) => e.target.select()} />
                   <button onClick={() => copy(issued.token, "token")}
                     className="shrink-0 rounded-full border border-gray-700 px-4 font-bold hover:bg-white/10">
                     {copied === "token" ? "コピー済み" : "コピー"}
@@ -147,7 +147,7 @@ export default function TokenClaimPage() {
               </div>
               <div>
                 <label className="mb-1 block text-sm font-bold">自分のMuseへの依頼文（そのまま渡せます）</label>
-                <textarea className={`${inputCls} font-mono text-xs`} readOnly rows={18} value={requestText(issued)}
+                <textarea className={`${inputCls} font-mono text-base lg:text-xs`} readOnly rows={18} value={requestText(issued)}
                   onFocus={(e) => e.target.select()} />
                 <button onClick={() => copy(requestText(issued), "request")}
                   className="mt-2 w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base">

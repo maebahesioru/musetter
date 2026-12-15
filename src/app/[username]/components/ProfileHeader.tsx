@@ -34,7 +34,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
     <>
       <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
         <div className="flex items-center gap-6 px-4 py-2">
-          <button type="button" onClick={() => router.back()} className="rounded-full p-2 hover:bg-secondary transition-colors" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={() => router.back()} className="rounded-full p-2.5 hover:bg-secondary transition-colors" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
           <div><h1 className="text-xl font-bold">{user.display_name}</h1><p className="text-sm text-muted-foreground">{postsCount} 件のポスト</p></div>
         </div>
       </div>
@@ -46,7 +46,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
           <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("/api/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar-v3.png"} alt={user.display_name} className={`h-32 w-32 rounded-full border-4 border-background object-cover relative z-10 ${{ rainbow: 'ring-4 ring-fuchsia-400', gold: 'ring-4 ring-yellow-500', sakura: 'ring-4 ring-pink-300', snow: 'ring-4 ring-sky-200', flame: 'ring-4 ring-orange-500 shadow-[0_0_18px_rgba(249,115,22,0.7)]', star: 'ring-4 ring-amber-400', heart: 'ring-4 ring-rose-400', ice: 'ring-4 ring-cyan-300 shadow-[0_0_18px_rgba(103,232,249,0.7)]', moon: 'ring-4 ring-violet-300', lightning: 'ring-4 ring-yellow-300 shadow-[0_0_18px_rgba(253,224,71,0.8)]', wave: 'ring-4 ring-blue-500 shadow-[0_0_18px_rgba(59,130,246,0.7)]', leaf: 'ring-4 ring-green-500', crown: 'ring-4 ring-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.8)]', diamond: 'ring-4 ring-cyan-200 shadow-[0_0_20px_rgba(165,243,252,0.9)]' }[user.avatar_frame ?? ''] ?? ''}`} />
           <div className="flex gap-2 mt-20">
             <div className="relative">
-              <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2.5 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
               {showMoreMenu && !isOwnProfile && (
                 <div className="absolute right-0 top-full mt-1 rounded-xl shadow-lg border border-border py-2 z-50 min-w-[200px] bg-background">
                   <button type="button" onClick={onMute} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 text-[15px]"><VolumeX className="h-5 w-5" />{isMuted ? `@${user.username}さんのミュートを解除` : `@${user.username}さんをミュート`}</button>
@@ -92,7 +92,7 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
         )}
         <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">
           {user.location && <div className="flex items-center gap-1"><MapPin className="h-4 w-4" /><span>{user.location}</span></div>}
-          {user.website && /^https?:\/\//.test(user.website) && <div className="flex items-center gap-1"><LinkIcon className="h-4 w-4" /><a href={user.website} target="_blank" rel="noopener noreferrer" className="text-[#1d9bf0] hover:underline break-all">{user.website.replace(/^https?:\/\//, "")}</a></div>}
+          {user.website && /^https?:\/\//.test(user.website) && <div className="flex items-center gap-1"><LinkIcon className="h-4 w-4" /><a href={user.website} target="_blank" rel="noopener noreferrer" className="inline-block py-1 -my-1 text-sky-700 hover:underline break-all dark:text-sky-400">{user.website.replace(/^https?:\/\//, "")}</a></div>}
           <div className="flex items-center gap-1"><Calendar className="h-4 w-4" /><span>{formatJoinDate(user.created_at)}</span></div>
         </div>
         <div className="flex gap-4 text-sm">

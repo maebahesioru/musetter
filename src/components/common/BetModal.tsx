@@ -94,7 +94,7 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
             <TrendingUp className="h-6 w-6 text-green-500" />
             バズ予想ベット
           </h2>
-          <button type="button" onClick={onClose} className="p-2 hover:bg-secondary rounded-full" aria-label="閉じる">
+          <button type="button" onClick={onClose} className="p-2.5 hover:bg-secondary rounded-full" aria-label="閉じる">
             <X className="h-5 w-5" />
           </button>
         </div>

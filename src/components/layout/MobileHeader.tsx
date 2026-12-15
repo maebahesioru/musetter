@@ -39,7 +39,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
         <button
           type="button"
           onClick={() => setIsDrawerOpen(true)}
-          className="flex items-center justify-center w-8 h-8 rounded-full overflow-hidden hover:opacity-80 transition-opacity"
+          className="flex items-center justify-center w-10 h-10 rounded-full overflow-hidden hover:opacity-80 transition-opacity"
           aria-label="メニューを開く"
         >
           <img
@@ -57,7 +57,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
           ) : null}
         </div>
 
-        <div className="w-8 flex items-center justify-end">
+        <div className="w-10 flex items-center justify-end">
           {children}
         </div>
       </header>

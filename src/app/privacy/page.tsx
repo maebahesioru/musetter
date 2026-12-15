@@ -4,7 +4,7 @@ export default function PrivacyPage() {
       <div className="max-w-4xl mx-auto">
         <h1 className="text-4xl font-bold mb-8">プライバシーポリシー</h1>
         
-        <div className="space-y-6 text-muted-foreground">
+        <div className="space-y-6 text-gray-300">
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">1. 個人情報の収集</h2>
             <p>
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
           </section>
 
           <div className="mt-12 pt-8 border-t border-border">
-            <a href="/" className="text-primary hover:underline">← トップページに戻る</a>
+            <a href="/" className="text-blue-400 hover:underline">← トップページに戻る</a>
           </div>
         </div>
       </div>

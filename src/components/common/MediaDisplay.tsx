@@ -76,7 +76,7 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
         <video
           src={singleUrl}
           controls
-          className={`max-w-full rounded-2xl border border-border ${className}`}
+          className={`block aspect-video w-full max-w-full rounded-2xl border border-border bg-black ${className}`}
           onClick={(e) => e.stopPropagation()}
         />
       );
@@ -128,7 +128,7 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
           alt={alts[0] || "投稿画像"}
           loading="lazy"
           onError={() => markFailed(singleUrl)}
-          className={`max-w-full rounded-2xl border border-border cursor-pointer hover:opacity-90 transition-opacity ${className}`}
+          className={`block min-h-40 w-full max-w-full rounded-2xl border border-border bg-secondary/30 object-contain cursor-pointer hover:opacity-90 transition-opacity ${className}`}
           onClick={(e) => {
             e.stopPropagation();
             setShowModal(true);

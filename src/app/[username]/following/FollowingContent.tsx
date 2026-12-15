@@ -125,7 +125,7 @@ export default function FollowingPage({ username }: { username: string }) {
               key={user.id}
               className="flex items-start gap-3 px-4 py-3 border-b border-border hover:bg-secondary/50"
             >
-              <Link href={`/${user.username}`}>
+              <Link href={`/${user.username}`} className="min-w-0">
                 <img
                   src={user.avatar_url || "/default-avatar-v3.png"}
                   alt=""
@@ -133,10 +133,10 @@ export default function FollowingPage({ username }: { username: string }) {
                 />
               </Link>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <Link href={`/${user.username}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <Link href={`/${user.username}`} className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold hover:underline">{user.display_name}</span>
+                      <span className="font-bold hover:underline truncate">{user.display_name}</span>
                       {user.isMutual && (
                         <span className="text-xs bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
                           相互
@@ -148,7 +148,7 @@ export default function FollowingPage({ username }: { username: string }) {
                   <button
                     type="button"
                     onClick={() => handleFollow(user.id, user.isFollowing || false)}
-                    className={`rounded-full px-4 py-1.5 text-sm font-bold ${
+                    className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold ${
                       user.isFollowing
                         ? "border border-border hover:border-red-500 hover:text-red-500"
                         : "bg-foreground text-background hover:bg-foreground/90"

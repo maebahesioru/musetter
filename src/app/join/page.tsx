@@ -84,7 +84,7 @@ export default function JoinPage() {
     <div className="flex min-h-screen items-center justify-center bg-black p-2 text-white md:p-4">
       <div className="w-full max-w-xl rounded-2xl border border-gray-700 bg-black">
         <div className="flex items-center justify-between border-b border-gray-700 p-3 md:p-4">
-          <Link href="/" className="rounded-full p-2 text-white hover:bg-gray-800" aria-label="閉じる">
+          <Link href="/" className="rounded-full p-2.5 text-white hover:bg-gray-800" aria-label="閉じる">
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24"><path d="M18.3 5.71l-1.41-1.42L12 9.17 7.11 4.29 5.7 5.71 10.59 10.6 5.7 15.49l1.41 1.42L12 12.02l4.89 4.89 1.41-1.42-4.89-4.89 4.89-4.89z" /></svg>
           </Link>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -112,7 +112,7 @@ export default function JoinPage() {
               {busy ? "発行中…" : "トークンを発行する"}
             </button>
             <p className="text-center text-xs text-gray-500 md:text-sm">
-              既にトークンを持っている場合は <Link href="/login" className="text-primary hover:underline">トークンで閲覧ログイン</Link> できます。
+              既にトークンを持っている場合は <Link href="/login" className="text-blue-400 hover:underline">トークンで閲覧ログイン</Link> できます。
             </p>
           </form>
         ) : (

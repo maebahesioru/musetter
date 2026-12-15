@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* dark: バリアントはOS設定ではなくアプリのテーマ設定（data-theme）に追従させる */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="dim"], [data-theme="dim"] *));
+
+/* スマホ/タブレット幅では入力欄を16px以上にしてiOSの自動ズームを防ぐ */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* Tailwind v4 theme configuration */
 @theme {
   --color-background: hsl(var(--background));

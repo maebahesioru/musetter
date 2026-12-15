@@ -306,7 +306,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
           <div className="bg-background rounded-2xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold">ダイレクトメッセージで送信</h2>
-              <button type="button" onClick={closeModal} className="p-1 rounded-full hover:bg-secondary" aria-label="閉じる"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={closeModal} className="p-2.5 rounded-full hover:bg-secondary" aria-label="閉じる"><X className="h-5 w-5" /></button>
             </div>
             <div className="relative mb-3">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -349,7 +349,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
           <div className="bg-background rounded-2xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold">ブックマークフォルダに追加</h2>
-              <button type="button" onClick={closeModal} className="p-1 rounded-full hover:bg-secondary" aria-label="閉じる"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={closeModal} className="p-2.5 rounded-full hover:bg-secondary" aria-label="閉じる"><X className="h-5 w-5" /></button>
             </div>
             {error && <p className="text-sm text-red-500 mb-2">{error}</p>}
             <div className="max-h-64 overflow-y-auto">

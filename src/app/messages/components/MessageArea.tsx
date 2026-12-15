@@ -125,7 +125,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
     <>
       <div className="sticky top-0 z-20 bg-background border-b border-border px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={onBack} className="md:hidden p-2 -ml-2 rounded-full hover:bg-secondary" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={onBack} className="md:hidden p-2.5 -ml-2.5 rounded-full hover:bg-secondary" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
           <img src={participant?.avatar_url || "/default-avatar-v3.png"} alt="" className="h-8 w-8 rounded-full object-cover" />
           <div className="flex flex-col min-w-0">
             <span className="font-bold truncate">{headerName}</span>
@@ -208,7 +208,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                     ) : (
                       <>
                         {msg.image_url && <img src={msg.image_url} alt="送信画像" className="max-w-full rounded-lg mb-2 max-h-60 object-contain" />}
-                        {msg.content && <p className="text-sm whitespace-pre-wrap">{msg.content}</p>}
+                        {msg.content && <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>}
                       </>
                     )}
                   </div>
