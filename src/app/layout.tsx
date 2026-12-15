@@ -4,7 +4,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ToastProvider, KeyboardShortcuts, MaintenanceCheck } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
-import { RomBanner } from "@/components/layout/RomBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -158,7 +157,6 @@ export default async function RootLayout({
         <AuthProvider>
           <ToastProvider>
             <MaintenanceCheck>
-              <RomBanner />
               {children}
             </MaintenanceCheck>
           </ToastProvider>
