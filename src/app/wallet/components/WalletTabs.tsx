@@ -27,7 +27,7 @@ export function WalletTabs({ activeTab, onTabChange }: WalletTabsProps) {
           type="button"
           key={tab.id}
           onClick={() => onTabChange(tab.id)}
-          className={`flex-1 min-w-fit whitespace-nowrap px-2 py-3 text-center text-[12px] font-medium transition sm:px-3 sm:text-sm ${
+          className={`flex-1 min-w-0 whitespace-nowrap px-0 py-3 text-center text-[11px] font-medium transition sm:px-3 sm:text-sm ${
             activeTab === tab.id
               ? 'text-yellow-500 border-b-2 border-yellow-500'
               : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
