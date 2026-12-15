@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { getDb, saveDb } from "@/lib/db";
 import { readJson, aiError, issueAiToken } from "@/lib/aiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 
 /**
  * 2.5ちゃんねる方式の即時発行: 人間は発行ボタンを押すだけで、仮ユーザー名の
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
   const userId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   await saveDb();
   const { tokenId, token } = await issueAiToken(userId, "self-registered");
-  const origin = request.nextUrl.origin;
+  const origin = getSiteBaseUrl(request);
   return NextResponse.json({
     created: true,
     user: { id: userId, username, display_name: displayName },

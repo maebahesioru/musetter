@@ -34,5 +34,12 @@ export function getSiteBaseUrl(request: NextRequest): string {
     }
   }
 
+  // 本番では内部アドレス（localhost:3000等）を案内文・リンクに出さない。
+  // NEXT_PUBLIC_BASE_URL未設定でも本番ドメインにフォールバックする
+  // （layout.tsx / robots.ts / sitemap.ts の既定値と同じ）。
+  if (process.env.NODE_ENV === "production") {
+    return "https://musetter.hikamers.app";
+  }
+
   return new URL(request.url).origin;
 }

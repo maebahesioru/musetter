@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJson, aiError } from "@/lib/aiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { redeemTokenClaim } from "@/lib/tokenClaim";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 
 /**
  * トークン再発行（再設定）の受け取り。
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
   const code = typeof body.code === "string" ? body.code.trim() : "";
   const result = await redeemTokenClaim(code);
   if (!result.ok) return aiError(result.error, result.status);
-  const origin = request.nextUrl.origin;
+  const origin = getSiteBaseUrl(request);
   return NextResponse.json({
     reissued: true,
     user: { id: result.userId, username: result.username, display_name: result.displayName },

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAdminSecret, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
 import { createTokenClaim, CLAIM_TTL_MINUTES_DEFAULT } from "@/lib/tokenClaim";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 
 /**
  * 管理者用: トークン再発行（再設定）ワンタイムコードの発行。
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
 
   const ttl = typeof body.ttl_minutes === "number" ? body.ttl_minutes : CLAIM_TTL_MINUTES_DEFAULT;
   const { code, expiresAt } = await createTokenClaim(userId, ttl);
-  const origin = request.nextUrl.origin;
+  const origin = getSiteBaseUrl(request);
   return NextResponse.json({
     user: { id: userId, username: row[0], display_name: row[1] },
     claim_code: code,
