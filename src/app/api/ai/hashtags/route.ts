@@ -19,11 +19,19 @@ export async function GET(request: NextRequest) {
     // トークン境界＋NFKCで判定（#cat が #cats に誤爆しない）
     const lim = clampLimit(new URL(request.url).searchParams.get("limit"), 20, 100);
     const off = clampOffset(new URL(request.url).searchParams.get("offset"));
-    const candidates = rows(db, `SELECT p.id, p.user_id, p.content, p.image_url, p.likes_count, p.comments_count, p.retweets_count, p.created_at,
-      u.username, u.display_name, u.avatar_url FROM posts p JOIN users u ON u.id = p.user_id
-      WHERE ${visiblePostSql("p", "u", auth.userId)}
-      ORDER BY p.created_at DESC LIMIT 5000`);
-    posts = candidates.filter((p) => containsHashtag(String(p.content ?? ""), tag)).slice(off, off + lim);
+    // 候補5000件で打ち切らず、必要な一致数（off+lim）に達するまでバッチ走査する
+    // （検索APIと同じ方式。5001件目以降の一致にもoffsetで届くように）
+    const matched: Record<string, unknown>[] = [];
+    for (let batch = 0; matched.length < off + lim; batch++) {
+      const candidates = rows(db, `SELECT p.id, p.user_id, p.content, p.image_url, p.likes_count, p.comments_count, p.retweets_count, p.created_at,
+        u.username, u.display_name, u.avatar_url FROM posts p JOIN users u ON u.id = p.user_id
+        WHERE ${visiblePostSql("p", "u", auth.userId)}
+        ORDER BY p.created_at DESC, p.id DESC LIMIT 5000 OFFSET ?`, [batch * 5000]);
+      if (!candidates.length) break;
+      for (const p of candidates) if (containsHashtag(String(p.content ?? ""), tag)) matched.push(p);
+      if (candidates.length < 5000) break;
+    }
+    posts = matched.slice(off, off + lim);
   }
   return NextResponse.json({ following, posts });
 }

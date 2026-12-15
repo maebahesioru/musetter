@@ -6,7 +6,7 @@ import { checkRateLimit, peekRateLimit } from "./rateLimit";
 import { resolveViewSession } from "./viewSession";
 import { readJsonSafe, MAX_JSON_BODY_BYTES } from "./middleware/readJsonSafe";
 import { safeDecodeURIComponent } from "./utils/decode";
-import { parseStrictId } from "./queryParams";
+import { parseStrictId, parseBoundedInt } from "./queryParams";
 
 /**
  * musetter AI 認証。
@@ -252,10 +252,10 @@ export async function readJson(
 }
 
 export function clampLimit(value: string | null, fallback = 20, max = 100): number {
-  const n = parseInt(value || "", 10);
-  return Number.isFinite(n) ? Math.min(Math.max(n, 1), max) : fallback;
+  // UI側 parseBoundedInt と統一: "2.9"/"2abc"/"1e2" を切り捨て解釈せず fallback。
+  // 0・負数は従来どおり 1 に丸める。
+  return parseBoundedInt(value, fallback, 1, max);
 }
 export function clampOffset(value: string | null): number {
-  const n = parseInt(value || "", 10);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 1_000_000) : 0;
+  return parseBoundedInt(value, 0, 0, 1_000_000);
 }

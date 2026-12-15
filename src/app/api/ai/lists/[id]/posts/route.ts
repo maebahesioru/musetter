@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id
      WHERE p.user_id IN (SELECT user_id FROM list_members WHERE list_id = ?)
        AND ${visiblePostSql("p", "u", auth.userId)}
-     ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
+     ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
     [id, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
   await stripInvisibleQuotedPosts(auth.userId, posts);
   return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]) });

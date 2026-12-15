@@ -17,8 +17,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { searchParams } = new URL(request.url);
   const sort = searchParams.get("sort") === "latest" ? "latest" : "relevant";
   const orderClause = sort === "latest"
-    ? "t.created_at DESC"
-    : "CASE WHEN EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id) THEN 0 ELSE 1 END, t.created_at DESC";
+    ? "t.created_at DESC, t.user_id DESC"
+    : "CASE WHEN EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id) THEN 0 ELSE 1 END, t.created_at DESC, t.user_id DESC";
   const args: number[] = sort === "latest" ? [postId] : [postId, auth.userId];
   args.push(clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset")));
   const r = db.exec(

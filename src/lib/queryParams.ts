@@ -12,6 +12,9 @@ export function parseBoundedInt(
   max: number
 ): number {
   if (raw === null || raw === undefined || raw.trim() === "") return fallback;
+  // parseInt は "2.9"→2 / "2abc"→2 / "1e2"→1 と黙って切り捨てるため、
+  // ページング指定が意図と違う件数・位置になる。整数表記以外は fallback に落とす。
+  if (!/^-?[0-9]+$/.test(raw)) return fallback;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(Math.max(n, min), max);

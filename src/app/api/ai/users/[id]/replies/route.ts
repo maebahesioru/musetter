@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
      FROM comments c JOIN posts p ON p.id = c.post_id JOIN users pu ON pu.id = p.user_id JOIN users cu ON cu.id = c.user_id
      WHERE c.user_id = ? AND (p.is_published = 1 OR p.is_published IS NULL OR p.user_id = ${auth.userId})
        AND ${visibleAuthorSql("pu", auth.userId)} AND ${visibleAuthorSql("cu", auth.userId)}
-     ORDER BY c.created_at DESC LIMIT ? OFFSET ?`,
+     ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?`,
     [targetId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ replies });
 }

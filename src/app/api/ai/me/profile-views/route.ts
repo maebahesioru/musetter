@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
        AND NOT EXISTS (SELECT 1 FROM user_blocks b
          WHERE (b.user_id = ? AND b.blocked_user_id = u.id)
             OR (b.user_id = u.id AND b.blocked_user_id = ?))
-     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC LIMIT ? OFFSET ?`,
+     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC, MAX(pv.id) DESC, pv.viewer_user_id DESC LIMIT ? OFFSET ?`,
     [auth.userId, auth.userId, auth.userId, clampLimit(searchParams.get("limit"), 100, 100), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ viewers });
 }

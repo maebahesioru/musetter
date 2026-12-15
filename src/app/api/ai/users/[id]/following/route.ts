@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!(await canViewUserContent(auth.userId, targetId))) return NextResponse.json({ users: [], count: 0 });
   const cols = PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ") + ", " + userDecorationSql("u");
   const r = db.exec(
-    `SELECT ${cols} FROM follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY f.created_at DESC LIMIT ? OFFSET ?`,
+    `SELECT ${cols} FROM follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY f.created_at DESC, f.following_id DESC LIMIT ? OFFSET ?`,
     [targetId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset"))]);
   const users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
   return NextResponse.json({ users, count: users.length });

@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
         const granted: { type: string; expires_at: string; extended: boolean }[] = [];
         for (const subType of subTypes) {
           // 有効中なら期限を延長、切れていれば新規。starts_at更新で「最後に購入した装飾」が優先表示される
-          const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC LIMIT 1", [auth.userId, subType]);
+          const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT 1", [auth.userId, subType]);
           const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
           expiresAt.setDate(expiresAt.getDate() + item.duration_days);
           if (existing) {

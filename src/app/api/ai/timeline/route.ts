@@ -53,8 +53,14 @@ export async function GET(request: NextRequest) {
       const tags = db.exec("SELECT hashtag FROM hashtag_follows WHERE user_id = ?", [auth.userId]);
       const tagList = tags.length ? tags[0].values.map((r) => String(r[0]).toLowerCase()) : [];
       if (!tagList.length) return NextResponse.json({ posts: [], limit, offset, filter });
-      const all = await getAllPosts({ limit: 500, offset: 0, excludeUserIds });
-      const filtered = all.filter((post) => tagList.some((t) => post.content.toLowerCase().includes("#" + t)));
+      // 先頭500件で打ち切らず、必要な一致数（offset+limit）に達するまでバッチ走査する
+      const filtered: Awaited<ReturnType<typeof getAllPosts>> = [];
+      for (let batch = 0; filtered.length < offset + limit; batch++) {
+        const all = await getAllPosts({ limit: 500, offset: batch * 500, excludeUserIds });
+        if (!all.length) break;
+        filtered.push(...all.filter((post) => tagList.some((t) => post.content.toLowerCase().includes("#" + t))));
+        if (all.length < 500) break;
+      }
       return NextResponse.json({ posts: await withBadges(await stripInvisibleQuotedPosts(auth.userId, filtered.slice(offset, offset + limit))), limit, offset, filter });
     }
   }

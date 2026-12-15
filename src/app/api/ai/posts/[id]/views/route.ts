@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
      FROM post_views pv JOIN users u ON u.id = pv.viewer_user_id
      WHERE pv.post_id = ?
        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ? AND b.blocked_user_id = u.id) OR (b.user_id = u.id AND b.blocked_user_id = ?))
-     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC LIMIT ? OFFSET ?`,
+     GROUP BY pv.viewer_user_id ORDER BY last_viewed_at DESC, MAX(pv.id) DESC, pv.viewer_user_id DESC LIMIT ? OFFSET ?`,
     [postId, auth.userId, auth.userId,
      clampLimit(new URL(request.url).searchParams.get("limit"), 50, 200),
      clampOffset(new URL(request.url).searchParams.get("offset"))]);

@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const db = await getDb();
   // 鍵アカ本人のいいね一覧はフォロワー以外に見せない（UI同等）
   if (!(await canViewUserContent(auth.userId, targetId))) return NextResponse.json({ posts: [] });
-  const posts = rows(db, `SELECT ${POST_SELECT} FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = p.user_id WHERE l.user_id = ? AND ${visiblePostSql("p", "u", auth.userId)} ORDER BY l.created_at DESC LIMIT ? OFFSET ?`,
+  const posts = rows(db, `SELECT ${POST_SELECT} FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = p.user_id WHERE l.user_id = ? AND ${visiblePostSql("p", "u", auth.userId)} ORDER BY l.created_at DESC, l.post_id DESC LIMIT ? OFFSET ?`,
     [targetId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]) });
 }

@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             EXISTS(SELECT 1 FROM comment_dislikes cd WHERE cd.user_id = ? AND cd.comment_id = c.id) AS is_disliked,
             EXISTS(SELECT 1 FROM comment_retweets cr WHERE cr.user_id = ? AND cr.comment_id = c.id) AS is_reposted,
             EXISTS(SELECT 1 FROM comment_bookmarks cb WHERE cb.user_id = ? AND cb.comment_id = c.id) AS is_bookmarked
-     FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ? AND ${visibleAuthorSql("u", auth.userId)} ORDER BY c.created_at ASC LIMIT ? OFFSET ?`,
+     FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ? AND ${visibleAuthorSql("u", auth.userId)} ORDER BY c.created_at ASC, c.id ASC LIMIT ? OFFSET ?`,
     [auth.userId, auth.userId, auth.userId, auth.userId, postId, rLimit, rOffset]);
   const viewer = one(db,
     `SELECT EXISTS(SELECT 1 FROM likes WHERE user_id = ? AND post_id = ?) AS liked,

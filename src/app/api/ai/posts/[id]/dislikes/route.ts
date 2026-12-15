@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { searchParams } = new URL(request.url);
   const r = db.exec(
     `SELECT ${PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ") + ", " + userDecorationSql("u")}, t.created_at AS acted_at FROM dislikes t JOIN users u ON u.id = t.user_id
-     WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
+     WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY t.created_at DESC, t.user_id DESC LIMIT ? OFFSET ?`,
     [postId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset"))]);
   const users = r.length ? r[0].values.map((row) => ({ ...(publicUser(row, r[0].columns) as object), acted_at: row[row.length-1] })) : [];
   const tc = db.exec(`SELECT COUNT(*) FROM dislikes t JOIN users u ON u.id = t.user_id WHERE t.post_id = ? AND ${visibleUserListSql("u", auth.userId)}`, [postId]);

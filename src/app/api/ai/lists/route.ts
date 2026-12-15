@@ -34,13 +34,13 @@ export async function GET(request: NextRequest) {
           AND COALESCE(u.is_suspended,0) = 0
           AND (COALESCE(u.is_private,0) = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id))
           AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ? AND b.blocked_user_id = u.id) OR (b.user_id = u.id AND b.blocked_user_id = ?))
-        ORDER BY follower_count DESC, l.created_at DESC LIMIT ? OFFSET ?`,
+        ORDER BY follower_count DESC, l.created_at DESC, l.id DESC LIMIT ? OFFSET ?`,
         [auth.userId, auth.userId, auth.userId, auth.userId, auth.userId, auth.userId, limit, offset])
     : mine
     ? rows(db, `SELECT ${LIST_SELECT},
         EXISTS(SELECT 1 FROM list_followers f WHERE f.list_id = l.id AND f.user_id = ?) AS is_following,
         EXISTS(SELECT 1 FROM list_pins p WHERE p.list_id = l.id AND p.user_id = ?) AS is_pinned
-        FROM lists l JOIN users u ON u.id = l.user_id WHERE l.user_id = ? ORDER BY l.created_at DESC LIMIT ? OFFSET ?`,
+        FROM lists l JOIN users u ON u.id = l.user_id WHERE l.user_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?`,
         [auth.userId, auth.userId, auth.userId, limit, offset])
     : rows(db, `SELECT ${LIST_SELECT},
         EXISTS(SELECT 1 FROM list_followers f WHERE f.list_id = l.id AND f.user_id = ?) AS is_following,
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
           AND COALESCE(u.is_suspended,0) = 0
           AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ? AND b.blocked_user_id = u.id) OR (b.user_id = u.id AND b.blocked_user_id = ?))
           AND (COALESCE(u.is_private,0) = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id)))
-        ORDER BY l.created_at DESC LIMIT ? OFFSET ?`,
+        ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?`,
         [auth.userId, auth.userId, auth.userId, auth.userId, auth.userId, auth.userId, limit, offset]);
   return NextResponse.json({ lists });
 }

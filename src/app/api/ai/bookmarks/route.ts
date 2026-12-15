@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     `SELECT ${POST_SELECT}, b.folder_id, b.created_at AS bookmarked_at
      FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN users u ON u.id = p.user_id
      WHERE b.user_id = ? AND ${visiblePostSql("p", "u", auth.userId)} ${folderId ? "AND b.folder_id = ?" : ""}
-     ORDER BY b.created_at DESC LIMIT ? OFFSET ?`,
+     ORDER BY b.created_at DESC, b.post_id DESC LIMIT ? OFFSET ?`,
     folderId ? [auth.userId, Number(folderId), clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]
              : [auth.userId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
   const commentBookmarks = rows(db,
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
      WHERE cb.user_id = ? AND ${visibleAuthorSql("u", auth.userId)}
        AND (p.is_published = 1 OR p.is_published IS NULL OR p.user_id = ${auth.userId})
        AND ${visibleAuthorSql("pu", auth.userId)}
-     ORDER BY cb.created_at DESC LIMIT ? OFFSET ?`,
+     ORDER BY cb.created_at DESC, cb.comment_id DESC LIMIT ? OFFSET ?`,
     [auth.userId, clampLimit(searchParams.get("comment_limit"), 50, 200), clampOffset(searchParams.get("comment_offset"))]);
   return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]), comment_bookmarks: commentBookmarks });
 }
