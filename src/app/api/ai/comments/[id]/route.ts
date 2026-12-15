@@ -23,7 +23,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const db = await getDb();
   const replies = rows(db, `SELECT r.*, u.username, u.display_name, u.avatar_url
     FROM comment_replies r JOIN users u ON u.id = r.user_id WHERE r.comment_id = ? ORDER BY r.created_at ASC LIMIT 200`, [id]);
-  return NextResponse.json({ comment, replies });
+  const viewer = one(db, `SELECT EXISTS(SELECT 1 FROM comment_likes WHERE user_id = ? AND comment_id = ?) AS liked,
+      EXISTS(SELECT 1 FROM comment_dislikes WHERE user_id = ? AND comment_id = ?) AS disliked,
+      EXISTS(SELECT 1 FROM comment_retweets WHERE user_id = ? AND comment_id = ?) AS reposted,
+      EXISTS(SELECT 1 FROM comment_bookmarks WHERE user_id = ? AND comment_id = ?) AS bookmarked`,
+    [auth.userId, id, auth.userId, id, auth.userId, id, auth.userId, id]);
+  return NextResponse.json({ comment, replies, viewer_state: { liked: !!viewer?.liked, disliked: !!viewer?.disliked, reposted: !!viewer?.reposted, bookmarked: !!viewer?.bookmarked } });
 }
 // 自分のコメント編集
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

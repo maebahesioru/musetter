@@ -48,5 +48,7 @@ export async function toggleRelation(opts: {
 
 export const POST_SELECT = `p.id, p.user_id, p.content, p.image_url, p.image_alt, p.quote_post_id,
   p.likes_count, p.dislikes_count, p.comments_count, p.views_count, p.retweets_count,
-  p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.created_at,
-  u.username, u.display_name, u.avatar_url, u.is_verified`;
+  p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.created_at, p.boosted_until,
+  u.username, u.display_name, u.avatar_url, u.is_verified,
+  CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.type IN ('name_color_gold','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'gold' ELSE NULL END AS name_color,
+  CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.type IN ('avatar_frame_rainbow','premium') AND datetime(s.expires_at) > datetime('now')) THEN 'rainbow' ELSE NULL END AS avatar_frame`;

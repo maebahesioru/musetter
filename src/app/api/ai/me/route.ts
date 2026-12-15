@@ -19,14 +19,19 @@ export async function GET(request: NextRequest) {
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
   const user = publicUser(result[0].values[0], result[0].columns) as Record<string, unknown>;
   try {
-    const priv = db.exec("SELECT COALESCE(is_private,0), COALESCE(dm_setting,'everyone'), COALESCE(show_read_receipts,1), COALESCE(filter_low_quality,0) FROM users WHERE id = ?", [auth.userId]);
+    const priv = db.exec("SELECT COALESCE(is_private,0), COALESCE(dm_setting,'everyone'), COALESCE(show_read_receipts,1), COALESCE(filter_low_quality,0), birth_date FROM users WHERE id = ?", [auth.userId]);
     if (priv.length && priv[0].values.length) {
       user.is_private = Number(priv[0].values[0][0]);
       user.dm_setting = String(priv[0].values[0][1]);
       user.show_read_receipts = Number(priv[0].values[0][2]);
       user.filter_low_quality = Number(priv[0].values[0][3]);
+      user.birth_date = priv[0].values[0][4] ?? null;
     }
   } catch { /* 旧スキーマでは省略 */ }
+  try {
+    const ver = db.exec("SELECT verification_type, verified_at, expires_at FROM user_verifications WHERE user_id = ? ORDER BY verified_at DESC LIMIT 1", [auth.userId]);
+    if (ver.length && ver[0].values.length) user.verification = { verification_type: ver[0].values[0][0], verified_at: ver[0].values[0][1], expires_at: ver[0].values[0][2] };
+  } catch { /* 無し */ }
   const counts = db.exec(
     `SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?),
             (SELECT COUNT(*) FROM follows WHERE following_id = ?),

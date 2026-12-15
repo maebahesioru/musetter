@@ -68,7 +68,17 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const body = await readJson(request);
   const db = await getDb();
   if (body.leave === true) {
+    const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
+    if (!conv || Number(conv.is_group) !== 1) return aiError("1対1の会話からは退出できません（グループDMのみ）", 400);
+    try { db.run("DELETE FROM message_reactions WHERE user_id = ? AND message_id IN (SELECT id FROM messages WHERE conversation_id = ?)", [auth.userId, id]); } catch { /* 無し */ }
     db.run("DELETE FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [id, auth.userId]);
+    const remaining = one(db, "SELECT COUNT(*) AS c FROM conversation_participants WHERE conversation_id = ?", [id]);
+    if (Number(remaining?.c ?? 0) === 0) {
+      db.run("DELETE FROM messages WHERE conversation_id = ?", [id]);
+      db.run("DELETE FROM conversations WHERE id = ?", [id]);
+    } else {
+      db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
+    }
     await saveDb();
     return NextResponse.json({ left: true, conversation_id: id });
   }

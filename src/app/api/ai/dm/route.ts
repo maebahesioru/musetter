@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     const conversationId = Number(conv[0].values[0][0]);
     const limit = clampLimit(searchParams.get("limit"), 50, 200);
     const r = db.exec(
-      `SELECT m.id, m.sender_id, u.username AS sender_username, m.content, m.created_at
+      `SELECT m.id, m.sender_id, u.username AS sender_username, m.content, m.image_url, m.created_at
        FROM messages m JOIN users u ON u.id = m.sender_id
        WHERE m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
       [conversationId, limit]

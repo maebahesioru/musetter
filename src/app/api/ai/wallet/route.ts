@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { getOrCreateWallet, getTransactions, getWalletRanking, transferCoins, sendTip, claimDailyBonus, hasDailyBonusClaimed, placeBet, getUserBets } from "@/lib/models/wallet";
-import { BET_CONFIG } from "@/lib/db/schema-economy";
+import { BET_CONFIG, COIN_REWARDS } from "@/lib/db/schema-economy";
+import { getDb } from "@/lib/db";
+import { one } from "@/lib/aiOps";
 
 // ウォレット残高・取引履歴・ランキング・ベット一覧・デイリーボーナス状態
 export async function GET(request: NextRequest) {
@@ -10,12 +12,12 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const wallet = await getOrCreateWallet(auth.userId);
   const transactions = await getTransactions(auth.userId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset")));
-  const ranking = await getWalletRanking(10);
-  const bets = await getUserBets(auth.userId);
+  const ranking = await getWalletRanking(clampLimit(searchParams.get("ranking_limit"), 10, 100));
+  const bets = await getUserBets(auth.userId, searchParams.get("bet_status") || undefined);
   return NextResponse.json({
     wallet, transactions, ranking, bets,
     daily_bonus_claimed: await hasDailyBonusClaimed(auth.userId),
-    bet_config: BET_CONFIG,
+    bet_config: BET_CONFIG, rewards: COIN_REWARDS,
   });
 }
 // { action: "daily_bonus" }
@@ -35,6 +37,9 @@ export async function POST(request: NextRequest) {
   if (action === "transfer" || action === "tip") {
     const targetId = typeof body.to === "string" || typeof body.to === "number" ? await resolveUserId(String(body.to)) : null;
     if (!targetId) return aiError("送金先が見つかりません（to）", 404);
+    const db = await getDb();
+    const blocked = one(db, "SELECT 1 AS x FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?)", [auth.userId, targetId, targetId, auth.userId]);
+    if (blocked) return aiError("ブロック関係の相手には送金できません", 403);
     const amount = typeof body.amount === "number" ? Math.floor(body.amount) : NaN;
     if (!Number.isFinite(amount) || amount <= 0) return aiError("amount が不正です", 400);
     const message = typeof body.message === "string" ? body.message.slice(0, 200) : undefined;

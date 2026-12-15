@@ -12,8 +12,14 @@ export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
+  const sp = new URL(request.url).searchParams;
+  const conds = ["hl.status = 'active'"]; const args: (string | number)[] = [];
+  const search = sp.get("search"); if (search) { conds.push("hl.username LIKE ?"); args.push(`%${search}%`); }
+  const minP = Number(sp.get("min_price")); if (minP > 0) { conds.push("hl.price >= ?"); args.push(minP); }
+  const maxP = Number(sp.get("max_price")); if (maxP > 0) { conds.push("hl.price <= ?"); args.push(maxP); }
+  const order = sp.get("sort") === "price_asc" ? "hl.price ASC" : sp.get("sort") === "price_desc" ? "hl.price DESC" : sp.get("sort") === "oldest" ? "hl.created_at ASC" : "hl.created_at DESC";
   const listings = rows(db, `SELECT hl.*, u.username AS seller_username, u.display_name AS seller_display_name
-    FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.status = 'active' ORDER BY hl.created_at DESC LIMIT 50`);
+    FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE ${conds.join(" AND ")} ORDER BY ${order} LIMIT 50`, args);
   const mine = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC", [auth.userId]);
   return NextResponse.json({ listings, my_listings: mine });
 }

@@ -18,9 +18,12 @@ export async function GET(request: NextRequest) {
     FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.status = 'active' ORDER BY hl.created_at DESC LIMIT 50`);
   const myListings = rows(db, "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC", [auth.userId]);
   let giftsReceived: unknown[] = [];
+  let giftsSent: unknown[] = [];
   try {
-    giftsReceived = rows(db, `SELECT g.item_id, COUNT(*) AS count, MAX(g.created_at) AS last_at
-      FROM shop_gifts g WHERE g.receiver_id = ? GROUP BY g.item_id`, [auth.userId]);
+    giftsReceived = rows(db, `SELECT g.item_id, g.sender_id, u.username AS sender_username, g.created_at
+      FROM shop_gifts g JOIN users u ON u.id = g.sender_id WHERE g.receiver_id = ? ORDER BY g.created_at DESC LIMIT 100`, [auth.userId]);
+    giftsSent = rows(db, `SELECT g.item_id, g.receiver_id, u.username AS receiver_username, g.price, g.created_at
+      FROM shop_gifts g JOIN users u ON u.id = g.receiver_id WHERE g.sender_id = ? ORDER BY g.created_at DESC LIMIT 100`, [auth.userId]);
   } catch { /* テーブル未作成時は空 */ }
   return NextResponse.json({
     items: SHOP_CONFIG,
@@ -30,6 +33,7 @@ export async function GET(request: NextRequest) {
     handle_listings: handleListings,
     my_handle_listings: myListings,
     gifts_received: giftsReceived,
+    gifts_sent: giftsSent,
   });
 }
 

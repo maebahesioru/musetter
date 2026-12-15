@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { requireAi, isAiAuth, clampLimit } from "@/lib/aiAuth";
+import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser, withBadges } from "@/lib/aiSerialize";
 import type { PostWithUser } from "@/lib/models/post";
 
@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
   const q = (searchParams.get("q") || "").trim();
   const type = searchParams.get("type") || "all";
   const limit = clampLimit(searchParams.get("limit"), 20, 50);
+  const offset = clampOffset(searchParams.get("offset"));
   const from = (searchParams.get("from") || "").replace(/^@/, "");
   const mention = (searchParams.get("mention") || "").replace(/^@/, "");
   const hashtag = (searchParams.get("hashtag") || "").replace(/^#/, "");
@@ -24,8 +25,8 @@ export async function GET(request: NextRequest) {
       `SELECT ${PUBLIC_USER_COLUMNS} FROM users
        WHERE COALESCE(is_suspended,0) = 0
          AND (lower(username) LIKE lower(?) ESCAPE '\\' OR lower(display_name) LIKE lower(?) ESCAPE '\\' OR lower(COALESCE(bio,'')) LIKE lower(?) ESCAPE '\\')
-       ORDER BY is_verified DESC, id ASC LIMIT ?`,
-      [like, like, like, limit]
+       ORDER BY is_verified DESC, id ASC LIMIT ? OFFSET ?`,
+      [like, like, like, limit, offset]
     );
     users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
   }
@@ -45,13 +46,13 @@ export async function GET(request: NextRequest) {
     if (searchParams.get("media") === "1") conds.push("p.image_url IS NOT NULL AND p.image_url != ''");
     const order = searchParams.get("sort") === "top" ? "p.likes_count DESC, p.created_at DESC" : "p.created_at DESC";
     const r = db.exec(
-      `SELECT p.id, p.user_id, p.content, p.image_url, p.quote_post_id, p.likes_count, p.dislikes_count,
-              p.comments_count, p.views_count, p.retweets_count, p.created_at,
+      `SELECT p.id, p.user_id, p.content, p.image_url, p.image_alt, p.quote_post_id, p.likes_count, p.dislikes_count,
+              p.comments_count, p.views_count, p.retweets_count, p.created_at, p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.boosted_until,
               u.username, u.display_name, u.avatar_url, u.is_verified
        FROM posts p JOIN users u ON u.id = p.user_id
        WHERE ${conds.join(" AND ")}
-       ORDER BY ${order} LIMIT ?`,
-      [...args, limit]
+       ORDER BY ${order} LIMIT ? OFFSET ?`,
+      [...args, limit, offset]
     );
     const raw = r.length ? r[0].values.map((row) => {
       const obj: Record<string, unknown> = {};

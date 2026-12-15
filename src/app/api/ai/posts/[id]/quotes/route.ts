@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const quotes = rows(db,
     `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id
      WHERE p.quote_post_id = ? AND (p.is_published = 1 OR p.is_published IS NULL)
-     ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
+     ORDER BY ${searchParams.get("sort") === "relevant" ? "p.likes_count DESC, p.retweets_count DESC, p.created_at DESC" : "p.created_at DESC"} LIMIT ? OFFSET ?`,
     [postId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ quotes: await withBadges(quotes as unknown as PostWithUser[]) });
 }

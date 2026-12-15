@@ -17,11 +17,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const post = await getPostById(postId);
   if (!post) return aiError("投稿が見つかりません", 404);
   const db = await getDb();
+  const sp = new URL(request.url).searchParams;
+  const rLimit = Math.min(500, Math.max(1, Number(sp.get("replies_limit")) || 200));
+  const rOffset = Math.max(0, Number(sp.get("replies_offset")) || 0);
   const replies = rows(db,
-    `SELECT c.id, c.content, c.created_at, c.user_id, c.likes_count, c.dislikes_count, c.retweets_count,
-            u.username, u.display_name, u.avatar_url, u.is_verified
-     FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ? ORDER BY c.created_at ASC LIMIT 200`,
-    [postId]);
+    `SELECT c.id, c.content, c.image_url, c.created_at, c.user_id, c.likes_count, c.dislikes_count, c.retweets_count, c.views_count,
+            u.username, u.display_name, u.avatar_url, u.is_verified,
+            EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.user_id = ? AND cl.comment_id = c.id) AS is_liked,
+            EXISTS(SELECT 1 FROM comment_dislikes cd WHERE cd.user_id = ? AND cd.comment_id = c.id) AS is_disliked,
+            EXISTS(SELECT 1 FROM comment_retweets cr WHERE cr.user_id = ? AND cr.comment_id = c.id) AS is_reposted,
+            EXISTS(SELECT 1 FROM comment_bookmarks cb WHERE cb.user_id = ? AND cb.comment_id = c.id) AS is_bookmarked
+     FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ? ORDER BY c.created_at ASC LIMIT ? OFFSET ?`,
+    [auth.userId, auth.userId, auth.userId, auth.userId, postId, rLimit, rOffset]);
   const viewer = one(db,
     `SELECT EXISTS(SELECT 1 FROM likes WHERE user_id = ? AND post_id = ?) AS liked,
             EXISTS(SELECT 1 FROM dislikes WHERE user_id = ? AND post_id = ?) AS disliked,
@@ -31,7 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const [serialized] = await withBadges([post]);
   const poll = await getPollByPostId(postId, auth.userId);
   return NextResponse.json({
-    post: serialized, replies, poll,
+    post: serialized, replies, replies_limit: rLimit, replies_offset: rOffset, poll,
     viewer_state: { liked: !!viewer?.liked, disliked: !!viewer?.disliked, reposted: !!viewer?.reposted, bookmarked: !!viewer?.bookmarked },
   });
 }

@@ -29,5 +29,9 @@ export async function GET(request: NextRequest) {
     engagement_rate: views > 0 ? engagements / views : 0,
     followers: Number(followers?.c ?? 0), new_followers: Number(newFollowers?.c ?? 0),
     top_posts: top,
+    daily_stats: rows(db, `SELECT date(created_at) AS date, COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS impressions,
+        COALESCE(SUM(likes_count),0) AS likes, COALESCE(SUM(retweets_count),0) AS reposts, COALESCE(SUM(comments_count),0) AS replies
+      FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?
+      GROUP BY date(created_at) ORDER BY date ASC`, [auth.userId, since]),
   });
 }

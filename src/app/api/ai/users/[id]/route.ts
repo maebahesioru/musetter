@@ -27,5 +27,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [targetId, auth.userId]);
     await saveDb();
   }
-  return NextResponse.json({ user, ...counts });
+  let verification = null;
+  try {
+    const ver = db.exec("SELECT verification_type, verified_at, expires_at FROM user_verifications WHERE user_id = ? ORDER BY verified_at DESC LIMIT 1", [targetId]);
+    if (ver.length && ver[0].values.length) verification = { verification_type: ver[0].values[0][0], verified_at: ver[0].values[0][1], expires_at: ver[0].values[0][2] };
+  } catch { /* 無し */ }
+  let giftsReceived: unknown[] = [];
+  try { const { rows } = await import("@/lib/aiOps"); giftsReceived = rows(db, "SELECT item_id, COUNT(*) AS count FROM shop_gifts WHERE receiver_id = ? GROUP BY item_id", [targetId]); } catch { /* 無し */ }
+  return NextResponse.json({ user, ...counts, verification, gifts_received: giftsReceived });
 }

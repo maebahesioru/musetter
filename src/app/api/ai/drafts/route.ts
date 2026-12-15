@@ -3,6 +3,7 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
+import { createPost } from "@/lib/models/post";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
@@ -16,13 +17,24 @@ export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "write", 60);
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
-  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  if (!content) return aiError("content が必要です", 400);
-  const imageUrl = typeof body.image_url === "string" && body.image_url.startsWith("/api/uploads/") ? body.image_url : null;
   const db = await getDb();
+  // 下書きを投稿する { id, publish: true }
+  if (body.publish === true && typeof body.id === "number") {
+    const draft = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId]);
+    if (!draft) return aiError("下書きが見つかりません", 404);
+    const post = await createPost(auth.userId, String(draft.content), draft.image_url ? String(draft.image_url) : undefined);
+    db.run("DELETE FROM drafts WHERE id = ?", [body.id]);
+    await saveDb();
+    return NextResponse.json({ published: true, post_id: post.id, draft_id: body.id }, { status: 201 });
+  }
+  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
+  if (!content && !(typeof body.image_url === "string" && body.image_url)) return aiError("content が必要です", 400);
+  const imageUrl = typeof body.image_url === "string" && (body.image_url.startsWith("/api/uploads/") || body.image_url.startsWith("/uploads/")) ? body.image_url : null;
   if (typeof body.id === "number") {
-    if (!one(db, "SELECT id FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId])) return aiError("下書きが見つかりません", 404);
-    db.run("UPDATE drafts SET content = ?, image_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [content, imageUrl, body.id]);
+    const existing = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [body.id, auth.userId]);
+    if (!existing) return aiError("下書きが見つかりません", 404);
+    const nextImage = "image_url" in body ? imageUrl : (existing.image_url ? String(existing.image_url) : null);
+    db.run("UPDATE drafts SET content = ?, image_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [content, nextImage, body.id]);
     await saveDb();
     return NextResponse.json({ draft: one(db, "SELECT * FROM drafts WHERE id = ?", [body.id]) });
   }

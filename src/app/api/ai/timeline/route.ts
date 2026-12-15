@@ -33,6 +33,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ posts: await withBadges(filtered.slice(offset, offset + limit)), limit, offset, filter });
     }
   }
-  const posts = await getAllPosts({ limit, offset, followingUserIds });
-  return NextResponse.json({ posts: await withBadges(posts), limit, offset, filter });
+  const algorithm = searchParams.get("algorithm") || "chronological";
+  const hideMirror = searchParams.get("hide_mirror") === "1" || searchParams.get("hideMirror") === "1";
+  const seenIds = new Set((searchParams.get("seen_ids") || searchParams.get("seenIds") || "").split(",").map(Number).filter((n) => n > 0));
+  let posts = await getAllPosts({ limit: algorithm === "unified" || hideMirror || seenIds.size ? Math.min(500, limit + offset + seenIds.size + 100) : limit, offset: algorithm === "unified" || hideMirror || seenIds.size ? 0 : offset, followingUserIds });
+  if (seenIds.size) posts = posts.filter((p) => !seenIds.has(p.id));
+  if (hideMirror) {
+    const seenContent = new Set<string>();
+    posts = posts.filter((p) => { const k = p.content.trim(); if (seenContent.has(k)) return false; seenContent.add(k); return true; });
+  }
+  if (algorithm === "unified") {
+    posts = [...posts].sort((a, b) =>
+      (b.likes_count + b.retweets_count * 2 + b.comments_count + Math.log10(1 + b.views_count)) -
+      (a.likes_count + a.retweets_count * 2 + a.comments_count + Math.log10(1 + a.views_count)));
+  }
+  if (algorithm === "unified" || hideMirror || seenIds.size) posts = posts.slice(offset, offset + limit);
+  return NextResponse.json({ posts: await withBadges(posts), limit, offset, filter, algorithm });
 }

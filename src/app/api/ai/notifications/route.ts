@@ -30,7 +30,16 @@ export async function GET(request: NextRequest) {
     return obj;
   }) : [];
   const unread = db.exec("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0", [auth.userId]);
-  return NextResponse.json({ notifications, unread_count: Number(unread[0].values[0][0]), limit, offset });
+  const grouped = searchParams.get("grouped") === "1" || searchParams.get("grouped") === "true"
+    ? Object.values(notifications.reduce<Record<string, Record<string, unknown>>>((acc, n) => {
+        const key = `${n.type}:${n.post_id ?? ""}:${n.comment_id ?? ""}`;
+        if (!acc[key]) acc[key] = { ...n, count: 0, actors: [] as unknown[] };
+        acc[key].count = Number(acc[key].count) + 1;
+        (acc[key].actors as unknown[]).push({ id: n.actor_id, username: n.actor_username });
+        return acc;
+      }, {}))
+    : undefined;
+  return NextResponse.json({ notifications, ...(grouped ? { grouped } : {}), unread_count: Number(unread[0].values[0][0]), limit, offset });
 }
 
 // 既読化 { all: true } または { ids: [1,2] }
