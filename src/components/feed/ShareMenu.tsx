@@ -329,11 +329,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
                   disabled={busy}
                   className="flex items-center gap-3 w-full px-2 py-2 rounded-lg hover:bg-secondary/60 disabled:opacity-50 text-left"
                 >
-                  {user.avatar_url ? (
-                    <img src={user.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" />
-                  ) : (
-                    <div className="h-9 w-9 rounded-full bg-secondary" />
-                  )}
+                  <img src={user.avatar_url || "/default-avatar.png"} alt="" className="h-9 w-9 rounded-full object-cover" />
                   <div className="min-w-0">
                     <p className="font-bold truncate">{user.display_name}</p>
                     <p className="text-sm text-muted-foreground truncate">@{user.username}</p>
