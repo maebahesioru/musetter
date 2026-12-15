@@ -28,11 +28,21 @@ export async function PATCH(request: NextRequest) {
   const db = await getDb();
   const post = one(db, "SELECT id, content FROM posts WHERE id = ? AND user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL", [id, auth.userId]);
   if (!post) return aiError("予約投稿が見つかりません", 404);
-  // 本文編集（公開前なのでメンション通知は公開時にまとめて飛ぶ）
-  let contentEdited = false;
+  // 全検証を mutation 前に完了させる（エラーなのに変更が残る非原子性を防ぐ）
+  let content: string | null = null;
   if (typeof body.content === "string") {
-    const content = sanitizeContent(body.content);
+    content = sanitizeContent(body.content);
     if (!isValidPostContent(content, effectivePostLength(db, auth.userId, await getMaxPostLength()))) return aiError("content が不正です", 400);
+  }
+  let when: Date | null = null;
+  if (body.scheduled_at !== undefined) {
+    when = typeof body.scheduled_at === "string" ? new Date(body.scheduled_at) : null;
+    if (!when || !Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) return aiError("scheduled_at は未来のISO日時で指定してください", 400);
+    if (when.getTime() > Date.now() + 3 * 365 * 24 * 60 * 60 * 1000) return aiError("予約は最大3年先までです", 400);
+  }
+  if (content === null && !when && body.publish_now !== true) return aiError("scheduled_at / content / publish_now のいずれかが必要です", 400);
+  let contentEdited = false;
+  if (content !== null) {
     db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [id, String(post.content)]);
     db.run("UPDATE posts SET content = ? WHERE id = ?", [content, id]);
     contentEdited = true;
@@ -43,13 +53,10 @@ export async function PATCH(request: NextRequest) {
     const published = await publishDueScheduledPosts();
     return NextResponse.json({ published: published.includes(id), post_id: id, content_edited: contentEdited });
   }
-  if (body.scheduled_at === undefined) {
-    if (!contentEdited) return aiError("scheduled_at / content / publish_now のいずれかが必要です", 400);
+  if (!when) {
     await saveDb();
     return NextResponse.json({ post_id: id, content_edited: true });
   }
-  const when = typeof body.scheduled_at === "string" ? new Date(body.scheduled_at) : null;
-  if (!when || !Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) return aiError("scheduled_at は未来のISO日時で指定してください", 400);
   db.run("UPDATE posts SET scheduled_at = ? WHERE id = ?", [when.toISOString(), id]);
   await saveDb();
   return NextResponse.json({ post_id: id, scheduled_at: when.toISOString(), content_edited: contentEdited });

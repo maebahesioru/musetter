@@ -122,6 +122,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const db = await getDb();
   const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
   if (!conv || Number(conv.is_group) !== 1) return aiError("グループDMではありません", 400);
+  // group_name も含め全検証を mutation 前に完了させる（エラーなのに追加が残る非原子性を防ぐ）
+  let groupName: string | null = null;
+  if (typeof body.group_name === "string") {
+    if (sanitizeContent(body.group_name).length > 100) return aiError("group_name は100文字以内です", 400);
+    groupName = sanitizeContent(body.group_name) || null;
+  }
   const added: number[] = [];
   if (Array.isArray(body.add_members)) {
     // 参加上限（通常50人、group_dm_plus 特典時は100人）を超えて追加しない
@@ -130,22 +136,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (remaining === 0) return aiError(`グループDMの参加上限（${groupDmLimit(db, auth.userId)}人）に達しています`, 400);
     if (body.add_members.length > remaining) return aiError(`追加できるのはあと${remaining}人までです（上限${groupDmLimit(db, auth.userId)}人）`, 400);
     const existingIds = rows(db, "SELECT user_id FROM conversation_participants WHERE conversation_id = ?", [id]).map((r) => Number(r.user_id));
+    const toAdd: number[] = [];
     for (const raw of body.add_members) {
       const uid = await resolveUserId(String(raw));
       if (!uid) return aiError(`ユーザーが見つかりません: ${String(raw)}`, 404);
-      if (uid === auth.userId || existingIds.includes(uid)) continue;
+      if (uid === auth.userId || existingIds.includes(uid) || toAdd.includes(uid)) continue;
       const reason = await dmBlockReason(auth.userId, uid);
       if (reason) return aiError(reason, 403);
-      for (const otherId of existingIds) {
+      for (const otherId of [...existingIds, ...toAdd]) {
         if (await isBlockedBetween(uid, otherId)) return aiError("ブロック関係にあるユーザー同士は同じグループに追加できません", 403);
       }
-      try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); existingIds.push(uid); } catch { /* 既に参加 */ }
+      toAdd.push(uid);
+    }
+    for (const uid of toAdd) {
+      try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); } catch { /* 既に参加 */ }
     }
   }
-  let groupName: string | null = null;
   if (typeof body.group_name === "string") {
-    if (sanitizeContent(body.group_name).length > 100) return aiError("group_name は100文字以内です", 400);
-    groupName = sanitizeContent(body.group_name) || null;
     db.run("UPDATE conversations SET group_name = ? WHERE id = ?", [groupName, id]);
   }
   if (!added.length && typeof body.group_name !== "string") return aiError("add_members か group_name が必要です", 400);

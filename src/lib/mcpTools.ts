@@ -17,14 +17,34 @@ export interface McpTool {
   run: (args: any, api: McpApi) => Promise<any>;
 }
 
-/** inputSchema の enum に反する action/kind 等をエラーにする（黙って別動作にしない） */
+/** inputSchema を厳密検証する: 必須・追加フィールド禁止・型・enum。
+ * ID等の数値引数に "../wallet" のような文字列を通すと、run() のパス埋め込み経由で
+ * 別ツール相当の操作（ツール横断）ができてしまうため、型不一致はここで落とす。 */
 export function validateMcpArgs(tool: McpTool, args: Record<string, unknown>): void {
-  const props = (tool.inputSchema.properties ?? {}) as Record<string, { enum?: string[] }>;
+  if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${tool.name}: arguments はオブジェクトで指定してください`);
+  const props = (tool.inputSchema.properties ?? {}) as Record<string, { type?: string; enum?: string[]; items?: { type?: string } }>;
+  const required = (tool.inputSchema.required ?? []) as string[];
+  for (const key of Object.keys(args)) {
+    if (!(key in props)) throw new Error(`${tool.name}: 未知の引数 ${key} は指定できません`);
+  }
+  for (const key of required) {
+    if (args[key] === undefined || args[key] === null) throw new Error(`${tool.name}: ${key} は必須です`);
+  }
   for (const [key, schema] of Object.entries(props)) {
     const value = args[key];
-    if (value !== undefined && schema.enum && !schema.enum.includes(String(value))) {
+    if (value === undefined || value === null) continue;
+    if (schema.enum && !schema.enum.includes(String(value))) {
       throw new Error(`${tool.name}: ${key} は ${schema.enum.join("|")} のいずれかです（指定値: ${String(value)}）`);
     }
+    const t = schema.type;
+    const ok =
+      t === "string" ? typeof value === "string" :
+      t === "number" ? typeof value === "number" && Number.isFinite(value) :
+      t === "boolean" ? typeof value === "boolean" :
+      t === "array" ? Array.isArray(value) && value.every((v) => schema.items?.type === "number" ? typeof v === "number" && Number.isFinite(v) : typeof v === "string") :
+      t === "object" ? typeof value === "object" && !Array.isArray(value) :
+      true;
+    if (!ok) throw new Error(`${tool.name}: ${key} は ${t} 型で指定してください`);
   }
 }
 

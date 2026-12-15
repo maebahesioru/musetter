@@ -17,12 +17,42 @@ export async function GET() {
   });
 }
 
+// 未認証メソッド（initialize/tools/list/ping）のIP単位レート制限
+const unauthHits = new Map<string, { count: number; resetAt: number }>();
+function unauthRateLimited(request: NextRequest): boolean {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
+  const now = Date.now();
+  const hit = unauthHits.get(ip);
+  if (!hit || hit.resetAt <= now) { unauthHits.set(ip, { count: 1, resetAt: now + 60_000 }); return false; }
+  hit.count += 1;
+  return hit.count > 120;
+}
+
 export async function POST(request: NextRequest) {
+  // ボディ上限: upload(base64)だけ大きいので全体76MiB、他はパース後に絞る
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (declared > 76 * 1024 * 1024) {
+    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+  }
+  let raw: string;
+  try { raw = await request.text(); } catch {
+    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
+  }
+  if (raw.length > 76 * 1024 * 1024) {
+    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+  }
   let message: { id?: unknown; method?: string; params?: Record<string, unknown> };
   try {
-    message = await request.json();
+    message = JSON.parse(raw);
   } catch {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
+  }
+  const isUploadCall = message.method === "tools/call" && message.params?.name === "musetter_upload";
+  if (!isUploadCall && raw.length > 2 * 1024 * 1024) {
+    return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+  }
+  if (message.method !== "tools/call" && unauthRateLimited(request)) {
+    return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "Rate limit exceeded" } }, { status: 429 });
   }
   const { id, method, params } = message;
   const isNotification = id === undefined || id === null;

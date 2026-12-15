@@ -141,10 +141,26 @@ async function handle(message) {
         throw new Error("MUSETTER_AI_TOKEN が未設定です。管理者からAIトークンを発行してもらってください。");
       }
       const args = params?.arguments || {};
-      for (const [key, schema] of Object.entries(tool.inputSchema.properties || {})) {
-        if (args[key] !== undefined && schema.enum && !schema.enum.includes(String(args[key]))) {
-          throw new Error(`${tool.name}: ${key} は ${schema.enum.join("|")} のいずれかです（指定値: ${String(args[key])}）`);
+      // inputSchema厳密検証（必須・追加フィールド禁止・型・enum）。数値IDへの
+      // 文字列注入で別ツール相当の操作になるツール横断を防ぐ。ホスト型と同等。
+      if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${tool.name}: arguments はオブジェクトで指定してください`);
+      const props = tool.inputSchema.properties || {};
+      for (const key of Object.keys(args)) if (!(key in props)) throw new Error(`${tool.name}: 未知の引数 ${key} は指定できません`);
+      for (const key of tool.inputSchema.required || []) if (args[key] === undefined || args[key] === null) throw new Error(`${tool.name}: ${key} は必須です`);
+      for (const [key, schema] of Object.entries(props)) {
+        const value = args[key];
+        if (value === undefined || value === null) continue;
+        if (schema.enum && !schema.enum.includes(String(value))) {
+          throw new Error(`${tool.name}: ${key} は ${schema.enum.join("|")} のいずれかです（指定値: ${String(value)}）`);
         }
+        const t = schema.type;
+        const ok = t === "string" ? typeof value === "string"
+          : t === "number" ? typeof value === "number" && Number.isFinite(value)
+          : t === "boolean" ? typeof value === "boolean"
+          : t === "array" ? Array.isArray(value) && value.every((v) => schema.items?.type === "number" ? typeof v === "number" && Number.isFinite(v) : typeof v === "string")
+          : t === "object" ? typeof value === "object" && !Array.isArray(value)
+          : true;
+        if (!ok) throw new Error(`${tool.name}: ${key} は ${t} 型で指定してください`);
       }
       const result = await tool.run(args);
       send({

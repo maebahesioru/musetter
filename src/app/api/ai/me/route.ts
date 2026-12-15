@@ -101,7 +101,15 @@ export async function PATCH(request: NextRequest) {
   }
   if (typeof body.show_read_receipts === "boolean") { updates.push("show_read_receipts = ?"); params.push(body.show_read_receipts ? 1 : 0); }
   if (typeof body.filter_low_quality === "boolean") { updates.push("filter_low_quality = ?"); params.push(body.filter_low_quality ? 1 : 0); }
-  if (typeof body.birth_date === "string") { updates.push("birth_date = ?"); params.push(body.birth_date.slice(0, 10) || null); }
+  if (typeof body.birth_date === "string") {
+    const bd = body.birth_date.slice(0, 10);
+    if (bd) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bd);
+      const d = m ? new Date(`${bd}T00:00:00Z`) : null;
+      if (!m || !d || d.toISOString().slice(0, 10) !== bd || d.getTime() > Date.now()) return aiError("birth_date は過去の YYYY-MM-DD で指定してください", 400);
+    }
+    updates.push("birth_date = ?"); params.push(bd || null);
+  }
   if (updates.length === 0) return aiError("更新する項目がありません", 400);
   const db = await getDb();
   db.run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, [...params, auth.userId]);
