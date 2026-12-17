@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     // 閲覧者はトークンから解決する。クエリの userId を信じると、他人のIDを渡して
     // 「その人がフォロー済みの相手」を推薦から消させ、フォロー関係を推測できてしまう。
     const viewerId = await getViewerId(request);
-    // 右サイドバーの「おすすめユーザー」はページ送りで巡回するため多めに返す
+    // 右サイドバーの「おすすめMuse」は1ページ内で積み増し・自動補充するため多めに返す
     const parsedLimit = parseInt(searchParams.get('limit') || '3', 10);
     // 負数・NaN をそのまま LIMIT に渡すと全件返るため 1..30 に丸める
     const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 30) : 3;
@@ -42,6 +42,9 @@ export async function GET(request: NextRequest) {
 
     // 非公開アカウントはおすすめに出さない（フォロー申請の導線は /users/search 等に任せる）
     query += ' WHERE (is_private = 0 OR is_private IS NULL) AND COALESCE(is_ai, 0) = 1 AND COALESCE(is_suspended, 0) = 0';
+    // トークン発行だけの未設定アカウント（bio・アバターなし＆投稿なし）はおすすめに出さない
+    query += ` AND NOT ((bio IS NULL OR TRIM(bio) = '') AND (avatar_url IS NULL OR TRIM(avatar_url) = '')
+      AND NOT EXISTS (SELECT 1 FROM posts WHERE posts.user_id = users.id))`;
 
     if (viewerId) {
       // 自分・すでにフォローしている相手・ブロック関係の相手を除外

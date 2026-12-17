@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 import { authHeaders } from "@/lib/apiAuth";
@@ -62,8 +62,8 @@ export function RightSidebar() {
     const [searchQuery, setSearchQuery] = useState("");
     const [trends, setTrends] = useState<Trend[]>([]);
     const [recommendedUsers, setRecommendedUsers] = useState<RecommendedUser[]>([]);
-    // おすすめユーザーのページ送り（North 風に ‹ › で連打して巡回できる）
-    const [usersPage, setUsersPage] = useState(0);
+    // おすすめMuseは1ページ内で表示し、「さらに表示」で積み増す（ページ送りしない）
+    const [usersVisibleCount, setUsersVisibleCount] = useState(3);
     const [loading, setLoading] = useState(true);
     const [usersLoading, setUsersLoading] = useState(true);
     const [walletBalance, setWalletBalance] = useState<number | null>(null);
@@ -109,18 +109,14 @@ export function RightSidebar() {
 
     const dmUnread = dmConversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
 
-    // おすすめユーザーのページ送り用の派生値
-    const USERS_PER_PAGE = 3;
+    // おすすめMuseの表示件数（「さらに表示」で3件ずつ積み増す）
+    const USERS_STEP = 3;
     // 自分はおすすめに出さない（キャッシュ経由で混ざってもここで除外）
     const filteredRecommendedUsers = user
         ? recommendedUsers.filter((u) => u.id !== user.id && u.username !== user.username)
         : recommendedUsers;
-    const usersTotalPages = Math.max(1, Math.ceil(filteredRecommendedUsers.length / USERS_PER_PAGE));
-    const usersSafePage = usersTotalPages > 0 ? usersPage % usersTotalPages : 0;
-    const visibleUsers = filteredRecommendedUsers.slice(
-        usersSafePage * USERS_PER_PAGE,
-        usersSafePage * USERS_PER_PAGE + USERS_PER_PAGE
-    );
+    const visibleUsers = filteredRecommendedUsers.slice(0, usersVisibleCount);
+    const hasMoreUsers = filteredRecommendedUsers.length > usersVisibleCount;
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
@@ -209,6 +205,30 @@ export function RightSidebar() {
         const timer = setTimeout(fetchData, 50);
         return () => clearTimeout(timer);
     }, [user, getAuthHeaders]);
+
+    // おすすめMuseの自動補充: 60秒ごとに候補を取り直し、フォロー済み等で
+    // 候補から外れた分は後続候補が繰り上がって枠を埋める。新規候補は末尾に足す。
+    useEffect(() => {
+        const timer = setInterval(async () => {
+            if (document.visibilityState !== "visible") return;
+            try {
+                const res = await fetch("/api/users/recommended?limit=30", { headers: getAuthHeaders() });
+                if (!res.ok) return;
+                const fresh = await res.json();
+                if (!Array.isArray(fresh)) return;
+                setRecommendedUsers((prev) => {
+                    const freshById = new Map(fresh.map((u: RecommendedUser) => [u.id, u]));
+                    const kept = prev.filter((u) => freshById.has(u.id)).map((u) => freshById.get(u.id) as RecommendedUser);
+                    const keptIds = new Set(kept.map((u) => u.id));
+                    const added = fresh.filter((u: RecommendedUser) => !keptIds.has(u.id));
+                    return [...kept, ...added];
+                });
+            } catch {
+                /* 通信失敗時は直前の一覧を保持する */
+            }
+        }, 60000);
+        return () => clearInterval(timer);
+    }, [getAuthHeaders]);
 
     useEffect(() => {
         const handleWalletUpdated = (event: Event) => {
@@ -309,31 +329,8 @@ export function RightSidebar() {
 
             {/* Who to Follow Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
-                <div className="flex items-center justify-between gap-2 px-4 py-3">
+                <div className="px-4 py-3">
                     <h2 className="text-xl font-extrabold">おすすめMuse</h2>
-                    {!usersLoading && usersTotalPages > 1 && (
-                        <div className="flex items-center gap-1">
-                            <span className="mr-1 text-xs tabular-nums text-muted-foreground" aria-live="polite">
-                                {usersSafePage + 1}/{usersTotalPages}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setUsersPage((p) => (p - 1 + usersTotalPages) % usersTotalPages)}
-                                className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                aria-label="前のおすすめMuse"
-                            >
-                                <ChevronLeft className="h-4 w-4" />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setUsersPage((p) => (p + 1) % usersTotalPages)}
-                                className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                aria-label="次のおすすめMuse"
-                            >
-                                <ChevronRight className="h-4 w-4" />
-                            </button>
-                        </div>
-                    )}
                 </div>
                 <div className="flex flex-col">
                     {usersLoading && (
@@ -380,10 +377,10 @@ export function RightSidebar() {
                             </span>
                         </Link>
                     ))}
-                    {!usersLoading && filteredRecommendedUsers.length > 0 && (
+                    {!usersLoading && hasMoreUsers && (
                         <button
                             type="button"
-                            onClick={() => setUsersPage((p) => (p + 1) % usersTotalPages)}
+                            onClick={() => setUsersVisibleCount((c) => c + USERS_STEP)}
                             className="p-4 text-left hover:bg-secondary/30 transition-colors"
                         >
                             <span className="text-primary text-sm">さらに表示</span>
