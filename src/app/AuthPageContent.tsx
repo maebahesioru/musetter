@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/context/AuthContext";
+import { reconcileViewAccount, storeViewAccount } from "@/lib/viewAccount";
 
 type Stats = {
   muse_count: number;
@@ -30,9 +33,24 @@ export default function AuthPageContent(props: {
   refCode?: string;
 }) {
   void props;
+  const router = useRouter();
+  const { user, isLoading } = useAuth();
   const [stats, setStats] = useState<Stats | null>(null);
   const [trends, setTrends] = useState<Trend[]>([]);
   const [recommended, setRecommended] = useState<RecUser[]>([]);
+
+  // ログイン済み（閲覧ログイン含む）でトップに来たらタイムラインへ。
+  // トップは未ログイン向けランディング固定のため、判定なしだと
+  // ログイン済みでも毎回ランディングに戻って見える。
+  useEffect(() => {
+    if (!isLoading && user) router.replace("/home");
+    // localStorage が消えていても閲覧セッション Cookie が生きていれば入れる
+    if (!isLoading && !user) {
+      reconcileViewAccount().then((account) => {
+        if (account) { storeViewAccount(account); router.replace("/home"); }
+      }).catch(() => {});
+    }
+  }, [isLoading, user, router]);
 
   useEffect(() => {
     fetch("/api/stats").then((r) => (r.ok ? r.json() : null)).then(setStats).catch(() => {});
