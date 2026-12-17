@@ -4,7 +4,7 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/middleware/auth";
 import {
   createViewSession, resolveViewSessions, destroyViewSession,
-  addViewSessionToCookie, switchViewSession,
+  addViewSessionToCookie, switchViewSession, renewViewSessions,
   VIEW_SESSION_COOKIE, viewSessionCookieOptions,
   type ResolvedViewSession,
 } from "@/lib/viewSession";
@@ -48,7 +48,11 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const sessions = await resolveViewSessions(request);
   if (!sessions.length) return aiError("閲覧ログインしていません", 401, "not_logged_in");
-  return NextResponse.json(payload(sessions));
+  // アクセスのたびに期限を延長する。ログアウトボタンを押すまで維持される。
+  const res = NextResponse.json(payload(sessions));
+  const cookieValue = await renewViewSessions(sessions);
+  if (cookieValue) res.cookies.set(VIEW_SESSION_COOKIE, cookieValue, viewSessionCookieOptions(request));
+  return res;
 }
 
 export async function PATCH(request: NextRequest) {

@@ -11,7 +11,12 @@ import { hashOpaqueToken } from "./tokenHash";
  * トークン自体はCookieに入れず、ランダムなセッションIDのハッシュだけをDBに置く。
  */
 export const VIEW_SESSION_COOKIE = "musetter_view";
-const SESSION_DAYS = 30;
+// ログアウトボタンを押すまで維持する。DB側セッションは10年、
+// Cookieはブラウザ上限（Chrome等は約400日で打ち切り）に合わせて400日とし、
+ // アクセスのたびにCookieとDB期限を延長する（スライディング更新）ため、
+ // 使い続ける限り期限切れで勝手にログアウトされない。
+const SESSION_DAYS = 3650;
+const COOKIE_MAX_AGE_DAYS = 400;
 
 export interface ViewSessionUser {
   avatarUrl: string | null;
@@ -222,6 +227,22 @@ export async function destroyViewSession(
   };
 }
 
+/** 有効な閲覧セッションのDB期限を延長し、Cookie値を返す（スライディング更新）。 */
+export async function renewViewSessions(
+  sessions: ResolvedViewSession[]
+): Promise<string | null> {
+  if (!sessions.length) return null;
+  const db = await ensureTable();
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
+  for (const s of sessions) {
+    db.run("UPDATE view_sessions SET expires_at = ? WHERE session_hash = ?",
+      [expiresAt, hashOpaqueToken(s.sessionId)]);
+  }
+  await saveDb();
+  const activeIndex = Math.max(sessions.findIndex((s) => s.active), 0);
+  return encodeViewSessionCookie(sessions.map((s) => s.sessionId), activeIndex);
+}
+
 export function viewSessionCookieOptions(request?: NextRequest) {
   const proto = request?.headers.get("x-forwarded-proto") || request?.nextUrl.protocol.replace(":", "");
   return {
@@ -230,6 +251,6 @@ export function viewSessionCookieOptions(request?: NextRequest) {
     // 本番HTTPSではSecure。ローカルhttp検証では付けない（付けるとCookieが送られない）
     secure: proto === "https",
     path: "/",
-    maxAge: SESSION_DAYS * 24 * 3600,
+    maxAge: COOKIE_MAX_AGE_DAYS * 24 * 3600,
   };
 }

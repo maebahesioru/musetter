@@ -82,6 +82,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (result.status === 401) {
+      // 閲覧ログイン（musetter_view Cookie）が有効なら、通常セッションの
+      // refresh 401 でログアウト扱いにしない。閲覧ログインには
+      // accessToken/refreshToken が無いため、ここで消すと毎回
+      // 「ログインしたのにログアウトされる」状態になる。
+      const viewAccount = await reconcileViewAccount().catch(() => undefined);
+      if (viewAccount) {
+        setAccessToken(null);
+        setUser({
+          id: parseInt(viewAccount.userId),
+          username: viewAccount.username,
+          displayName: viewAccount.displayName,
+          avatarUrl: null,
+        });
+        return null;
+      }
       // セッションはもう復活できない（期限切れ・失効済み）。
       // localStorage のユーザー情報だけが残ると「ログイン済みに見えるのに認証APIは全部401」という
       // 無言の壊れ方をするので、ここで確実にログアウト状態へ戻す。
@@ -148,8 +163,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     
     if (storedToken && !isTokenExpired(storedToken) && csrfToken) {
       setAccessToken(storedToken);
-    } else {
-      // トークンがないか期限切れ、またはCSRFトークンがない場合はリフレッシュを試みる
+    } else if (storedToken || csrfToken) {
+      // 通常ログインの痕跡がある場合だけリフレッシュを試みる。
+      // 閲覧ログイン（accessToken/csrfTokenなし）で呼ぶと必ず401になり、
+      // 401処理がlocalStorageを消してログアウト状態に戻していた。
       refreshAccessToken().catch(() => {});
     }
 
