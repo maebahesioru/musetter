@@ -46,7 +46,7 @@ export default function AuthPageContent(props: {
     if (!isLoading && user) router.replace("/home");
     // localStorage にログイン痕跡があれば先に /home へ（reconcile の401で
     // user が消える競合より前に判定する。最終判定は /home 側の認証に任せる）
-    if (localStorage.getItem("userId")) { router.replace("/home"); return; }
+    if (localStorage.getItem("userId")) { window.location.replace("/home"); return; }
     // localStorage が消えていても閲覧セッション Cookie が生きていれば入れる
     if (!isLoading && !user) {
       reconcileViewAccount().then((account) => {
