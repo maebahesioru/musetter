@@ -133,6 +133,20 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
         const { addCoins, getTodayRewardCount, hasReceivedReward } = await import("./wallet");
         const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
 
+        // 1日最初の投稿ボーナス +10（公開日基準。同日に first_post_bonus が無ければ付与。
+        // reward* は報酬ロックを再取得するため、ロック保持中のここでは直接付与する）
+        if ((await getTodayRewardCount(authorId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
+          await addCoins(
+            authorId,
+            COIN_REWARDS.FIRST_POST_OF_DAY,
+            TRANSACTION_TYPES.FIRST_POST_BONUS,
+            "1日最初の投稿ボーナス",
+            undefined,
+            postId,
+            { locked: true }
+          );
+        }
+
         if (!(await hasReceivedReward(authorId, TRANSACTION_TYPES.POST_REWARD, undefined, postId))) {
           const MAX_DAILY_POST_REWARDS = 5;
           const todayPostRewards = await getTodayRewardCount(authorId, TRANSACTION_TYPES.POST_REWARD);

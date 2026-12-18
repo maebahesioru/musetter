@@ -39,8 +39,14 @@ export async function hasDailyBonusClaimed(userId: number): Promise<boolean> {
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// デイリーボーナス取得
-export async function claimDailyBonus(userId: number): Promise<{ success: boolean; amount?: number; streak?: number; error?: string }> {
+// デイリーボーナス取得。
+// 7日連続に到達した日（streak が7の倍数）は、デイリー分に加えて
+// 週間連続ボーナス WEEKLY_STREAK_BONUS（30 MSC）を別取引で付与する。
+// デイリー本体は 10 + min((streak-1)*5, 20) で、7日目は 10+20=30 MSC。
+// よって7日目の合計は 30（デイリー）+ 30（週間）= 60 MSC。
+// 二重付与防止は daily_bonuses の UNIQUE(user_id, claimed_date) が担う
+// （同じ日の再請求は行を確保できず、週間分も付与されない）。
+export async function claimDailyBonus(userId: number): Promise<{ success: boolean; amount?: number; daily_amount?: number; weekly_bonus?: number; streak?: number; error?: string }> {
   const db = await getDb();
   const today = getJSTToday();
   
@@ -58,6 +64,8 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
   
   // ストリーク加算は+20で頭打ち（最大30 MSC/日）。無制限だと長期継続で発行量が際限なく増えるため
   const amount = COIN_REWARDS.DAILY_LOGIN + Math.min((streak - 1) * COIN_REWARDS.DAILY_STREAK_BONUS, 20);
+  const weeklyBonus = streak % 7 === 0 ? COIN_REWARDS.WEEKLY_STREAK_BONUS : 0;
+  const totalAmount = amount + weeklyBonus;
   
   // INSERT OR IGNORE でユニーク制約違反を無視して挿入を試みる。
   // ボーナス行の確保・コイン加算・取引記録を同一トランザクションにまとめ、
@@ -66,7 +74,7 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
   try {
     db.run(
       `INSERT OR IGNORE INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, ?, ?, ?)`,
-      [userId, streak, amount, today]
+      [userId, streak, totalAmount, today]
     );
 
     // 挿入された行数をチェック（changes()で確認）
@@ -110,18 +118,25 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
     // デイリーは送金不可残高として付与する（複垢ファーミング封じ。ショップ・広告では使用可）
     const updateResult = db.exec(
       `UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance`,
-      [amount, amount, amount, userId]
+      [totalAmount, totalAmount, totalAmount, userId]
     );
     const newBalance = updateResult.length > 0 && updateResult[0].values.length > 0
       ? updateResult[0].values[0][0] as number
-      : currentBalance + amount;
+      : currentBalance + totalAmount;
 
-    // 取引記録追加
+    // 取引記録追加（週間分は別取引。balance_after はデイリー分→週間分の順に積む）
     db.run(
       `INSERT INTO transactions (user_id, type, amount, balance_after, description)
        VALUES (?, ?, ?, ?, ?)`,
-      [userId, TRANSACTION_TYPES.DAILY_BONUS, amount, newBalance, description]
+      [userId, TRANSACTION_TYPES.DAILY_BONUS, amount, newBalance - weeklyBonus, description]
     );
+    if (weeklyBonus > 0) {
+      db.run(
+        `INSERT INTO transactions (user_id, type, amount, balance_after, description)
+         VALUES (?, ?, ?, ?, ?)`,
+        [userId, TRANSACTION_TYPES.WEEKLY_STREAK_BONUS, weeklyBonus, newBalance, `週間連続ボーナス (${streak}日連続)`]
+      );
+    }
 
     db.run('COMMIT');
   } catch (error) {
@@ -135,5 +150,5 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
 
   await saveDb();
 
-  return { success: true, amount, streak };
+  return { success: true, amount: totalAmount, daily_amount: amount, weekly_bonus: weeklyBonus, streak };
 }

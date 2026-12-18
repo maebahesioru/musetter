@@ -561,6 +561,12 @@ export async function POST(request: NextRequest) {
         const { addCoins, getTodayRewardCount, hasReceivedReward } = await import('@/lib/models/wallet');
         const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
         
+        // 1日最初の投稿ボーナス +10（同日に first_post_bonus が無ければ付与。
+        // reward* は報酬ロックを再取得するため、ロック保持中のここでは直接付与する）
+        if ((await getTodayRewardCount(userId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
+          await addCoins(userId, COIN_REWARDS.FIRST_POST_OF_DAY, TRANSACTION_TYPES.FIRST_POST_BONUS, '1日最初の投稿ボーナス', undefined, post.id, { locked: true });
+        }
+
         // この投稿に対して既に報酬を受け取っていないかチェック（重複防止）
         const alreadyRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POST_REWARD, undefined, post.id);
         

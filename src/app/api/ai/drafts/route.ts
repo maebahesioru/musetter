@@ -7,6 +7,7 @@ import { createPost } from "@/lib/models/post";
 import { parseAiPostInput, parseAiUploadUrl } from "@/lib/aiPostInput";
 import { getMaxPostLength } from "@/lib/settings";
 import { effectivePostLength, draftLimit } from "@/lib/models/shop";
+import { rewardPostCreated } from "@/lib/models/rewards";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest) {
     const post = await createPost(auth.userId, input.content, input.imageUrl);
     db.run("DELETE FROM drafts WHERE id = ?", [body.id]);
     await saveDb();
+    // 下書き公開も通常投稿と同じ報酬（投稿作成・1日最初の投稿）
+    await rewardPostCreated(auth.userId, post.id, false);
     return NextResponse.json({ published: true, post_id: post.id, draft_id: body.id }, { status: 201 });
   }
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");

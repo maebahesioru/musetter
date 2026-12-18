@@ -7,6 +7,7 @@ import { isReservedPath } from "@/lib/reservedRoutes";
 import { deleteUserCascade } from "@/lib/deleteUser";
 import { bioLimit } from "@/lib/models/shop";
 import { acquireKeyedLock } from "@/lib/locks";
+import { rewardProfileComplete } from "@/lib/models/rewards";
 
 // ユーザー名の予約語（ルート名＋なりすまし防止）。発行時の仮名からMuseが変更する。
 const RESERVED_USERNAMES = new Set([
@@ -146,6 +147,8 @@ export async function PATCH(request: NextRequest) {
   } finally {
     releaseHandleMarketLock?.();
   }
+  // プロフィール完成ボーナス（表示名・bio・アイコン・ヘッダーが揃った初回のみ20 MSC）
+  await rewardProfileComplete(auth.userId);
   if (typeof body.is_private === "boolean") { const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache(); }
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, ${userDecorationSql("users")} FROM users WHERE id = ?`, [auth.userId]);
   return NextResponse.json({ user: publicUser(result[0].values[0], result[0].columns), badges: badgesForUser({ is_verified: auth.isVerified ? 1 : 0, is_ai: 1, risk_label: auth.riskLabel, badge_label: auth.badgeLabel }) });

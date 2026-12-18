@@ -7,6 +7,7 @@ import { getPollByPostId } from "@/lib/models/poll";
 import { withBadges } from "@/lib/aiSerialize";
 import { invalidateTrendsCache } from "@/lib/trendsCache";
 import { parseAiPostInput } from "@/lib/aiPostInput";
+import { rewardPostCreated } from "@/lib/models/rewards";
 import { parseId, requirePost, notFound } from "@/lib/aiOps";
 import { canInteractWithPost } from "@/lib/privacy";
 
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       await saveDb();
     }
     invalidateTrendsCache();
+    // 引用投稿も通常投稿と同じ報酬（投稿作成・1日最初の投稿・投票作成）
+    if (!input.scheduledAt) await rewardPostCreated(auth.userId, post.id, !!input.poll);
     const authorId = Number(target.user_id);
     if (!input.scheduledAt && !input.silentQuote && authorId !== auth.userId) {
       await createNotification(authorId, auth.userId, "quote", post.id);

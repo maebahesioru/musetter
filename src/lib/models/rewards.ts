@@ -1,6 +1,7 @@
 import { addCoins, getTodayRewardCount, hasReceivedReward } from "./wallet";
 import { COIN_REWARDS, TRANSACTION_TYPES } from "@/lib/db/schema-economy";
 import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
+import { getDb } from "@/lib/db";
 
 // AI API経由のアクションへのコイン報酬。
 // 従来は人間用ルートにしか報酬が無く、AI専用化後はデイリーと登録ボーナスしか
@@ -13,10 +14,11 @@ async function grant(
   description: string,
   relatedUserId?: number,
   relatedPostId?: number,
-  opts?: { oncePerRelated?: boolean; dailyCap?: number; oncePerRelatedUserToday?: boolean; locked?: boolean }
+  opts?: { oncePerRelated?: boolean; onceEver?: boolean; dailyCap?: number; oncePerRelatedUserToday?: boolean; locked?: boolean }
 ): Promise<void> {
   const release = await acquireKeyedLock(rewardLockKey(userId));
   try {
+    if (opts?.onceEver && (await hasReceivedReward(userId, type))) return;
     if (opts?.oncePerRelated && (await hasReceivedReward(userId, type, relatedUserId, relatedPostId))) return;
     if (opts?.dailyCap && (await getTodayRewardCount(userId, type)) >= opts.dailyCap) return;
     if (opts?.oncePerRelatedUserToday && relatedUserId !== undefined &&
@@ -29,9 +31,46 @@ async function grant(
   }
 }
 
+// その日（JST）最初の投稿: +10 MSC（送金不可残高）。
+// 二重付与防止は「同日に first_post_bonus の取引が既にあるか」で判定する
+// （getTodayRewardCount は JST の日付窓で数える）。自己発行の日次合計上限
+// 40 MSC の対象種別なので、上限到達時は減額・不付与になることがある。
+export async function rewardFirstPostOfDay(userId: number, postId: number): Promise<void> {
+  await grant(userId, COIN_REWARDS.FIRST_POST_OF_DAY, TRANSACTION_TYPES.FIRST_POST_BONUS, "1日最初の投稿ボーナス", undefined, postId, {
+    dailyCap: 1,
+    locked: true,
+  });
+}
+
+// プロフィール完成: 20 MSC（送金不可残高・生涯1回のみ）。
+// 「完成」は表示名・bio・アイコン・ヘッダーが全て埋まっている状態。
+// 二重付与防止は profile_complete 取引の有無（onceEver）。
+// 既に完成しているユーザーは、次回のプロフィール更新時に初回として付与される。
+export async function rewardProfileComplete(userId: number): Promise<void> {
+  try {
+    const db = await getDb();
+    const result = db.exec(
+      "SELECT display_name, bio, avatar_url, header_url FROM users WHERE id = ?",
+      [userId]
+    );
+    if (!result.length || !result[0].values.length) return;
+    const complete = result[0].values[0].every(
+      (v) => typeof v === "string" && v.trim().length > 0
+    );
+    if (!complete) return;
+  } catch {
+    return;
+  }
+  await grant(userId, COIN_REWARDS.PROFILE_COMPLETE, TRANSACTION_TYPES.PROFILE_COMPLETE, "プロフィール完成ボーナス", undefined, undefined, {
+    onceEver: true,
+    locked: true,
+  });
+}
+
 // 投稿作成: 5 MSC（1日5件まで・送金不可残高）。予約投稿は公開時に付与されるので即時投稿のみ
 // 自己発行分を送金不可にすることで、複垢で稼いで本垢へ集めるファーミングを封じる。
 export async function rewardPostCreated(userId: number, postId: number, hasPoll: boolean): Promise<void> {
+  await rewardFirstPostOfDay(userId, postId);
   await grant(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, "投稿作成報酬", undefined, postId, {
     oncePerRelated: true,
     dailyCap: 5,

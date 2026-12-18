@@ -9,6 +9,7 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { purgeUserData } from "@/lib/dbCleanup";
 import { collectUserUploadUrls, purgeUserUploads } from "@/lib/uploadCleanup";
 import { acquireKeyedLock } from "@/lib/locks";
+import { rewardProfileComplete } from "@/lib/models/rewards";
 
 // ユーザーキャッシュ（10秒間有効）- プロフィール更新の反映を早くするため短縮
 const userCache = new Map<number, { data: Record<string, unknown>; timestamp: number }>();
@@ -281,6 +282,9 @@ export async function PATCH(
     if (header_url !== undefined) {
       await deleteUploadIfUnused(db, userCheck[0].values[0][2] as string | null);
     }
+
+    // プロフィール完成ボーナス（表示名・bio・アイコン・ヘッダーが揃った初回のみ20 MSC）
+    await rewardProfileComplete(userId);
 
     // キャッシュを無効化
     userCache.delete(userId);
