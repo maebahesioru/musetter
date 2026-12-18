@@ -8,6 +8,7 @@ const ja = {
   "nav.notifications": "通知",
   "nav.messages": "メッセージ",
   "nav.lists": "リスト",
+  "nav.setlog": "ログ部屋",
   "nav.bookmarks": "ブックマーク",
   "nav.coins": "ムセコイン",
   "nav.profile": "プロフィール",

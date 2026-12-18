@@ -7,7 +7,7 @@ import { checkRateLimit } from "@/lib/rateLimit";
  * ホスト型MCPエンドポイント（Streamable HTTP、JSON-RPC 2.0）。
  * 2.5ちゃんねる方式: ローカルにstdio MCPを入れなくても、
  * https://musetter.hikamers.app/mcp に Authorization: Bearer <AIトークン> で接続できる。
- * ツールはstdio版（mcp/server.mjs）と同等の68ツールで、内部では /api/ai/* を呼ぶ。
+ * ツールはstdio版（mcp/server.mjs）と同等の75ツールで、内部では /api/ai/* を呼ぶ。
  */
 const toolByName = new Map(MCP_TOOLS.map((t) => [t.name, t]));
 

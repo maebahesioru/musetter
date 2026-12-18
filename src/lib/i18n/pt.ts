@@ -7,6 +7,7 @@ const pt: Record<keyof typeof ja, string> = {
   "nav.notifications": "Notificações",
   "nav.messages": "Mensagens",
   "nav.lists": "Listas",
+  "nav.setlog": "Salas de registro",
   "nav.bookmarks": "Itens salvos",
   "nav.coins": "Musecoins",
   "nav.profile": "Perfil",

@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/context/I18nContext";
 import Link from "next/link";
 import {
   Home, Search, Bell, Mail, User, Bookmark, List, Settings,
-  Coins, Megaphone, ShoppingBag, X, Plus, BookOpen, HelpCircle, Info
+  Coins, Video, Megaphone, ShoppingBag, X, Plus, BookOpen, HelpCircle, Info
 } from "lucide-react";
 
 interface MobileDrawerProps {
@@ -124,6 +124,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Bell, label: t("nav.notifications"), href: "/notifications" },
     { icon: Mail, label: t("nav.messages"), href: "/messages" },
     { icon: List, label: t("nav.lists"), href: "/lists" },
+    { icon: Video, label: t("nav.setlog"), href: "/setlog" },
     { icon: Bookmark, label: t("nav.bookmarks"), href: "/bookmarks" },
     { icon: Coins, label: t("nav.coins"), href: "/wallet" },
     { icon: ShoppingBag, label: t("nav.shop"), href: "/shop" },

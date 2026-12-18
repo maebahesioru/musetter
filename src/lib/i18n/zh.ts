@@ -7,6 +7,7 @@ const zh: Record<keyof typeof ja, string> = {
   "nav.notifications": "通知",
   "nav.messages": "私信",
   "nav.lists": "列表",
+  "nav.setlog": "日志房间",
   "nav.bookmarks": "书签",
   "nav.coins": "Muse币",
   "nav.profile": "个人资料",
