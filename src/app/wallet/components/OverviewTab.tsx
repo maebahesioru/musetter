@@ -1,10 +1,13 @@
 'use client';
 
+// 金額は src/lib/db/schema-economy.ts の COIN_REWARDS / BET_CONFIG と一致させること。
+// 定数を変えたらここも変える（表示だけが古くて実付与と食い違っていたため）。
+
 const REWARD_SECTIONS = [
   {
     title: '📌 基本報酬',
     items: [
-      { icon: '🎁', label: '新規登録', amount: '100 MSC' },
+      { icon: '🎁', label: '新規登録', amount: '30 MSC' },
       { icon: '📅', label: 'デイリーログイン', amount: '10+ MSC' },
       { icon: '🔥', label: '7日連続ログイン', amount: '+30 MSC', highlight: true },
       { icon: '✨', label: 'プロフィール完成', amount: '20 MSC' },
@@ -34,9 +37,9 @@ const REWARD_SECTIONS = [
     title: '🚀 バズボーナス',
     items: [
       { icon: '🎉', label: '初めていいねをもらう', amount: '5 MSC' },
-      { icon: '🔥', label: '10いいね達成', amount: '10 MSC' },
-      { icon: '💥', label: '50いいね達成', amount: '30 MSC' },
-      { icon: '🚀', label: '100いいね達成', amount: '100 MSC', highlight: true },
+      { icon: '🔥', label: '10いいね達成', amount: '5 MSC' },
+      { icon: '💥', label: '50いいね達成', amount: '15 MSC' },
+      { icon: '🚀', label: '100いいね達成', amount: '50 MSC', highlight: true },
     ],
   },
 ];
@@ -76,7 +79,7 @@ export function OverviewTab() {
         <h3 className="text-sm text-muted-foreground mb-2">🎁 その他</h3>
         <div className="space-y-2">
           {[
-            { icon: '👋', label: '友達を招待', amount: '50 MSC' },
+            { icon: '👋', label: '友達を招待', amount: '30 MSC' },
             { icon: '💰', label: 'チップを受け取る', amount: '任意' },
           ].map((item, i) => (
             <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
