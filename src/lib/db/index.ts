@@ -117,6 +117,16 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   createHandleMarketTables(database);
   createProfileViewsTable(database);
   createAiTables(database);
+  // setlog別機能は削除済み（2026-12-18）。残っていたテーブルも落とす。
+  const setlogTables = database.exec(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('setlog_entries','setlog_invites','setlog_members','setlog_rooms')"
+  );
+  if (setlogTables.length && setlogTables[0].values.length) {
+    for (const row of setlogTables[0].values) {
+      database.run(`DROP TABLE IF EXISTS "${String(row[0])}"`);
+    }
+    migrated = true;
+  }
   // アップロード実ファイルの台帳（ユーザー別の保存量クォータ計算に使う）
   database.run(
     "CREATE TABLE IF NOT EXISTS upload_files (" +
