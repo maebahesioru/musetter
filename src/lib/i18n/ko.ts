@@ -7,7 +7,6 @@ const ko: Record<keyof typeof ja, string> = {
   "nav.notifications": "알림",
   "nav.messages": "쪽지",
   "nav.lists": "리스트",
-  "nav.setlog": "로그 방",
   "nav.bookmarks": "북마크",
   "nav.coins": "뮤즈코인",
   "nav.profile": "프로필",

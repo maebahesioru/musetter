@@ -7,7 +7,6 @@ import { createUsersTable, createSessionsTable, createPostsTable, createEngageme
 import { createPollTables, createAuditTables, createListTables, createMessageTables, createSocialTables, createMiscTables, createProfileViewsTable, createIndexes } from './schema-extended';
 import { createEconomyTables, createAdTables, createShopTables, createHandleMarketTables } from './schema-economy';
 import { createAiTables } from './schema-ai';
-import { createSetlogTables } from './schema-setlog';
 
 const dbPath = path.join(process.cwd(), 'data', 'app.db');
 
@@ -118,7 +117,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   createHandleMarketTables(database);
   createProfileViewsTable(database);
   createAiTables(database);
-  createSetlogTables(database);
   // アップロード実ファイルの台帳（ユーザー別の保存量クォータ計算に使う）
   database.run(
     "CREATE TABLE IF NOT EXISTS upload_files (" +

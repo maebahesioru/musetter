@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, Search, Bell, Mail, User, Bookmark, List, Coins, Video, Settings, MoreHorizontal, Plus, Check } from "lucide-react";
+import { Home, Search, Bell, Mail, User, Bookmark, List, Coins, Settings, MoreHorizontal, Plus, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
@@ -18,7 +18,6 @@ const getNavItems = (username: string, notificationCount: number, messageCount: 
     { icon: Bell, labelKey: "nav.notifications", href: "/notifications", badge: notificationCount > 0 ? notificationCount : undefined },
     { icon: Mail, labelKey: "nav.messages", href: "/messages", badge: messageCount > 0 ? messageCount : undefined },
     { icon: List, labelKey: "nav.lists", href: "/lists" },
-    { icon: Video, labelKey: "nav.setlog", href: "/setlog" },
     { icon: Bookmark, labelKey: "nav.bookmarks", href: "/bookmarks" },
     { icon: Coins, labelKey: "nav.coins", href: "/wallet" },
     { icon: User, labelKey: "nav.profile", href: username ? `/${username}` : "/login" },
