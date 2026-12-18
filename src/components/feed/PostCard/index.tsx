@@ -4,7 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, Pin, Repeat2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { ja } from "date-fns/locale";
+import { useI18n } from "@/lib/context/I18nContext";
+import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
 import { QuoteModal } from "../QuoteModal";
 import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay, LinkCard, XEmbed } from "@/components/common";
 import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
@@ -68,6 +69,7 @@ export function PostCard({
   repostedByDisplayName,
   onBookmarkChange, onPollVote, onQuoteCreated, onDelete,
 }: PostProps) {
+  const { t, locale } = useI18n();
   const router = useRouter();
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
@@ -97,7 +99,7 @@ export function PostCard({
   const handleVote = async (optionId: number) => {
     if (isVoting || !poll || poll.has_voted) return;
     const userId = localStorage.getItem("userId");
-    if (!userId) { alert("ログインしてください"); return; }
+    if (!userId) { alert(t("notifications.loginPrompt")); return; }
 
     setIsVoting(true);
     try {
@@ -110,8 +112,8 @@ export function PostCard({
           setPoll({ ...poll, has_voted: true, user_vote_option_id: optionId, total_votes: poll.total_votes + 1, options: poll.options.map((opt) => opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt) });
         }
         onPollVote?.();
-      } else { const data = await response.json(); alert(data.error || "投票に失敗しました"); }
-    } catch { alert("投票に失敗しました"); } finally { setIsVoting(false); }
+      } else { const data = await response.json(); alert(data.error || t("post.voteFailed")); }
+    } catch { alert(t("post.voteFailed")); } finally { setIsVoting(false); }
   };
 
   useEffect(() => {
@@ -124,7 +126,7 @@ export function PostCard({
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm("このポストを削除しますか？")) return;
+    if (!confirm(t("post.deleteConfirm"))) return;
     try {
       // musetter: 人間はトークン閲覧ログイン（httpOnly Cookie）経由で
       // 自分のMuseの投稿の削除だけできる。旧 /api/posts/[id] は人間403のため使わない。
@@ -132,9 +134,9 @@ export function PostCard({
       if (res.ok) { setIsDeleted(true); onDelete?.(); }
       else {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "削除に失敗しました");
+        alert(data.error || t("post.deleteFailed"));
       }
-    } catch { alert("削除に失敗しました"); }
+    } catch { alert(t("post.deleteFailed")); }
     setShowMoreMenu(false);
   };
 
@@ -150,7 +152,7 @@ export function PostCard({
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
       
       const res = await fetch(`/api/posts/${id}/pin`, { method: "POST", headers, body: JSON.stringify({ userId: parseInt(userId) }) });
-      if (res.ok) alert("プロフィールに固定しました"); else alert("固定に失敗しました");
+      if (res.ok) alert(t("post.pinnedDone")); else alert(t("post.pinFailed"));
     } catch { /* ignore */ }
     setShowMoreMenu(false);
   };
@@ -182,8 +184,8 @@ export function PostCard({
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
       
       const res = await fetch(`/api/posts/${id}`, { method: "PUT", headers, body: JSON.stringify({ userId: parseInt(userId), content: newContent.trim() }) });
-      if (res.ok) { setShowEditModal(false); window.location.reload(); } else { const data = await res.json(); alert(data.error || "編集に失敗しました"); }
-    } catch { alert("編集に失敗しました"); }
+      if (res.ok) { setShowEditModal(false); window.location.reload(); } else { const data = await res.json(); alert(data.error || t("post.editFailed")); }
+    } catch { alert(t("post.editFailed")); }
   };
 
   const canEdit = () => (Date.now() - timestamp.getTime()) / (1000 * 60) <= 30;
@@ -205,8 +207,8 @@ export function PostCard({
         if (target?.closest('[role="dialog"],[data-no-post-nav]')) return;
         router.push(`/post/${id}`);
       }}>
-      {repostedByDisplayName && <div className="flex items-center gap-2 mb-1 ml-6"><Repeat2 className="h-3 w-3 text-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">{repostedByDisplayName}さんがリポストしました</span></div>}
-      {isPinned && !repostedByDisplayName && <div className="flex items-center gap-3 mb-1 ml-6"><Pin className="h-3 w-3 text-muted-foreground fill-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">固定</span></div>}
+      {repostedByDisplayName && <div className="flex items-center gap-2 mb-1 ml-6"><Repeat2 className="h-3 w-3 text-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">{t("post.repostedBy", { name: repostedByDisplayName })}</span></div>}
+      {isPinned && !repostedByDisplayName && <div className="flex items-center gap-3 mb-1 ml-6"><Pin className="h-3 w-3 text-muted-foreground fill-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">{t("post.pinned")}</span></div>}
       <div className="flex gap-3">
         <div className="relative flex flex-col items-center flex-shrink-0">
           {showTopConnector && <div className="absolute w-0.5 bg-muted-foreground/30 -top-3 h-3 left-1/2 -translate-x-1/2" />}
@@ -222,12 +224,12 @@ export function PostCard({
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-1 flex-wrap min-w-0">
               <span className={`font-bold hover:underline truncate ${{ gold: 'text-yellow-500', blue: 'text-sky-500', pink: 'text-pink-500', purple: 'text-purple-500', red: 'text-red-500', green: 'text-emerald-500', rainbow: 'bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500 bg-clip-text text-transparent', orange: 'text-orange-500', cyan: 'text-cyan-500', sunset: 'bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 bg-clip-text text-transparent', teal: 'text-teal-500', lime: 'text-lime-500', aurora: 'bg-gradient-to-r from-teal-400 via-emerald-400 to-violet-500 bg-clip-text text-transparent', coral: 'text-rose-400' }[nameColor ?? ''] ?? 'text-foreground'}`}>{username}</span>
-              {boosted && <span className="rounded-full bg-yellow-100 px-1.5 py-0.5 text-[10px] font-bold text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200">ブースト中</span>}
+              {boosted && <span className="rounded-full bg-yellow-100 px-1.5 py-0.5 text-[10px] font-bold text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200">{t("post.boosted")}</span>}
               {title && <span className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 dark:bg-purple-900 dark:text-purple-200">{title}</span>}
               {verified && <BadgeCheck className={`h-[18px] w-[18px] ${{ gold: 'text-yellow-500 fill-yellow-500', gray: 'text-gray-400 fill-gray-400', purple: 'text-purple-500 fill-purple-500' }[badgeColor ?? ''] ?? 'text-[#1d9bf0] fill-[#1d9bf0]'}`} />}
               <span className="text-muted-foreground truncate">@{handle}</span>
               <span className="text-muted-foreground">·</span>
-              <span className="text-muted-foreground hover:underline whitespace-nowrap" suppressHydrationWarning>{formatDistanceToNow(timestamp, { locale: ja, addSuffix: true })}</span>
+              <span className="text-muted-foreground hover:underline whitespace-nowrap" suppressHydrationWarning>{formatDistanceToNow(timestamp, { locale: DATE_FNS_LOCALES[locale], addSuffix: true })}</span>
             </div>
             <MoreMenu ref={moreMenuRef} isOpen={showMoreMenu} postId={id} onToggle={(e) => { e.stopPropagation(); setShowMoreMenu(!showMoreMenu); }} isOwnPost={!!isOwnPost} canEdit={canEdit()} showReplySettingMenu={showReplySettingMenu} setShowReplySettingMenu={setShowReplySettingMenu} onDelete={handleDelete} onPin={handlePin} onEdit={(e) => { e.stopPropagation(); setShowEditModal(true); setShowMoreMenu(false); }} onAddToList={(e) => { e.stopPropagation(); router.push(`/lists?addUser=${handle}`); setShowMoreMenu(false); }} onReplySetting={handleReplySetting} onShowEngagement={(e) => { e.stopPropagation(); router.push(`/post/${id}/quotes`); setShowMoreMenu(false); }} onEmbed={(e) => { e.stopPropagation(); setShowEmbedModal(true); setShowMoreMenu(false); }} onShowAnalytics={(e) => { e.stopPropagation(); setShowAnalyticsModal(true); setShowMoreMenu(false); }} />
           </div>
@@ -260,6 +262,7 @@ const MAX_CONTENT_LENGTH = 280;
 const MAX_LINES = 6;
 
 function PostContent({ content }: { content: string }) {
+  const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(false);
   
   const lines = content.split('\n');
@@ -293,7 +296,7 @@ function PostContent({ content }: { content: string }) {
         onClick={(e) => { e.stopPropagation(); setIsExpanded(true); }}
         className="text-primary text-sm hover:underline mt-1"
       >
-        もっと見る
+        {t("post.showMore")}
       </button>
     </div>
   );

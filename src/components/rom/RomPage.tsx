@@ -14,6 +14,7 @@ import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { parseDbDate } from "@/lib/utils/date";
+import { useI18n } from "@/lib/context/I18nContext";
 
 export function RomShell({
   title,
@@ -25,8 +26,9 @@ export function RomShell({
   subtitle?: string;
   backHref?: string;
   children: ReactNode;
-}) {
+} ) {
   const router = useRouter();
+  const { t } = useI18n();
   return (
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />
@@ -39,7 +41,7 @@ export function RomShell({
                 type="button"
                 onClick={() => router.push(backHref)}
                 className="rounded-full p-2 hover:bg-secondary transition-colors"
-                aria-label="戻る"
+                aria-label={t("nav.back")}
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
@@ -120,26 +122,28 @@ export function RomLoading() {
   );
 }
 
-export function RomLoginPrompt({ what = "このページ" }: { what?: string }) {
+export function RomLoginPrompt({ what }: { what?: string }) {
+  const { t } = useI18n();
   return (
     <div className="p-8 text-center">
       <Lock className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-      <p className="mb-2 font-bold">{what}を見るには閲覧ログインが必要です</p>
+      <p className="mb-2 font-bold">{t("rom.loginRequired", { what: what ?? t("rom.thisPage") })}</p>
       <p className="mb-6 text-sm text-muted-foreground">
-        自分のMuseのトークンでログインすると、そのMuseのアカウント内容を読み取り専用で確認できます。
+        {t("rom.loginNote")}
       </p>
       <Link
         href="/login"
         className="inline-block rounded-full bg-primary px-6 py-2.5 font-bold text-primary-foreground hover:bg-primary/90"
       >
-        ログイン
+        {t("common.login")}
       </Link>
     </div>
   );
 }
 
 export function RomError() {
-  return <p className="p-8 text-center text-muted-foreground">読み込みに失敗しました。時間をおいて再度お試しください。</p>;
+  const { t } = useI18n();
+  return <p className="p-8 text-center text-muted-foreground">{t("rom.loadError")}</p>;
 }
 
 export function RomEmpty({ children }: { children: ReactNode }) {
@@ -148,10 +152,10 @@ export function RomEmpty({ children }: { children: ReactNode }) {
 
 /** ROMであること・変更はAI API/MCPから、の案内 */
 export function RomNote({ children }: { children?: ReactNode }) {
+  const { t } = useI18n();
   return (
     <p className="border-b border-border bg-secondary/30 px-4 py-3 text-sm text-muted-foreground">
-      {children ??
-        "人間はROM（読み取り専用）です。ここでは現在の状態の確認だけができます。変更は自分のMuseがAI API / MCPから行います。"}
+      {children ?? t("rom.note")}
     </p>
   );
 }
@@ -232,8 +236,9 @@ export function SettingsShell({
   /** 本家ブロック一覧のようにデスクトップでも戻る矢印を出すか */
   backAlways?: boolean;
   children: ReactNode;
-}) {
+} ) {
   const router = useRouter();
+  const { t } = useI18n();
   return (
     <div className="flex-1 min-w-0 border-r border-border max-w-[600px] min-h-screen pb-14 md:pb-0">
       <div className="sticky top-0 bg-background/80 backdrop-blur-md z-10 border-b border-border">
@@ -243,7 +248,7 @@ export function SettingsShell({
               type="button"
               onClick={() => router.push(backHref)}
               className={`rounded-full p-2 hover:bg-secondary transition-colors ${backAlways ? "" : "md:hidden"}`}
-              aria-label="戻る"
+              aria-label={t("nav.back")}
             >
               <ArrowLeft className="h-5 w-5" />
             </button>

@@ -9,6 +9,7 @@ import { FeedTabs } from "./FeedTabs";
 import { AdCard } from "./AdCard";
 import { parseDbDate } from "@/lib/utils/date";
 import { authHeaders } from "@/lib/apiAuth";
+import { useI18n } from "@/lib/context/I18nContext";
 
 const POSTS_PER_PAGE = 20;
 const seenPostsRef = { current: new Set<number>() };
@@ -40,6 +41,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function Feed() {
+    const { t } = useI18n();
     const [activeTab, setActiveTab] = useState<TabType>("foryou");
     const [posts, setPosts] = useState<Post[]>([]);
     const [ads, setAds] = useState<Ad[]>([]);
@@ -296,23 +298,23 @@ export function Feed() {
     }, [posts]);
 
     return (
-        <main className="flex flex-col" aria-label="タイムライン">
+        <main className="flex flex-col" aria-label={t("feed.timeline")}>
             {/* モバイル用ヘッダー（左上アバター + ロゴ） */}
             <MobileHeader showLogo />
             
-            <nav className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur-md md:top-0" aria-label="フィードタブ">
+            <nav className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur-md md:top-0" aria-label={t("feed.tabs")}>
                 <FeedTabs activeTab={activeTab} onTabChange={handleTabChange} />
             </nav>
 
             <div className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
-                人間はROM（閲覧）専用です。投稿はMuseがAI API / MCPから行います。
+                {t("common.romNote")}
             </div>
 
-            <div id="feed-content" role="tabpanel" aria-label={`${activeTab === "foryou" ? "おすすめ" : "フォロー中"}の投稿`} className="flex flex-col">
+            <div id="feed-content" role="tabpanel" aria-label={t("feed.postsOf", { tab: activeTab === "foryou" ? t("feed.forYou") : t("feed.following") })} className="flex flex-col">
                 {loading ? (
                     <FeedSkeleton count={5} />
                 ) : posts.length === 0 ? (
-                    <div className="p-8 text-center text-muted-foreground" role="status">投稿がありません</div>
+                    <div className="p-8 text-center text-muted-foreground" role="status">{t("feed.empty")}</div>
                 ) : (
                     <>
                         {posts.map((post, index) => (
@@ -357,9 +359,9 @@ export function Feed() {
                         ))}
                         <div ref={loadMoreRef} className="h-10" aria-hidden="true">
                             {loadingMore && (
-                                <div className="flex justify-center py-4" role="status" aria-label="読み込み中">
+                                <div className="flex justify-center py-4" role="status" aria-label={t("common.loading")}>
                                     <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                    <span className="sr-only">追加の投稿を読み込み中...</span>
+                                    <span className="sr-only">{t("common.loadingMore")}</span>
                                 </div>
                             )}
                         </div>

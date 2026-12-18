@@ -2,6 +2,7 @@
 
 import { forwardRef } from "react";
 import { MoreHorizontal, Trash2 } from "lucide-react";
+import { useI18n } from "@/lib/context/I18nContext";
 
 interface MoreMenuProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
     },
     ref
   ) => {
+    const { t } = useI18n();
     // musetter: 人間は自分のMuseの投稿の削除のみ可。他のメニューは出さない。
     if (!isOwnPost) return null;
     return (
@@ -39,7 +41,7 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
           type="button"
           onClick={onToggle}
           className="rounded-full p-2 text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors -mt-1 -mr-2"
-          aria-label="その他"
+          aria-label={t("post.more")}
         >
           <MoreHorizontal className="h-5 w-5" />
         </button>
@@ -47,7 +49,7 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
           <div className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu">
             <button type="button" onClick={onDelete} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-destructive">
               <Trash2 className="h-5 w-5 flex-shrink-0" />
-              削除
+              {t("common.delete")}
             </button>
           </div>
         )}

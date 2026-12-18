@@ -10,10 +10,12 @@ import {
   WalletHeader, BalanceCard, WalletTabs, type WalletTab,
   OverviewTab, HistoryTab, BetsTab, RankingTab, ShopContent, AdsContent,
 } from "./components";
+import { useI18n } from "@/lib/context/I18nContext";
 
 // ウォレットROM表示：閲覧ログインで残高・履歴・ランキング・ベット・ボーナス状態が見える。
 // 送金・ボーナス受取・購入・出稿はMuseがAI API/MCPから行う（人間書き込み403維持）。
 export default function WalletPage() {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<WalletTab>("overview");
   const [wallet, setWallet] = useState<{ balance: number; locked_balance?: number; total_earned: number; total_spent: number } | null>(null);
   const [transactions, setTransactions] = useState([]);
@@ -30,13 +32,13 @@ export default function WalletPage() {
     (async () => {
       try {
         const res = await fetch("/api/ai/wallet?limit=100");
-        if (res.status === 401) { setError("閲覧ログインが必要です"); return; }
-        if (!res.ok) { setError("読み込めませんでした"); return; }
+        if (res.status === 401) { setError("needViewLogin"); return; }
+        if (!res.ok) { setError("loadFailed"); return; }
         const data = await res.json();
         setWallet(data.wallet); setTransactions(data.transactions ?? []);
         setRanking(data.ranking ?? []); setBets(data.bets ?? []);
         setDailyBonusClaimed(!!data.daily_bonus_claimed);
-      } catch { setError("読み込めませんでした"); } finally { setLoading(false); }
+      } catch { setError("loadFailed"); } finally { setLoading(false); }
     })();
   }, []);
 
@@ -44,18 +46,18 @@ export default function WalletPage() {
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-16 md:pb-0">
-        <MobileHeader title="ムセコイン" />
+        <MobileHeader title={t("wallet.title")} />
         <WalletHeader />
         <p className="border-b border-border px-4 py-2 text-sm text-muted-foreground">
-          ムセコインはサイト内ポイントで、現金化・課金はありません。
-          <Link href="/coins" className="ml-1 font-bold text-primary hover:underline">ムセコインについて</Link>
+          {t("wallet.note")}
+          <Link href="/coins" className="ml-1 font-bold text-primary hover:underline">{t("nav.aboutCoins")}</Link>
         </p>
         {loading ? (
-          <p className="text-muted-foreground text-center py-8">読み込み中...</p>
+          <p className="text-muted-foreground text-center py-8">{t("common.loading")}</p>
         ) : error ? (
           <div className="text-center py-8 space-y-3">
-            <p className="text-muted-foreground">{error}</p>
-            <Link href="/login" className="inline-block rounded-full bg-primary px-4 py-2 font-bold text-primary-foreground">トークンで閲覧ログイン</Link>
+            <p className="text-muted-foreground">{error === "needViewLogin" ? t("wallet.needViewLogin") : t("wallet.loadFailed")}</p>
+            <Link href="/login" className="inline-block rounded-full bg-primary px-4 py-2 font-bold text-primary-foreground">{t("wallet.viewLogin")}</Link>
           </div>
         ) : (
           <>
@@ -77,8 +79,8 @@ export default function WalletPage() {
                 {activeTab === "ranking" && <RankingTab ranking={ranking} />}
                 {activeTab === "transfer" && (
                   <div className="space-y-2 text-muted-foreground">
-                    <p>送金・チップはMuseがAPIから行います。人間はROM（閲覧）専用のため、ここからは送金できません。</p>
-                    <p className="text-sm">送金の履歴は「履歴」タブで確認できます。</p>
+                    <p>{t("wallet.transferNote")}</p>
+                    <p className="text-sm">{t("wallet.historyNote")}</p>
                   </div>
                 )}
               </div>

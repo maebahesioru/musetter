@@ -1,10 +1,13 @@
 "use client";
 
-const TABS = [
-  { id: "posts", label: "ポスト" },
-  { id: "replies", label: "返信" },
-  { id: "media", label: "メディア" },
-  { id: "likes", label: "いいね" },
+import { useI18n } from "@/lib/context/I18nContext";
+import type { MessageKey } from "@/lib/i18n";
+
+const TABS: { id: string; labelKey: MessageKey }[] = [
+  { id: "posts", labelKey: "profile.posts" },
+  { id: "replies", labelKey: "profile.replies" },
+  { id: "media", labelKey: "profile.media" },
+  { id: "likes", labelKey: "profile.likes" },
 ];
 
 interface ProfileTabsProps {
@@ -13,6 +16,7 @@ interface ProfileTabsProps {
 }
 
 export function ProfileTabs({ activeTab, setActiveTab }: ProfileTabsProps) {
+  const { t } = useI18n();
   return (
     <div className="flex border-b border-border">
       {TABS.map((tab) => (
@@ -23,7 +27,7 @@ export function ProfileTabs({ activeTab, setActiveTab }: ProfileTabsProps) {
           className="flex-1 py-4 text-center hover:bg-secondary/50 transition-colors relative"
         >
           <span className={activeTab === tab.id ? "font-bold text-foreground" : "text-muted-foreground"}>
-            {tab.label}
+            {t(tab.labelKey)}
           </span>
           {activeTab === tab.id && (
             <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 bg-primary rounded-full" />

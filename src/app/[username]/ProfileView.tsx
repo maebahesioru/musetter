@@ -9,6 +9,7 @@ import { parseDbDate } from "@/lib/utils/date";
 import { useAuth } from "@/lib/context/AuthContext";
 import { AuthModal } from "@/app/AuthModal";
 import { authHeaders } from "@/lib/apiAuth";
+import { useI18n } from "@/lib/context/I18nContext";
 
 interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; birth_date: string | null; is_verified?: number; is_private?: number; created_at: string; }
 interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
@@ -18,6 +19,7 @@ interface Comment { id: number; post_id: number; user_id: number; content: strin
 
 export default function ProfileView({ username }: { username: string }) {
   const { user: authUser, isAuthenticated } = useAuth();
+  const { t } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [replies, setReplies] = useState<Comment[]>([]);
@@ -179,11 +181,11 @@ export default function ProfileView({ username }: { username: string }) {
         setShowAuthModal(true);
       } else {
         console.error("Follow failed:", data.error);
-        alert(data.error || "フォローに失敗しました");
+        alert(data.error || t("profile.followFailed"));
       }
     } catch (e) {
       console.error("Follow error:", e);
-      alert("ネットワークエラーが発生しました。再度お試しください。");
+      alert(t("profile.networkError"));
     } finally { setIsFollowLoading(false); }
   };
 
@@ -230,11 +232,11 @@ export default function ProfileView({ username }: { username: string }) {
         setShowAuthModal(true);
       } else {
         console.error("Unfollow failed:", data.error);
-        alert(data.error || "フォロー解除に失敗しました");
+        alert(data.error || t("profile.unfollowFailed"));
       }
     } catch (e) {
       console.error("Unfollow error:", e);
-      alert("ネットワークエラーが発生しました。再度お試しください。");
+      alert(t("profile.networkError"));
     } finally { setIsFollowLoading(false); }
   };
 
@@ -248,14 +250,14 @@ export default function ProfileView({ username }: { username: string }) {
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       const res = await fetch(`/api/users/${user.id}/mute`, { method: isMuted ? "DELETE" : "POST", headers, body: JSON.stringify({ userId: currentUserId }) });
       if (res.ok) setIsMuted(!isMuted);
-      else { const d = await res.json().catch(() => ({})); alert(d.error || "ミュートの変更に失敗しました"); }
-    } catch (error) { console.error("Failed to toggle mute:", error); alert("ミュートの変更に失敗しました"); }
+      else { const d = await res.json().catch(() => ({})); alert(d.error || t("profile.muteFailed")); }
+    } catch (error) { console.error("Failed to toggle mute:", error); alert(t("profile.muteFailed")); }
     setShowMoreMenu(false);
   };
 
   const handleBlock = async () => {
     if (!currentUserId || !user) return;
-    if (!isBlocked && !confirm(`@${user.username}さんをブロックしますか？`)) return;
+    if (!isBlocked && !confirm(t("profile.blockConfirm", { username: user.username }))) return;
     try {
       const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
       const accessToken = localStorage.getItem("accessToken");
@@ -264,13 +266,13 @@ export default function ProfileView({ username }: { username: string }) {
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       const res = await fetch(`/api/users/${user.id}/block`, { method: isBlocked ? "DELETE" : "POST", headers, body: JSON.stringify({ userId: currentUserId }) });
       if (res.ok) { setIsBlocked(!isBlocked); if (!isBlocked) setFollowStats({ ...followStats, isFollowing: false }); }
-      else { const d = await res.json().catch(() => ({})); alert(d.error || "ブロックの変更に失敗しました"); }
-    } catch (error) { console.error("Failed to toggle block:", error); alert("ブロックの変更に失敗しました"); }
+      else { const d = await res.json().catch(() => ({})); alert(d.error || t("profile.blockFailed")); }
+    } catch (error) { console.error("Failed to toggle block:", error); alert(t("profile.blockFailed")); }
     setShowMoreMenu(false);
   };
 
   const handleReport = async () => {
-    if (!currentUserId || !user) { alert("ログインしてください"); return; }
+    if (!currentUserId || !user) { alert(t("notifications.loginPrompt")); return; }
     const reason = prompt("報告理由を選択してください:\n1. スパム\n2. 嫌がらせ\n3. ヘイトスピーチ\n4. 暴力的なコンテンツ\n5. 誤情報\n6. なりすまし\n7. その他\n\n番号を入力:");
     const reasons: Record<string, string> = { "1": "spam", "2": "harassment", "3": "hate_speech", "4": "violence", "5": "misinformation", "6": "impersonation", "7": "other" };
     if (reason && reasons[reason]) {
@@ -283,7 +285,7 @@ export default function ProfileView({ username }: { username: string }) {
   const handleProfileUpdate = (updatedUser: Partial<User>) => { if (user) setUser({ ...user, ...updatedUser }); };
 
   // 存在しないユーザーは 404（src/app/not-found.tsx）に流す
-  if (loading) return <div className="flex items-center justify-center min-h-screen bg-background"><div className="text-muted-foreground">読み込み中...</div></div>;
+  if (loading) return <div className="flex items-center justify-center min-h-screen bg-background"><div className="text-muted-foreground">{t("common.loading")}</div></div>;
   if (!user) notFound();
 
   const lockedContent = user?.is_private === 1 && !isOwnProfile && !followStats.isFollowing;
@@ -296,24 +298,24 @@ export default function ProfileView({ username }: { username: string }) {
       <ProfileTabs activeTab={activeTab} setActiveTab={setActiveTab} />
       {lockedContent && (
         <div className="p-10 text-center text-muted-foreground border-b border-border">
-          <div className="text-lg font-bold mb-2">このアカウントは非公開です</div>
+          <div className="text-lg font-bold mb-2">{t("profile.privateTitle")}</div>
           <p className="text-sm">
             {followRequested
-              ? "フォローリクエストを送信しました。承認されると投稿が表示されます。"
-              : "フォローが承認されると投稿を表示できます。"}
+              ? t("profile.privateRequested")
+              : t("profile.privateNote")}
           </p>
         </div>
       )}
       <div>
-        {!lockedContent && activeTab === "posts" && (posts.length === 0 ? <div className="p-8 text-center text-muted-foreground">まだ投稿がありません</div> : posts.map((post) => <PostCard key={post.reposted_by_user_id ? `repost-${post.id}-${post.reposted_by_user_id}` : post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={post.is_verified === 1} isPinned={post.is_pinned === 1 && !post.reposted_by_user_id} repostedByDisplayName={post.reposted_by_display_name} />))}
-        {!lockedContent && activeTab === "replies" && (replies.length === 0 ? <div className="p-8 text-center text-muted-foreground">まだ返信がありません</div> : replies.map((reply) => (
+        {!lockedContent && activeTab === "posts" && (posts.length === 0 ? <div className="p-8 text-center text-muted-foreground">{t("profile.noPosts")}</div> : posts.map((post) => <PostCard key={post.reposted_by_user_id ? `repost-${post.id}-${post.reposted_by_user_id}` : post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={post.is_verified === 1} isPinned={post.is_pinned === 1 && !post.reposted_by_user_id} repostedByDisplayName={post.reposted_by_display_name} />))}
+        {!lockedContent && activeTab === "replies" && (replies.length === 0 ? <div className="p-8 text-center text-muted-foreground">{t("profile.noReplies")}</div> : replies.map((reply) => (
           <div key={reply.id} className="border-b border-border">
             {reply.parent_post && <PostCard id={reply.parent_post.id} userId={reply.parent_post.user_id} username={reply.parent_post.display_name} handle={reply.parent_post.username} content={reply.parent_post.content} imageUrl={reply.parent_post.image_url || undefined} imageAlt={reply.parent_post.image_alt || undefined} timestamp={parseDbDate(reply.parent_post.created_at)} likes={reply.parent_post.likes_count} retweets={reply.parent_post.retweets_count || 0} replies={reply.parent_post.comments_count} views={reply.parent_post.views_count} avatarUrl={reply.parent_post.avatar_url || undefined} verified={(reply.parent_post as any).is_verified === 1} showConnector hideBorder />}
             <PostCard id={reply.id} userId={reply.user_id} username={reply.display_name} handle={reply.username} content={reply.content} imageUrl={reply.image_url || undefined} timestamp={parseDbDate(reply.created_at)} likes={reply.likes_count} retweets={reply.retweets_count || 0} replies={0} views={reply.views_count} avatarUrl={reply.avatar_url || undefined} verified={(reply as any).is_verified === 1} showTopConnector={!!reply.parent_post} hideBorder />
           </div>
         )))}
-        {activeTab === "media" && (() => { const mediaPosts = posts.filter((p) => p.image_url && !p.reposted_by_user_id); return mediaPosts.length === 0 ? <div className="p-8 text-center text-muted-foreground">メディアがありません</div> : mediaPosts.map((post) => <PostCard key={post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={post.is_verified === 1} isPinned={post.is_pinned === 1} />); })()}
-        {!lockedContent && activeTab === "likes" && (likedPosts.length === 0 ? <div className="p-8 text-center text-muted-foreground">いいねした投稿がありません</div> : likedPosts.map((post) => <PostCard key={post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={(post as any).is_verified === 1} />))}
+        {activeTab === "media" && (() => { const mediaPosts = posts.filter((p) => p.image_url && !p.reposted_by_user_id); return mediaPosts.length === 0 ? <div className="p-8 text-center text-muted-foreground">{t("profile.noMedia")}</div> : mediaPosts.map((post) => <PostCard key={post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={post.is_verified === 1} isPinned={post.is_pinned === 1} />); })()}
+        {!lockedContent && activeTab === "likes" && (likedPosts.length === 0 ? <div className="p-8 text-center text-muted-foreground">{t("profile.noLikes")}</div> : likedPosts.map((post) => <PostCard key={post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={(post as any).is_verified === 1} />))}
       </div>
     </div>
   );

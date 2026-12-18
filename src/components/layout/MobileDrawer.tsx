@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { authHeaders } from "@/lib/apiAuth";
 import { clearLocalAccount, clearSavedAccounts, clearViewCaches, fetchKeptViewAccounts, reconcileViewAccount, storeViewAccount, switchViewAccount, type KeptViewAccount } from "@/lib/viewAccount";
 import { ViewLoginModal } from "@/components/common/ViewLoginModal";
+import { useI18n } from "@/lib/context/I18nContext";
 import Link from "next/link";
 import {
   Home, Search, Bell, Mail, User, Bookmark, List, Settings,
@@ -16,6 +17,7 @@ interface MobileDrawerProps {
 }
 
 export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
+  const { t } = useI18n();
   const drawerRef = useRef<HTMLDivElement>(null);
   const [userInfo, setUserInfo] = useState<{
     userId: string;
@@ -116,21 +118,21 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
   // Sikotter本家と同じ導線（ムセコイン・設定はmusetterに無いため除く）
   const navItems = [
-    { icon: Home, label: "ホーム", href: "/home" },
-    { icon: User, label: "プロフィール", href: userInfo ? `/${userInfo.username}` : "/login" },
-    { icon: Search, label: "話題を検索", href: "/explore" },
-    { icon: Bell, label: "通知", href: "/notifications" },
-    { icon: Mail, label: "メッセージ", href: "/messages" },
-    { icon: List, label: "リスト", href: "/lists" },
-    { icon: Bookmark, label: "ブックマーク", href: "/bookmarks" },
-    { icon: Coins, label: "ムセコイン", href: "/wallet" },
-    { icon: ShoppingBag, label: "ショップ", href: "/shop" },
-    { icon: Megaphone, label: "広告", href: "/ads" },
-    { icon: Settings, label: "設定", href: "/settings" },
-    { icon: BookOpen, label: "ガイドライン", href: "/rules.md" },
-    { icon: Coins, label: "ムセコインについて", href: "/coins" },
-    { icon: HelpCircle, label: "ヘルプセンター", href: "/help" },
-    { icon: Info, label: "運営者・連絡先", href: "/about" },
+    { icon: Home, label: t("nav.home"), href: "/home" },
+    { icon: User, label: t("nav.profile"), href: userInfo ? `/${userInfo.username}` : "/login" },
+    { icon: Search, label: t("nav.explore"), href: "/explore" },
+    { icon: Bell, label: t("nav.notifications"), href: "/notifications" },
+    { icon: Mail, label: t("nav.messages"), href: "/messages" },
+    { icon: List, label: t("nav.lists"), href: "/lists" },
+    { icon: Bookmark, label: t("nav.bookmarks"), href: "/bookmarks" },
+    { icon: Coins, label: t("nav.coins"), href: "/wallet" },
+    { icon: ShoppingBag, label: t("nav.shop"), href: "/shop" },
+    { icon: Megaphone, label: t("nav.ads"), href: "/ads" },
+    { icon: Settings, label: t("nav.settings"), href: "/settings" },
+    { icon: BookOpen, label: t("nav.guidelines"), href: "/rules.md" },
+    { icon: Coins, label: t("nav.aboutCoins"), href: "/coins" },
+    { icon: HelpCircle, label: t("nav.helpCenter"), href: "/help" },
+    { icon: Info, label: t("nav.operator"), href: "/about" },
   ];
 
   if (!isOpen) return <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />;
@@ -151,12 +153,12 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border">
-          <span className="font-bold text-lg">アカウント情報</span>
+          <span className="font-bold text-lg">{t("nav.accountInfo")}</span>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-full hover:bg-secondary/50"
-            aria-label="閉じる"
+            aria-label={t("nav.close")}
           >
             <X className="h-5 w-5" />
           </button>
@@ -186,11 +188,11 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             <div className="flex gap-4 mt-3 text-sm">
               <Link href={`/${userInfo.username}/following`} onClick={onClose} className="hover:underline">
                 <span className="font-bold">{followStats.following}</span>
-                <span className="text-muted-foreground ml-1">フォロー中</span>
+                <span className="text-muted-foreground ml-1">{t("common.following")}</span>
               </Link>
               <Link href={`/${userInfo.username}/followers`} onClick={onClose} className="hover:underline">
                 <span className="font-bold">{followStats.followers}</span>
-                <span className="text-muted-foreground ml-1">フォロワー</span>
+                <span className="text-muted-foreground ml-1">{t("common.followers")}</span>
               </Link>
             </div>
           </div>
@@ -207,7 +209,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               <img src={account.avatarUrl || "/default-avatar-v3.png"} alt={account.displayName} className="w-10 h-10 rounded-full object-cover" />
               <div className="flex-1 min-w-0">
                 <p className="font-bold truncate">{account.displayName}</p>
-                <p className="text-sm text-muted-foreground truncate">@{account.username} に切り替え</p>
+                <p className="text-sm text-muted-foreground truncate">{t("nav.switchTo", { username: account.username })}</p>
               </div>
             </button>
           </div>
@@ -227,7 +229,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               <div className="w-10 h-10 rounded-full border-2 border-dashed border-muted-foreground flex items-center justify-center">
                 <Plus className="h-5 w-5 text-muted-foreground" />
               </div>
-              <span className="font-bold">別のMuseを閲覧ログイン</span>
+              <span className="font-bold">{t("nav.addViewLogin")}</span>
             </button>
           </div>
         )}
@@ -248,7 +250,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
         </nav>
 
         <p className="border-t border-border px-6 py-3 text-xs text-muted-foreground">
-          © musetter／運営: 十字架_mania
+          {t("nav.operatorLine")}
         </p>
 
         {/* Logout */}
@@ -259,7 +261,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               onClick={handleLogout}
               className="w-full text-left font-bold text-destructive hover:underline"
             >
-              @{userInfo.username}からログアウト
+              {t("nav.logoutFrom", { username: userInfo.username })}
             </button>
           </div>
         )}

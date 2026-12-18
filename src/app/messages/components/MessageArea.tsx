@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, MoreHorizontal, Send, Image, X, Smile, LogOut } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { ja } from "date-fns/locale";
+import { useI18n } from "@/lib/context/I18nContext";
+import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
+import { intlLocale } from "@/lib/i18n";
 import { authHeaders } from "@/lib/apiAuth";
 import { parseDbDate } from "@/lib/utils/date";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -27,6 +29,7 @@ interface MessageAreaProps {
 const QUICK_REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"];
 
 export function MessageArea({ conversation, messages, currentUserId, onBack, onSend, onReaction, onDelete, onLeave }: MessageAreaProps) {
+  const { t, locale, formatNumber } = useI18n();
   const [newMessage, setNewMessage] = useState("");
   const [messageImage, setMessageImage] = useState<File | null>(null);
   const [messageImagePreview, setMessageImagePreview] = useState<string | null>(null);
@@ -52,9 +55,9 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
     const date = parseDbDate(dateString);
     const now = new Date();
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) return date.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
-    if (diffDays < 7) return formatDistanceToNow(date, { locale: ja, addSuffix: false });
-    return date.toLocaleDateString("ja-JP", { month: "short", day: "numeric" });
+    if (diffDays === 0) return date.toLocaleTimeString(intlLocale(locale), { hour: "2-digit", minute: "2-digit" });
+    if (diffDays < 7) return formatDistanceToNow(date, { locale: DATE_FNS_LOCALES[locale], addSuffix: false });
+    return date.toLocaleDateString(intlLocale(locale), { month: "short", day: "numeric" });
   };
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -83,11 +86,11 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
         const uploadRes = await fetch("/api/upload", { method: "POST", headers: authHeaders(), body: formData });
         if (!uploadRes.ok) {
           const data = await uploadRes.json().catch(() => ({}));
-          alert(data.error || "画像のアップロードに失敗しました");
+          alert(data.error || t("messages.uploadFailed"));
           return;
         }
         const uploadData = await uploadRes.json();
-        if (!uploadData.url) { alert("画像のアップロードに失敗しました"); return; }
+        if (!uploadData.url) { alert(t("messages.uploadFailed")); return; }
         imageUrl = uploadData.url;
         // 送信に失敗しても、再試行時に同じ画像を再アップロードしない
         uploadedImageUrlRef.current = imageUrl;
@@ -100,7 +103,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
         uploadedImageUrlRef.current = null;
       }
     } catch {
-      alert("送信に失敗しました。通信環境を確認して再試行してください。");
+      alert(t("messages.sendFailed"));
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -110,8 +113,8 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
-          <h2 className="text-2xl font-bold mb-2">メッセージを選択</h2>
-          <p className="text-muted-foreground mb-4">既存の会話から選択してください。</p>
+          <h2 className="text-2xl font-bold mb-2">{t("messages.selectTitle")}</h2>
+          <p className="text-muted-foreground mb-4">{t("messages.selectNote")}</p>
         </div>
       </div>
     );
@@ -119,26 +122,26 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
 
   const participant = conversation.participants[0];
   const isGroup = !!conversation.is_group || conversation.participants.length > 1;
-  const headerName = isGroup ? (conversation.group_name || "グループ") : (participant?.display_name || "退会したユーザー");
+  const headerName = isGroup ? (conversation.group_name || t("common.group")) : (participant?.display_name || t("messages.deletedUser"));
 
   return (
     <>
       <div className="sticky top-0 z-20 bg-background border-b border-border px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={onBack} className="md:hidden p-2.5 -ml-2.5 rounded-full hover:bg-secondary" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={onBack} className="md:hidden p-2.5 -ml-2.5 rounded-full hover:bg-secondary" aria-label={t("nav.back")}><ArrowLeft className="h-5 w-5" /></button>
           <img src={participant?.avatar_url || "/default-avatar-v3.png"} alt="" className="h-8 w-8 rounded-full object-cover" />
           <div className="flex flex-col min-w-0">
             <span className="font-bold truncate">{headerName}</span>
             {!isGroup && participant?.username && <span className="text-xs text-muted-foreground truncate">@{participant.username}</span>}
           </div>
-          {isGroup && <span className="text-xs text-muted-foreground">{conversation.participants.length + 1}人</span>}
+          {isGroup && <span className="text-xs text-muted-foreground">{t("messages.membersCount", { count: formatNumber(conversation.participants.length + 1) })}</span>}
         </div>
         <div className="relative">
           <button
             type="button"
             onClick={() => setShowOptionsMenu((prev) => !prev)}
             className="p-2 rounded-full hover:bg-secondary"
-            aria-label="会話のメニュー"
+            aria-label={t("messages.conversationMenu")}
             aria-haspopup="menu"
             aria-expanded={showOptionsMenu}
           >
@@ -156,7 +159,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                   className="block px-4 py-2 text-sm text-foreground hover:bg-secondary/60"
                   onClick={() => setShowOptionsMenu(false)}
                 >
-                  プロフィールを開く
+                  {t("messages.openProfile")}
                 </a>
               )}
               <button
@@ -168,13 +171,13 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                     setCopiedConversationLink(true);
                     setTimeout(() => setCopiedConversationLink(false), 2000);
                   } else {
-                    alert("リンクをコピーできませんでした");
+                    alert(t("messages.copyFailed"));
                   }
                   setShowOptionsMenu(false);
                 }}
                 className="block w-full px-4 py-2 text-left text-sm text-foreground hover:bg-secondary/60"
               >
-                {copiedConversationLink ? "リンクをコピーしました" : "会話のリンクをコピー"}
+                {copiedConversationLink ? t("messages.linkCopied") : t("messages.copyLink")}
               </button>
               {isGroup && onLeave && (
                 <button
@@ -182,12 +185,12 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                   role="menuitem"
                   onClick={() => {
                     setShowOptionsMenu(false);
-                    if (window.confirm("このグループを退出しますか？")) onLeave();
+                    if (window.confirm(t("messages.leaveGroupConfirm"))) onLeave();
                   }}
                   className="flex w-full items-center gap-2 border-t border-border px-4 py-2 text-left text-sm text-destructive hover:bg-secondary/60"
                 >
                   <LogOut className="h-4 w-4" />
-                  グループを退出
+                  {t("messages.leaveGroup")}
                 </button>
               )}
             </div>
@@ -204,10 +207,10 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                 <div className="relative">
                   <div className={`rounded-2xl px-4 py-2 ${isOwn ? "bg-primary text-white rounded-br-sm" : "bg-secondary text-foreground rounded-bl-sm"}`}>
                     {msg.is_filtered ? (
-                      <p className="text-sm italic text-muted-foreground">スパムの可能性があるため非表示にしています（設定 → ダイレクトメッセージで解除）</p>
+                      <p className="text-sm italic text-muted-foreground">{t("messages.spamHidden")}</p>
                     ) : (
                       <>
-                        {msg.image_url && <img src={msg.image_url} alt="送信画像" className="max-w-full rounded-lg mb-2 max-h-60 object-contain" />}
+                        {msg.image_url && <img src={msg.image_url} alt={t("messages.sentImage")} className="max-w-full rounded-lg mb-2 max-h-60 object-contain" />}
                         {msg.content && <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>}
                       </>
                     )}
@@ -232,12 +235,12 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                     </div>
                   )}
                   {isOwn && onDelete && (
-                    <button type="button" onClick={() => { if (confirm("このメッセージを削除しますか？")) onDelete?.(msg.id); }} className="absolute -left-16 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-secondary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 sm:focus-visible:opacity-100 transition-opacity" aria-label="メッセージを削除">
+                    <button type="button" onClick={() => { if (confirm(t("messages.deleteConfirm"))) onDelete?.(msg.id); }} className="absolute -left-16 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-secondary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 sm:focus-visible:opacity-100 transition-opacity" aria-label="メッセージを削除">
                       <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                     </button>
                   )}
                 </div>
-                <p className={`text-xs text-muted-foreground mt-1 ${isOwn ? "text-right" : ""}`}>{formatTime(msg.created_at)}{isOwn && msg.is_read && " · 既読"}</p>
+                <p className={`text-xs text-muted-foreground mt-1 ${isOwn ? "text-right" : ""}`}>{formatTime(msg.created_at)}{isOwn && msg.is_read && ` · ${t("messages.read")}`}</p>
               </div>
             </div>
           );
@@ -247,14 +250,14 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
       {onSend && <div ref={composerRef} className="border-t border-border p-4">
         {messageImagePreview && (
           <div className="relative inline-block mb-3">
-            <img src={messageImagePreview} alt="送信予定の画像" className="max-h-32 rounded-lg" />
+            <img src={messageImagePreview} alt={t("messages.sentImage")} className="max-h-32 rounded-lg" />
             <button type="button" onClick={() => { setMessageImage(null); setMessageImagePreview(null); uploadedImageUrlRef.current = null; }} className="absolute -top-2 -right-2 p-1 rounded-full bg-black/70 text-white hover:bg-black/90" aria-label="画像を削除"><X className="h-4 w-4" /></button>
           </div>
         )}
         <div className="flex items-center gap-3">
-          <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelect} className="hidden" aria-label="画像を選択" />
-          <button type="button" onClick={() => imageInputRef.current?.click()} className="p-3 rounded-full hover:bg-secondary text-primary" aria-label="画像を追加"><Image className="h-5 w-5" /></button>
-          <input type="text" placeholder="新しいメッセージを作成" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && handleSend()} className="flex-1 bg-secondary rounded-full py-3 px-4 text-sm outline-none focus:bg-background focus:ring-2 focus:ring-primary" />
+          <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelect} className="hidden" aria-label={t("messages.selectImage")} />
+          <button type="button" onClick={() => imageInputRef.current?.click()} className="p-3 rounded-full hover:bg-secondary text-primary" aria-label={t("messages.selectImage")}><Image className="h-5 w-5" /></button>
+          <input type="text" placeholder={t("messages.sendPlaceholder")} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && handleSend()} className="flex-1 bg-secondary rounded-full py-3 px-4 text-sm outline-none focus:bg-background focus:ring-2 focus:ring-primary" />
           <button type="button" onClick={handleSend} disabled={sending || (!newMessage.trim() && !messageImage)} className="p-3 rounded-full bg-primary text-white hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="送信"><Send className="h-5 w-5" /></button>
         </div>
       </div>}

@@ -9,7 +9,9 @@ import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { formatDistanceToNow } from "date-fns";
-import { ja } from "date-fns/locale";
+import { useI18n } from "@/lib/context/I18nContext";
+import type { MessageKey } from "@/lib/i18n";
+import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
 import { parseDbDate } from "@/lib/utils/date";
 
 const ITEMS_PER_PAGE = 20;
@@ -45,15 +47,16 @@ interface Notification {
   data?: Record<string, unknown> | string | null;
 }
 
-const TABS = [
-  { id: "all", label: "すべて" },
-  { id: "mentions", label: "メンション" },
-  { id: "likes", label: "いいね" },
-  { id: "retweets", label: "リポスト" },
-  { id: "follows", label: "フォロー" },
+const TABS: { id: string; labelKey: MessageKey }[] = [
+  { id: "all", labelKey: "notifications.all" },
+  { id: "mentions", labelKey: "notifications.mentions" },
+  { id: "likes", labelKey: "notifications.likes" },
+  { id: "retweets", labelKey: "notifications.reposts" },
+  { id: "follows", labelKey: "notifications.follows" },
 ];
 
 export default function NotificationsPage() {
+  const { t, locale, formatNumber } = useI18n();
   const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -205,49 +208,49 @@ export default function NotificationsPage() {
   const getNotificationText = (notification: Notification) => {
     switch (notification.type) {
       case "like":
-        return "があなたの投稿にいいねしました";
+        return t("notifications.likedPost");
       case "retweet":
-        return "があなたの投稿をリポストしました";
+        return t("notifications.repostedPost");
       case "comment":
-        return "があなたの投稿にコメントしました";
+        return t("notifications.commentedPost");
       case "reply":
-        return "があなたのコメントに返信しました";
+        return t("notifications.repliedComment");
       case "follow":
-        return "があなたをフォローしました";
+        return t("notifications.followedYou");
       case "mention":
-        return "があなたをメンションしました";
+        return t("notifications.mentionedYou");
       case "tip":
-        return "があなたにチップを送りました";
+        return t("notifications.tippedYou");
       case "gift":
-        return "があなたにギフトを贈りました";
+        return t("notifications.giftedYou");
       case "quote":
-        return "があなたの投稿を引用しました";
+        return t("notifications.quotedPost");
       case "comment_like":
-        return "があなたのコメントにいいねしました";
+        return t("notifications.likedComment");
       case "comment_retweet":
-        return "があなたのコメントをリポストしました";
+        return t("notifications.repostedComment");
       case "handle_sale": {
         const d = typeof notification.data === "object" && notification.data ? notification.data : {};
-        return `があなたのハンドル @${String(d.handle ?? "")} を購入しました（${Number(d.received ?? 0).toLocaleString()} MSC受取）`;
+        return t("notifications.boughtHandle", { handle: String(d.handle ?? ""), amount: formatNumber(Number(d.received ?? 0)) });
       }
       case "transfer": {
         const d = typeof notification.data === "object" && notification.data ? notification.data : {};
-        return `から ${Number(d.amount ?? 0).toLocaleString()} MSC の送金を受け取りました`;
+        return t("notifications.receivedTransfer", { amount: formatNumber(Number(d.amount ?? 0)) });
       }
       case "dm":
-        return "からDMが届きました";
+        return t("notifications.dmReceived");
       case "bet_result": {
         const d = typeof notification.data === "object" && notification.data ? notification.data : {};
         return d.status === "won"
-          ? `のベットが的中しました（${Number(d.payout ?? 0).toLocaleString()} MSC獲得）`
-          : "のベット結果が確定しました（不的中）";
+          ? t("notifications.betWon", { amount: formatNumber(Number(d.payout ?? 0)) })
+          : t("notifications.betLost");
       }
       case "poll_ended": {
         const d = typeof notification.data === "object" && notification.data ? notification.data : {};
-        return `の投票が終了しました（${Number(d.total_votes ?? 0).toLocaleString()}票）`;
+        return t("notifications.pollEnded", { count: formatNumber(Number(d.total_votes ?? 0)) });
       }
       default:
-        return "からの通知";
+        return t("notifications.fromUser");
     }
   };
 
@@ -274,9 +277,9 @@ export default function NotificationsPage() {
         <Sidebar />
         <main className="flex-1 min-w-0 border-x border-border min-h-screen flex items-center justify-center">
           <div className="text-center">
-            <p className="text-muted-foreground mb-4">ログインしてください</p>
+            <p className="text-muted-foreground mb-4">{t("notifications.loginPrompt")}</p>
             <Link href="/login" className="text-primary hover:underline">
-              ログイン
+              {t("common.login")}
             </Link>
           </div>
         </main>
@@ -290,11 +293,11 @@ export default function NotificationsPage() {
       <Sidebar />
 
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-14 md:pb-0">
-        <MobileHeader title="通知">
+        <MobileHeader title={t("notifications.title")}>
         </MobileHeader>
         <div className="sticky top-0 md:top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center justify-between px-4 py-3">
-            <h1 className="text-xl font-bold">通知</h1>
+            <h1 className="text-xl font-bold">{t("notifications.title")}</h1>
           </div>
           <div className="flex border-b border-border overflow-x-auto no-scrollbar">
             {TABS.map((tab) => (
@@ -306,7 +309,7 @@ export default function NotificationsPage() {
                   activeTab === tab.id ? "font-bold" : "text-muted-foreground"
                 }`}
               >
-                {tab.label}
+                {t(tab.labelKey)}
                 {activeTab === tab.id && (
                   <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 bg-primary rounded-full" />
                 )}
@@ -320,7 +323,7 @@ export default function NotificationsPage() {
             Array.from({ length: 5 }).map((_, i) => <NotificationSkeleton key={i} />)
           ) : filteredNotifications.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">
-              通知はありません
+              {t("notifications.empty")}
             </div>
           ) : (
             <>
@@ -355,7 +358,7 @@ export default function NotificationsPage() {
                     <p className="text-xs text-muted-foreground mt-1">
                       {formatDistanceToNow(parseDbDate(notification.created_at), {
                         addSuffix: true,
-                        locale: ja,
+                        locale: DATE_FNS_LOCALES[locale],
                       })}
                     </p>
                   </div>

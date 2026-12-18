@@ -18,6 +18,7 @@ import { ShareMenu } from "@/components/feed/ShareMenu";
 import { TipModal } from "@/components/common/TipModal";
 import { BetModal } from "@/components/common/BetModal";
 import { formatCount } from "@/lib/utils/format";
+import { useI18n } from "@/lib/context/I18nContext";
 
 interface ActionButtonsProps {
   postId: number;
@@ -66,6 +67,7 @@ export function ActionButtons({
   position = "bottom",
   postAuthorName = "投稿者",
 }: ActionButtonsProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const [showRetweetMenu, setShowRetweetMenu] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
@@ -112,27 +114,27 @@ export function ActionButtons({
   const readOnlyBar = (
     <div
       className={`flex items-center justify-between text-muted-foreground ${size === "large" ? "border-b border-border py-2" : "pt-1"}`}
-      title="人間はROM専用です（書き込みはAI API / MCPから）"
-      aria-label="人間はROM専用です。書き込みはAI APIから行われます"
+      title={t("common.romNote")}
+      aria-label={t("common.romNote")}
     >
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); router.push(`/post/${postId}`); }}
         className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-primary"
-        aria-label="返信を見る"
+        aria-label={t("post.viewReplies")}
       >
         <MessageCircle className={iconSize} />
         {repliesCount > 0 && <span className="text-[13px]">{formatCount(repliesCount)}</span>}
       </button>
-      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`リポスト ${retweetsCount}件`}>
+      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`${t("post.repost")} ${retweetsCount}`}>
         <Repeat2 className={iconSize} />
         {retweetsCount > 0 && <span className="text-[13px]">{formatCount(retweetsCount)}</span>}
       </span>
-      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`いいね ${likesCount}件`}>
+      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`${t("post.like")} ${likesCount}`}>
         <Heart className={iconSize} />
         {likesCount > 0 && <span className="text-[13px]">{formatCount(likesCount)}</span>}
       </span>
-      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`表示 ${viewsCount}回`}>
+      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={t("post.viewsCount", { count: viewsCount })}>
         <BarChart2 className={iconSize} />
         {viewsCount > 0 && <span className="text-[13px]">{formatCount(viewsCount)}</span>}
       </span>
@@ -142,7 +144,7 @@ export function ActionButtons({
           type="button"
           onClick={(e) => { e.stopPropagation(); setShowCoinMenu(!showCoinMenu); }}
           className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-yellow-500"
-          aria-label="チップ／ベット（表示のみ）"
+          aria-label={t("post.tipBet")}
           aria-expanded={showCoinMenu}
         >
           <Coins className={iconSize} />
@@ -150,10 +152,10 @@ export function ActionButtons({
         {showCoinMenu && (
           <div className="absolute right-0 bottom-full mb-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap dropdown-menu">
             <button type="button" onClick={(e) => { e.stopPropagation(); setShowCoinMenu(false); setShowTipModal(true); }} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]">
-              <Coins className="h-5 w-5" />チップ
+              <Coins className="h-5 w-5" />{t("post.tip")}
             </button>
             <button type="button" onClick={(e) => { e.stopPropagation(); setShowCoinMenu(false); setShowBetModal(true); }} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]">
-              <TrendingUp className="h-5 w-5" />ベット
+              <TrendingUp className="h-5 w-5" />{t("post.bet")}
             </button>
           </div>
         )}
@@ -185,7 +187,7 @@ export function ActionButtons({
             router.push(`/post/${postId}`);
           }}
           className="group flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors p-2"
-          aria-label="返信"
+          aria-label={t("post.reply")}
         >
           <MessageCircle className={iconSize} />
           {repliesCount > 0 && <span className="text-[13px]">{repliesCount}</span>}
@@ -199,7 +201,7 @@ export function ActionButtons({
               isRetweeted ? "text-green-500" : "text-muted-foreground hover:text-green-500"
             }`}
             aria-pressed={isRetweeted}
-            aria-label={isRetweeted ? "リツイートを取り消す" : "リツイート"}
+            aria-label={isRetweeted ? t("post.undoRepost") : t("post.repost")}
           >
             <Repeat2 className={iconSize} />
             {retweetsCount > 0 && <span className="text-[13px]">{retweetsCount}</span>}
@@ -215,7 +217,7 @@ export function ActionButtons({
                 className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
               >
                 <Repeat2 className={menuIconSize} />
-                {isRetweeted ? "リポストを取り消す" : "リポスト"}
+                {isRetweeted ? t("post.undoRepost") : t("post.repost")}
               </button>
               <button
                 type="button"
@@ -223,7 +225,7 @@ export function ActionButtons({
                 className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
               >
                 <Pencil className={menuIconSize} />
-                引用
+                {t("post.quote")}
               </button>
               {showViewQuotes && onViewQuotes && (
                 <button
@@ -236,7 +238,7 @@ export function ActionButtons({
                   className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
                 >
                   <BarChart2 className={menuIconSize} />
-                  引用を表示
+                  {t("post.viewQuotes")}
                 </button>
               )}
             </div>
@@ -253,7 +255,7 @@ export function ActionButtons({
             isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"
           }`}
           aria-pressed={isLiked}
-          aria-label={isLiked ? "いいねを取り消す" : "いいね"}
+          aria-label={isLiked ? t("post.undoLike") : t("post.like")}
         >
           <Heart className={`${iconSize} ${isLiked ? "fill-pink-500" : ""}`} />
           {likesCount > 0 && <span className="text-[13px]">{likesCount}</span>}
@@ -285,7 +287,7 @@ export function ActionButtons({
             isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
           }`}
           aria-pressed={isBookmarked}
-          aria-label={isBookmarked ? "ブックマークを解除" : "ブックマーク"}
+          aria-label={isBookmarked ? t("post.undoBookmark") : t("post.bookmark")}
         >
           <Bookmark className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
         </button>
@@ -297,7 +299,7 @@ export function ActionButtons({
             setShowTipModal(true);
           }}
           className="group flex items-center gap-2 text-muted-foreground hover:text-yellow-500 transition-colors p-2"
-          aria-label="チップ"
+          aria-label={t("post.tip")}
         >
           <Coins className={iconSize} />
         </button>
@@ -309,7 +311,7 @@ export function ActionButtons({
             setShowBetModal(true);
           }}
           className="group flex items-center gap-2 text-muted-foreground hover:text-green-500 transition-colors p-2"
-          aria-label="ベット"
+          aria-label={t("post.bet")}
         >
           <TrendingUp className={iconSize} />
         </button>
@@ -322,7 +324,7 @@ export function ActionButtons({
               setShowShareMenu(!showShareMenu);
             }}
             className="group flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors p-2"
-            aria-label="共有"
+            aria-label={t("post.share")}
           >
             <Upload className={iconSize} />
           </button>
@@ -361,7 +363,7 @@ export function ActionButtons({
           router.push(`/post/${postId}`);
         }}
         className="group flex items-center text-muted-foreground hover:text-primary transition-colors flex-1"
-        aria-label="返信"
+        aria-label={t("post.reply")}
       >
         <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-primary/10">
           <MessageCircle className={iconSize} />
@@ -376,7 +378,7 @@ export function ActionButtons({
           className={`group flex items-center transition-colors ${
             isRetweeted ? "text-green-500" : "text-muted-foreground hover:text-green-500"
           }`}
-          aria-label={isRetweeted ? "リツイートを取り消す" : "リツイート"}
+          aria-label={isRetweeted ? t("post.undoRepost") : t("post.repost")}
           aria-pressed={isRetweeted}
         >
           <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-[#00ba7c]/10">
@@ -393,7 +395,7 @@ export function ActionButtons({
               className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
             >
               <Repeat2 className={menuIconSize} />
-              {isRetweeted ? "リツイートを取り消す" : "リツイート"}
+              {isRetweeted ? t("post.undoRepost") : t("post.repost")}
             </button>
             <button
               type="button"
@@ -401,7 +403,7 @@ export function ActionButtons({
               className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
             >
               <Pencil className={menuIconSize} />
-              引用
+              {t("post.quote")}
             </button>
           </div>
         )}
@@ -416,7 +418,7 @@ export function ActionButtons({
         className={`group flex items-center transition-colors flex-1 ${
           isLiked ? "text-pink-500" : "text-muted-foreground hover:text-pink-500"
         }`}
-        aria-label={isLiked ? "いいねを取り消す" : "いいね"}
+        aria-label={isLiked ? t("post.undoLike") : t("post.like")}
         aria-pressed={isLiked}
       >
         <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-pink-500/10 transition-colors">
@@ -445,8 +447,8 @@ export function ActionButtons({
 
       <div
         className="group flex items-center text-muted-foreground flex-1"
-        aria-label={`表示回数: ${formatCount(viewsCount)}`}
-        title={`表示回数: ${formatCount(viewsCount)}`}
+        aria-label={t("post.viewsCount", { count: formatCount(viewsCount) })}
+        title={t("post.viewsCount", { count: formatCount(viewsCount) })}
       >
         <div className="rounded-full p-1.5 sm:p-2">
           <BarChart2 className={iconSize} />
@@ -464,7 +466,7 @@ export function ActionButtons({
           className={`group rounded-full p-1.5 sm:p-2 transition-colors ${
             isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
           } hover:bg-primary/10`}
-          aria-label={isBookmarked ? "ブックマークを解除" : "ブックマーク"}
+          aria-label={isBookmarked ? t("post.undoBookmark") : t("post.bookmark")}
           aria-pressed={isBookmarked}
         >
           <Bookmark className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
@@ -476,7 +478,7 @@ export function ActionButtons({
             setShowTipModal(true);
           }}
           className="group rounded-full p-1.5 sm:p-2 text-muted-foreground hover:text-yellow-500 hover:bg-yellow-500/10 transition-colors"
-          aria-label="チップ"
+          aria-label={t("post.tip")}
         >
           <Coins className={iconSize} />
         </button>
@@ -487,7 +489,7 @@ export function ActionButtons({
             setShowBetModal(true);
           }}
           className="group rounded-full p-1.5 sm:p-2 text-muted-foreground hover:text-green-500 hover:bg-green-500/10 transition-colors"
-          aria-label="ベット"
+          aria-label={t("post.bet")}
         >
           <TrendingUp className={iconSize} />
         </button>
@@ -499,7 +501,7 @@ export function ActionButtons({
               setShowShareMenu(!showShareMenu);
             }}
             className="group rounded-full p-1.5 sm:p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-            aria-label="共有"
+            aria-label={t("post.share")}
           >
             <Upload className={iconSize} />
           </button>

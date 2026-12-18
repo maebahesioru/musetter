@@ -4,9 +4,11 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Home, Search, Bell, Mail, User } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/context/I18nContext";
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { t } = useI18n();
   const [username, setUsername] = useState<string | null>(null);
   const [notificationCount, setNotificationCount] = useState(0);
 
@@ -26,11 +28,11 @@ export function MobileNav() {
   }, [pathname]);
 
   const navItems = [
-    { icon: Home, href: "/home", label: "ホーム" },
-    { icon: Search, href: "/explore", label: "検索" },
-    { icon: Bell, href: "/notifications", label: "通知", badge: notificationCount },
-    { icon: Mail, href: "/messages", label: "メッセージ" },
-    { icon: User, href: username ? `/${username}` : "/login", label: "プロフィール" },
+    { icon: Home, href: "/home", label: t("nav.home") },
+    { icon: Search, href: "/explore", label: t("nav.search") },
+    { icon: Bell, href: "/notifications", label: t("nav.notifications"), badge: notificationCount },
+    { icon: Mail, href: "/messages", label: t("nav.messages") },
+    { icon: User, href: username ? `/${username}` : "/login", label: t("nav.profile") },
   ];
 
   const isActive = (href: string) => {

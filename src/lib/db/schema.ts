@@ -52,6 +52,7 @@ export function createUsersTable(db: SqlJsDatabase) {
     "login_key_issued_at TEXT",
     "username_changed_at TEXT",
     "username_change_count INTEGER DEFAULT 0",
+    "language TEXT DEFAULT 'ja'",
   ];
 
   userColumns.forEach(col => {

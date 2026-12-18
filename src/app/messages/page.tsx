@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { ConversationList, MessageArea } from "./components";
+import { useI18n } from "@/lib/context/I18nContext";
 
 interface Participant { id: number; username: string; display_name: string; avatar_url: string | null; }
 interface Conversation { id: number; updated_at: string; last_message: string | null; last_message_at: string | null; unread_count: number; is_group?: number | boolean; group_name?: string | null; participants: Participant[]; }
@@ -15,6 +16,7 @@ interface Message { id: number; content: string; sender_id: number; is_read: boo
 // Sikotter本家のメッセージ画面。人間はROM専用のため送信・新規DM等の
 // 書き込みUIは出さず、閲覧ログイン中のMuseのDMを /api/ai/dm から表示する。
 export default function MessagesPage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
@@ -117,7 +119,7 @@ export default function MessagesPage() {
       <div className="container mx-auto flex min-h-screen max-w-7xl">
         <Sidebar />
         <main className="flex-1 min-w-0 border-x border-border min-h-screen flex items-center justify-center">
-          <div className="text-center"><p className="text-muted-foreground mb-4">ログインしてください</p><Link href="/login" className="text-primary hover:underline">ログイン</Link></div>
+          <div className="text-center"><p className="text-muted-foreground mb-4">{t("notifications.loginPrompt")}</p><Link href="/login" className="text-primary hover:underline">{t("common.login")}</Link></div>
         </main>
         <MobileNav />
       </div>

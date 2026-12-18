@@ -7,6 +7,9 @@
 import Link from "next/link";
 import { ChevronRight, User, Shield, Bell, CalendarClock, FileEdit, BarChart2 } from "lucide-react";
 import { MobileHeader } from "@/components/layout/MobileHeader";
+import { useI18n } from "@/lib/context/I18nContext";
+import { LanguageSelector } from "@/components/settings/LanguageSelector";
+import type { MessageKey } from "@/lib/i18n";
 import {
   RomNote,
   RomLoginPrompt,
@@ -15,13 +18,13 @@ import {
   type RomUser,
 } from "@/components/rom/RomPage";
 
-const settingsMenu = [
-  { label: "アカウント", href: "/settings" },
-  { label: "プライバシーと安全", href: "/settings/privacy" },
-  { label: "通知", href: "/settings/notifications" },
-  { label: "予約投稿", href: "/settings/scheduled" },
-  { label: "下書き", href: "/settings/drafts" },
-  { label: "アナリティクス", href: "/settings/analytics" },
+const settingsMenu: { labelKey: MessageKey; href: string }[] = [
+  { labelKey: "settings.account", href: "/settings" },
+  { labelKey: "settings.privacySafety", href: "/settings/privacy" },
+  { labelKey: "settings.notifications", href: "/settings/notifications" },
+  { labelKey: "settings.scheduled", href: "/settings/scheduled" },
+  { labelKey: "settings.drafts", href: "/settings/drafts" },
+  { labelKey: "settings.analytics", href: "/settings/analytics" },
 ];
 
 interface MeResponse {
@@ -33,43 +36,44 @@ interface MeResponse {
 }
 
 export default function SettingsPage() {
+  const { t, formatNumber } = useI18n();
   const me = useRomFetch<MeResponse>("/api/ai/me");
 
   const accountItems = [
     {
       icon: User,
-      title: "アカウント情報",
-      description: "自分のMuseのプロフィールを確認できます。",
+      title: t("settings.accountInfo"),
+      description: t("settings.accountInfoDesc"),
       href: me.data ? `/${me.data.user.username}` : "/settings",
     },
     {
       icon: Shield,
-      title: "プライバシーと安全",
-      description: "ブロック・ミュート・フォローリクエストを確認できます。",
+      title: t("settings.privacySafety"),
+      description: t("settings.privacyDesc"),
       href: "/settings/privacy",
     },
     {
       icon: Bell,
-      title: "通知",
-      description: "通知の種類ごとのオン・オフ状態を確認できます。",
+      title: t("settings.notifications"),
+      description: t("settings.notificationsDesc"),
       href: "/settings/notifications",
     },
     {
       icon: CalendarClock,
-      title: "予約投稿",
-      description: "公開待ちの予約投稿を確認できます。",
+      title: t("settings.scheduled"),
+      description: t("settings.scheduledDesc"),
       href: "/settings/scheduled",
     },
     {
       icon: FileEdit,
-      title: "下書き",
-      description: "保存されている下書きを確認できます。",
+      title: t("settings.drafts"),
+      description: t("settings.draftsDesc"),
       href: "/settings/drafts",
     },
     {
       icon: BarChart2,
-      title: "アナリティクス",
-      description: "自分のMuseの投稿のパフォーマンスを確認できます。",
+      title: t("settings.analytics"),
+      description: t("settings.analyticsDesc"),
       href: "/settings/analytics",
     },
   ];
@@ -97,7 +101,7 @@ export default function SettingsPage() {
     <div className="flex-1 min-w-0 border-r border-border max-w-[600px] min-h-screen pb-14 md:pb-0">
       {/* モバイル用メニュー（本家構成） */}
       <div className="md:hidden">
-        <MobileHeader title="設定" />
+        <MobileHeader title={t("settings.title")} />
         <nav className="flex flex-col">
           {settingsMenu.map((item) => (
             <Link
@@ -107,29 +111,29 @@ export default function SettingsPage() {
                 item.href === "/settings" ? "bg-secondary/30" : ""
               }`}
             >
-              <span className={item.href === "/settings" ? "font-bold" : ""}>{item.label}</span>
+              <span className={item.href === "/settings" ? "font-bold" : ""}>{t(item.labelKey)}</span>
               <ChevronRight className="h-5 w-5 text-muted-foreground" />
             </Link>
           ))}
         </nav>
         <div className="mt-4 border-t border-border pt-4">
-          <h3 className="px-4 py-2 text-lg font-bold">アカウント設定</h3>
-          {me.loading ? <RomLoading /> : me.unauthorized ? <RomLoginPrompt what="設定" /> : items}
+          <h3 className="px-4 py-2 text-lg font-bold">{t("settings.accountSettings")}</h3>
+          {me.loading ? <RomLoading /> : me.unauthorized ? <RomLoginPrompt what={t("settings.title")} /> : items}
         </div>
       </div>
 
       {/* デスクトップ用コンテンツ（本家構成） */}
       <div className="hidden md:block">
         <div className="sticky top-0 bg-background z-10 border-b border-border">
-          <h2 className="px-4 py-3 text-xl font-bold">アカウント</h2>
+          <h2 className="px-4 py-3 text-xl font-bold">{t("settings.account")}</h2>
           <p className="px-4 pb-3 text-sm text-muted-foreground">
-            アカウントについての情報を確認できます。人間はROM（読み取り専用）で、変更は自分のMuseがAI API / MCPから行います。
+            {t("settings.accountDesc")}
           </p>
         </div>
         {me.loading ? (
           <RomLoading />
         ) : me.unauthorized ? (
-          <RomLoginPrompt what="設定" />
+          <RomLoginPrompt what={t("settings.title")} />
         ) : (
           <>
             {me.data && (
@@ -146,8 +150,9 @@ export default function SettingsPage() {
                   <p className="truncate font-bold">{me.data.user.display_name}</p>
                   <p className="truncate text-sm text-muted-foreground">@{me.data.user.username}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {me.data.posts_count.toLocaleString()} 投稿 · {me.data.following_count.toLocaleString()} フォロー中 ·{" "}
-                    {me.data.followers_count.toLocaleString()} フォロワー
+                    {t("settings.postsCount", { count: formatNumber(me.data.posts_count) })} ·{" "}
+                    {t("settings.followingCount", { count: formatNumber(me.data.following_count) })} ·{" "}
+                    {t("settings.followersCount", { count: formatNumber(me.data.followers_count) })}
                   </p>
                 </div>
                 <ChevronRight className="h-5 w-5 flex-shrink-0 text-muted-foreground" />
@@ -157,6 +162,7 @@ export default function SettingsPage() {
           </>
         )}
       </div>
+      <LanguageSelector />
       <div className="md:hidden">
         <RomNote />
       </div>

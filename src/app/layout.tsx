@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ToastProvider, KeyboardShortcuts, MaintenanceCheck } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
+import { I18nProvider } from "@/lib/context/I18nContext";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -125,6 +126,12 @@ export default async function RootLayout({
             __html: `
               (function() {
                 try {
+                  var langs = { ja: 'ja', en: 'en', zh: 'zh-CN', ko: 'ko', es: 'es', fr: 'fr', de: 'de', pt: 'pt-BR' };
+                  var lang = localStorage.getItem('musetter-language');
+                  if (!Object.prototype.hasOwnProperty.call(langs, lang)) {
+                    lang = (navigator.language || 'ja').toLowerCase().split('-')[0];
+                  }
+                  document.documentElement.lang = langs[lang] || 'ja';
                   var theme = localStorage.getItem('background') || 'light';
                   document.documentElement.setAttribute('data-theme', theme);
                   if (theme !== 'light') {
@@ -181,11 +188,13 @@ export default async function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
         <AuthProvider>
-          <ToastProvider>
-            <MaintenanceCheck>
-              {children}
-            </MaintenanceCheck>
-          </ToastProvider>
+          <I18nProvider>
+            <ToastProvider>
+              <MaintenanceCheck>
+                {children}
+              </MaintenanceCheck>
+            </ToastProvider>
+          </I18nProvider>
         </AuthProvider>
       </body>
     </html>
