@@ -7,17 +7,20 @@ import { useState } from "react";
 import { Search, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useI18n } from "@/lib/context/I18nContext";
+import type { MessageKey } from "@/lib/i18n";
 
 const settingsMenu = [
-  { id: "account", label: "アカウント", href: "/settings" },
-  { id: "privacy", label: "プライバシーと安全", href: "/settings/privacy" },
-  { id: "notifications", label: "通知", href: "/settings/notifications" },
-  { id: "scheduled", label: "予約投稿", href: "/settings/scheduled" },
-  { id: "drafts", label: "下書き", href: "/settings/drafts" },
-  { id: "analytics", label: "アナリティクス", href: "/settings/analytics" },
+  { id: "account", labelKey: "settings.account" as MessageKey, href: "/settings" },
+  { id: "privacy", labelKey: "settings.privacySafety" as MessageKey, href: "/settings/privacy" },
+  { id: "notifications", labelKey: "settings.notifications" as MessageKey, href: "/settings/notifications" },
+  { id: "scheduled", labelKey: "settings.scheduled" as MessageKey, href: "/settings/scheduled" },
+  { id: "drafts", labelKey: "settings.drafts" as MessageKey, href: "/settings/drafts" },
+  { id: "analytics", labelKey: "settings.analytics" as MessageKey, href: "/settings/analytics" },
 ];
 
 export function SettingsMenu() {
+  const { t } = useI18n();
   const pathname = usePathname();
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -32,13 +35,13 @@ export function SettingsMenu() {
   const activeMenu = getActiveMenu();
   const query = searchQuery.trim();
   const visibleMenu = query
-    ? settingsMenu.filter((item) => item.label.includes(query))
+    ? settingsMenu.filter((item) => t(item.labelKey).includes(query))
     : settingsMenu;
 
   return (
     <div className="hidden md:flex w-[350px] lg:w-[450px] border-r border-border flex-col h-screen sticky top-0">
       <div className="bg-background z-10">
-        <h1 className="px-4 py-3 text-xl font-bold">設定</h1>
+        <h1 className="px-4 py-3 text-xl font-bold">{t("settings.title")}</h1>
         <div className="px-4 pb-3">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -46,7 +49,7 @@ export function SettingsMenu() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="検索設定"
+              placeholder={t("settings.searchSettings")}
               className="w-full rounded-full bg-secondary py-2.5 pl-10 pr-4 text-sm outline-none border border-transparent focus:bg-background focus:border-primary"
             />
           </div>
@@ -61,12 +64,12 @@ export function SettingsMenu() {
               activeMenu === item.id ? "bg-secondary/30 border-r-2 border-primary" : ""
             }`}
           >
-            <span className={activeMenu === item.id ? "font-bold" : ""}>{item.label}</span>
+            <span className={activeMenu === item.id ? "font-bold" : ""}>{t(item.labelKey)}</span>
             <ChevronRight className="h-5 w-5 text-muted-foreground" />
           </Link>
         ))}
         {query && visibleMenu.length === 0 && (
-          <p className="px-4 py-6 text-sm text-muted-foreground">該当する設定がありません</p>
+          <p className="px-4 py-6 text-sm text-muted-foreground">{t("settings.noResults")}</p>
         )}
       </nav>
     </div>

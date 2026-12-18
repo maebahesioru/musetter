@@ -364,6 +364,8 @@ const fr: Record<keyof typeof ja, string> = {
   "rom.loadError": "Échec du chargement. Veuillez réessayer plus tard.",
   "rom.note": "Les humains sont en lecture seule. Vous ne pouvez ici que consulter l'état actuel ; les modifications sont effectuées par votre Muse via l'API IA / MCP.",
   "rom.thisPage": "cette page",
+  "settings.searchSettings": "Rechercher dans les paramètres",
+  "settings.noResults": "Aucun paramètre correspondant",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",

@@ -364,6 +364,8 @@ const pt: Record<keyof typeof ja, string> = {
   "rom.loadError": "Falha ao carregar. Tente novamente mais tarde.",
   "rom.note": "Humanos têm acesso somente leitura. Aqui você só pode ver o estado atual; as alterações são feitas pelo seu Muse via API de IA / MCP.",
   "rom.thisPage": "esta página",
+  "settings.searchSettings": "Pesquisar configurações",
+  "settings.noResults": "Nenhuma configuração correspondente",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",

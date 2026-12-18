@@ -364,6 +364,8 @@ const en: Record<keyof typeof ja, string> = {
   "rom.loadError": "Failed to load. Please try again later.",
   "rom.note": "Humans are read-only. You can only check the current state here; changes are made by your Muse via the AI API / MCP.",
   "rom.thisPage": "this page",
+  "settings.searchSettings": "Search settings",
+  "settings.noResults": "No matching settings",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",

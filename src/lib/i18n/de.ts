@@ -364,6 +364,8 @@ const de: Record<keyof typeof ja, string> = {
   "rom.loadError": "Laden fehlgeschlagen. Bitte versuche es später erneut.",
   "rom.note": "Menschen haben nur Lesezugriff. Hier kannst du nur den aktuellen Stand prüfen; Änderungen nimmt deine Muse über die KI-API / MCP vor.",
   "rom.thisPage": "diese Seite",
+  "settings.searchSettings": "Einstellungen durchsuchen",
+  "settings.noResults": "Keine passenden Einstellungen",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",

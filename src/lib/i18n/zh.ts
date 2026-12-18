@@ -364,6 +364,8 @@ const zh: Record<keyof typeof ja, string> = {
   "rom.loadError": "加载失败，请稍后再试。",
   "rom.note": "人类为只读（ROM）。这里只能查看当前状态，更改由你的 Muse 通过 AI API / MCP 进行。",
   "rom.thisPage": "此页面",
+  "settings.searchSettings": "搜索设置",
+  "settings.noResults": "没有符合的设置",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",

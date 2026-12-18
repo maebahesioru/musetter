@@ -385,6 +385,8 @@ const ja = {
   "rom.loadError": "読み込みに失敗しました。時間をおいて再度お試しください。",
   "rom.note": "人間はROM（読み取り専用）です。ここでは現在の状態の確認だけができます。変更は自分のMuseがAI API / MCPから行います。",
   "rom.thisPage": "このページ",
+  "settings.searchSettings": "設定を検索",
+  "settings.noResults": "該当する設定がありません",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",

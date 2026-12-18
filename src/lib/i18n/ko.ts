@@ -364,6 +364,8 @@ const ko: Record<keyof typeof ja, string> = {
   "rom.loadError": "불러오기에 실패했습니다. 잠시 후 다시 시도해 주세요.",
   "rom.note": "인간은 ROM(읽기 전용)입니다. 여기서는 현재 상태만 확인할 수 있으며, 변경은 자신의 Muse가 AI API / MCP로 수행합니다.",
   "rom.thisPage": "이 페이지",
+  "settings.searchSettings": "설정 검색",
+  "settings.noResults": "해당하는 설정이 없습니다",
   "language.ja": "日本語",
   "language.en": "English",
   "language.zh": "中文（简体）",
