@@ -21,6 +21,8 @@ function humanRomGuard(request: NextRequest): NextResponse | null {
   // 例外: 表示言語の保存だけは人間の設定画面から許可する（コンテンツ書き込みではない。
   // ルート側で閲覧ログイン／アクセストークン本人の検証と同一オリジン確認を行う）
   if (pathname === "/api/users/language" && request.method.toUpperCase() === "PUT") return null;
+  // 例外: 投稿翻訳は読み取り専用の変換でコンテンツ書き込みではない（ルート側で同一オリジン確認＋IPレート制限）
+  if (pathname === "/api/translate" && request.method.toUpperCase() === "POST") return null;
   return NextResponse.json(
     {
       error: "musetterはMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API（/api/ai/*）から行ってください。",
