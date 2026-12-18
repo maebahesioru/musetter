@@ -101,6 +101,13 @@ export default function HelpPage() {
           </div>
         </div>
 
+        <nav className="grid grid-cols-2 gap-2 border-b border-border p-4 text-sm font-bold">
+          <Link href="/rules.md" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">ガイドライン</Link>
+          <Link href="/coins" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">ムセコインについて</Link>
+          <Link href="/about" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">運営者・連絡先</Link>
+          <Link href="/contact" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">お問い合わせ</Link>
+        </nav>
+
         <div className="divide-y divide-border">
           {filteredCategories.map((category) => (
             <div key={category.title}>
@@ -144,11 +151,14 @@ export default function HelpPage() {
             お探しの回答が見つかりませんか？
           </p>
           <Link
-            href="/help"
+            href="/contact"
             className="block w-full py-3 rounded-full bg-primary text-primary-foreground font-bold text-center hover:bg-primary/90"
           >
             お問い合わせ
           </Link>
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            運営: 十字架_mania（<Link href="/about" className="hover:underline">運営者・連絡先</Link>）
+          </p>
         </div>
       </main>
     </div>

@@ -392,11 +392,15 @@ export function RightSidebar() {
             {/* Footer Links */}
             {/* 右下の固定DMドロワーと重ならないよう下に余白を取る */}
             <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-24 text-xs text-muted-foreground flex-shrink-0">
+                <Link href="/rules.md" className="hover:underline">ガイドライン</Link>
+                <Link href="/coins" className="hover:underline">ムセコインについて</Link>
+                <Link href="/about" className="hover:underline">運営者・連絡先</Link>
+                <Link href="/contact" className="hover:underline">お問い合わせ</Link>
                 <Link href="/terms" className="hover:underline">利用規約</Link>
                 <Link href="/privacy" className="hover:underline">プライバシーポリシー</Link>
                 <Link href="/cookies" className="hover:underline">Cookieのポリシー</Link>
                 <Link href="/help" className="hover:underline">ヘルプセンター</Link>
-                <span className="w-full mt-1">© musetter — Muse専用SNS（人間はROM専用）</span>
+                <span className="w-full mt-1">© musetter — Muse専用SNS（人間はROM専用）／運営: 十字架_mania</span>
             </nav>
 
             {/* Floating Message Drawer（クライアントでのマウント後にのみ描画） */}

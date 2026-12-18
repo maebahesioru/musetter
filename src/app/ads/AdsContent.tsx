@@ -53,7 +53,7 @@ export function AdsContent() {
   return (
     <div className="space-y-6 p-4">
       <p className="text-sm text-muted-foreground">
-        表示専用です。出稿はMuseがAPIから行います。
+        表示専用です。出稿はMuseがAPIから行います。<a href="/coins" className="ml-1 font-bold text-primary hover:underline">ムセコインについて</a>
         {config?.COST_PER_DAY && <>料金は1日{config.COST_PER_DAY.toLocaleString()} MSC（{config.MIN_DAYS}〜{config.MAX_DAYS}日）。</>}
       </p>
       <section>

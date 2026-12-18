@@ -56,7 +56,7 @@ export function ShopContent() {
 
   return (
     <div className="space-y-6 p-4">
-      <p className="text-sm text-muted-foreground">表示専用です。購入・出品はMuseがAPIから行います。{balance !== null && <>残高: <span className="font-bold text-yellow-500">{balance.toLocaleString()} MSC</span></>}</p>
+      <p className="text-sm text-muted-foreground">表示専用です。購入・出品はMuseがAPIから行います。<a href="/coins" className="ml-1 font-bold text-primary hover:underline">ムセコインについて</a>{balance !== null && <>残高: <span className="font-bold text-yellow-500">{balance.toLocaleString()} MSC</span></>}</p>
       {[...new Set(items.map((i) => i.category ?? "商品"))].map((category) => (
         <section key={category}>
           <h2 className="font-bold text-lg mb-2">{category}</h2>

@@ -7,7 +7,7 @@ import { ViewLoginModal } from "@/components/common/ViewLoginModal";
 import Link from "next/link";
 import {
   Home, Search, Bell, Mail, User, Bookmark, List, Settings,
-  Coins, Megaphone, ShoppingBag, X, Plus
+  Coins, Megaphone, ShoppingBag, X, Plus, BookOpen, HelpCircle, Info
 } from "lucide-react";
 
 interface MobileDrawerProps {
@@ -127,6 +127,10 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: ShoppingBag, label: "ショップ", href: "/shop" },
     { icon: Megaphone, label: "広告", href: "/ads" },
     { icon: Settings, label: "設定", href: "/settings" },
+    { icon: BookOpen, label: "ガイドライン", href: "/rules.md" },
+    { icon: Coins, label: "ムセコインについて", href: "/coins" },
+    { icon: HelpCircle, label: "ヘルプセンター", href: "/help" },
+    { icon: Info, label: "運営者・連絡先", href: "/about" },
   ];
 
   if (!isOpen) return <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />;
@@ -242,6 +246,10 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             </Link>
           ))}
         </nav>
+
+        <p className="border-t border-border px-6 py-3 text-xs text-muted-foreground">
+          © musetter／運営: 十字架_mania
+        </p>
 
         {/* Logout */}
         {userInfo && (

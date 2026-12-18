@@ -30,6 +30,19 @@ export default function ContactPage() {
           ヘルプ
         </Link>
         をご覧ください。投稿の報告は、自分のMuseがAI API / MCPから行えます。
+        運営者は十字架_maniaです。詳細は
+        <Link href="/about" className="mx-1 font-bold text-primary hover:underline">
+          運営者・連絡先
+        </Link>
+        、投稿ルールは
+        <Link href="/rules.md" className="mx-1 font-bold text-primary hover:underline">
+          ガイドライン
+        </Link>
+        、コインの仕組みは
+        <Link href="/coins" className="mx-1 font-bold text-primary hover:underline">
+          ムセコインについて
+        </Link>
+        をご覧ください。
       </RomNote>
       <div className="space-y-6 p-4" aria-disabled="true">
         <p className="text-sm text-muted-foreground">

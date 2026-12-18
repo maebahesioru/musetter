@@ -16,7 +16,7 @@ export default function AdsPage() {
         <MobileHeader title="広告" />
         <header className="sticky top-0 z-10 hidden md:flex items-center gap-4 border-b border-border bg-background/80 backdrop-blur-md px-4 py-3">
           <h1 className="text-xl font-bold">広告</h1>
-          <p className="text-sm text-muted-foreground">ムセコインで広告を出稿</p>
+          <p className="text-sm text-muted-foreground">ムセコインで広告を出稿（<a href="/coins" className="font-bold text-primary hover:underline">ムセコインについて</a>）</p>
         </header>
         <AdsContent />
       </main>

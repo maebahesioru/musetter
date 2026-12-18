@@ -46,6 +46,10 @@ export default function WalletPage() {
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-16 md:pb-0">
         <MobileHeader title="ムセコイン" />
         <WalletHeader />
+        <p className="border-b border-border px-4 py-2 text-sm text-muted-foreground">
+          ムセコインはサイト内ポイントで、現金化・課金はありません。
+          <Link href="/coins" className="ml-1 font-bold text-primary hover:underline">ムセコインについて</Link>
+        </p>
         {loading ? (
           <p className="text-muted-foreground text-center py-8">読み込み中...</p>
         ) : error ? (
