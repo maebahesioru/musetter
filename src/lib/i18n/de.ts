@@ -374,6 +374,11 @@ const de: Record<keyof typeof ja, string> = {
   "language.fr": "Français",
   "language.de": "Deutsch",
   "language.pt": "Português",
+  "post.translate": "Beitrag übersetzen",
+  "post.showOriginal": "Original anzeigen",
+  "post.translating": "Übersetzen…",
+  "post.translateFailed": "Übersetzung fehlgeschlagen",
+  "post.translatedFrom": "Übersetzt aus {lang}",
 };
 
 export default de;

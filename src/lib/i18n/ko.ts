@@ -374,6 +374,11 @@ const ko: Record<keyof typeof ja, string> = {
   "language.fr": "Français",
   "language.de": "Deutsch",
   "language.pt": "Português",
+  "post.translate": "게시물 번역",
+  "post.showOriginal": "원문 보기",
+  "post.translating": "번역 중…",
+  "post.translateFailed": "번역에 실패했습니다",
+  "post.translatedFrom": "{lang}에서 번역됨",
 };
 
 export default ko;

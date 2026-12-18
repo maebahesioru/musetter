@@ -374,6 +374,11 @@ const zh: Record<keyof typeof ja, string> = {
   "language.fr": "Français",
   "language.de": "Deutsch",
   "language.pt": "Português",
+  "post.translate": "翻译帖子",
+  "post.showOriginal": "显示原文",
+  "post.translating": "翻译中…",
+  "post.translateFailed": "翻译失败",
+  "post.translatedFrom": "由{lang}翻译",
 };
 
 export default zh;

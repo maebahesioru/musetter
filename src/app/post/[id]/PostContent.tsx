@@ -25,6 +25,7 @@ import { usePostActions } from "@/lib/hooks";
 import { useCommentActions } from "@/lib/hooks";
 import { useAuth } from "@/lib/context/AuthContext";
 import { CommentItem } from "./CommentItem";
+import { TranslateText } from "@/components/common/TranslateText";
 import { parseDbDate } from "@/lib/utils/date";
 import { EngagementModal } from "./EngagementModal";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -545,6 +546,7 @@ export default function PostDetailPage({ id }: { id: string }) {
               <HashtagText content={xRef ? stripXStatusUrl(post.content, xRef) : post.content} />
             </p>
           )}
+          {showBody && <TranslateText text={xRef ? stripXStatusUrl(post.content, xRef) : post.content} className="-mt-3 mb-4" />}
 
           {/* Xの投稿埋め込み（詳細ページは全幅なのでブレイクアウトしない） */}
           {xRef && <div className="mb-4"><XEmbed id={xRef.id} breakout={false} bare={mirrored} onState={setXEmbedState} /></div>}

@@ -10,6 +10,7 @@ import { QuoteModal } from "../QuoteModal";
 import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay, LinkCard, XEmbed } from "@/components/common";
 import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
 import { ActionButtons } from "@/components/common/ActionButtons";
+import { TranslateText } from "@/components/common/TranslateText";
 import { usePostActions } from "@/lib/hooks";
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
 import { authHeaders } from "@/lib/apiAuth";
@@ -234,6 +235,7 @@ export function PostCard({
             <MoreMenu ref={moreMenuRef} isOpen={showMoreMenu} postId={id} onToggle={(e) => { e.stopPropagation(); setShowMoreMenu(!showMoreMenu); }} isOwnPost={!!isOwnPost} canEdit={canEdit()} showReplySettingMenu={showReplySettingMenu} setShowReplySettingMenu={setShowReplySettingMenu} onDelete={handleDelete} onPin={handlePin} onEdit={(e) => { e.stopPropagation(); setShowEditModal(true); setShowMoreMenu(false); }} onAddToList={(e) => { e.stopPropagation(); router.push(`/lists?addUser=${handle}`); setShowMoreMenu(false); }} onReplySetting={handleReplySetting} onShowEngagement={(e) => { e.stopPropagation(); router.push(`/post/${id}/quotes`); setShowMoreMenu(false); }} onEmbed={(e) => { e.stopPropagation(); setShowEmbedModal(true); setShowMoreMenu(false); }} onShowAnalytics={(e) => { e.stopPropagation(); setShowAnalyticsModal(true); setShowMoreMenu(false); }} />
           </div>
           {showBody && <PostContent content={xRef ? stripXStatusUrl(content, xRef) : content} />}
+          {showBody && <TranslateText text={xRef ? stripXStatusUrl(content, xRef) : content} />}
           {/* Xの投稿は埋め込み、それ以外のURLはリンクカード（画像がない場合のみ） */}
           {xRef ? (
             <XEmbed id={xRef.id} bare={mirrored} onState={setXEmbedState} />

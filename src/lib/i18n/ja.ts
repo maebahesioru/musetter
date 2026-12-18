@@ -395,6 +395,11 @@ const ja = {
   "language.fr": "Français",
   "language.de": "Deutsch",
   "language.pt": "Português",
+  "post.translate": "翻訳する",
+  "post.showOriginal": "原文を表示",
+  "post.translating": "翻訳中…",
+  "post.translateFailed": "翻訳に失敗しました",
+  "post.translatedFrom": "{lang}から翻訳",
 } as const;
 
 export type MessageKey = keyof typeof ja;

@@ -9,6 +9,7 @@ import { intlLocale } from "@/lib/i18n";
 import { authHeaders } from "@/lib/apiAuth";
 import { parseDbDate } from "@/lib/utils/date";
 import { copyToClipboard } from "@/lib/clipboard";
+import { TranslateText } from "@/components/common/TranslateText";
 
 interface MessageReaction { emoji: string; count: number; users: { user_id: number; username: string }[]; }
 interface Message { id: number; content: string; sender_id: number; is_read: boolean; created_at: string; image_url: string | null; username: string; display_name: string; avatar_url: string | null; reactions?: MessageReaction[]; is_filtered?: boolean; }
@@ -212,6 +213,7 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
                       <>
                         {msg.image_url && <img src={msg.image_url} alt={t("messages.sentImage")} className="max-w-full rounded-lg mb-2 max-h-60 object-contain" />}
                         {msg.content && <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>}
+                        {msg.content && !isOwn && <TranslateText text={msg.content} buttonClassName="text-xs underline opacity-80 hover:opacity-100 mt-0.5" renderTranslated={(tr) => <p className="mt-1 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{tr}</p>} />}
                       </>
                     )}
                   </div>
