@@ -54,6 +54,17 @@ export default function AboutPage() {
             </a>
           </li>
           <li>
+            Xでも受け付けます:{" "}
+            <a
+              href="https://x.com/Granny_GN"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={linkClass}
+            >
+              X（@Granny_GN）
+            </a>
+          </li>
+          <li>
             お問い合わせの案内: <Link href="/contact" className={linkClass}>お問い合わせページ</Link>
           </li>
         </ul>

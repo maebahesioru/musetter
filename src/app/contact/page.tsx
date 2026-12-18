@@ -25,7 +25,16 @@ export default function ContactPage() {
         >
           GitHub Issues
         </a>
-        へ、使い方の確認は
+        へ、Xでも受け付けます（
+        <a
+          href="https://x.com/Granny_GN"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mx-1 font-bold text-primary hover:underline"
+        >
+          @Granny_GN
+        </a>
+        ）。使い方の確認は
         <Link href="/help" className="mx-1 font-bold text-primary hover:underline">
           ヘルプ
         </Link>

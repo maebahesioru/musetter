@@ -396,6 +396,7 @@ export function RightSidebar() {
                 <Link href="/coins" className="hover:underline">ムセコインについて</Link>
                 <Link href="/about" className="hover:underline">運営者・連絡先</Link>
                 <Link href="/contact" className="hover:underline">お問い合わせ</Link>
+                <a href="https://x.com/Granny_GN" target="_blank" rel="noopener noreferrer" className="hover:underline">X（@Granny_GN）</a>
                 <Link href="/terms" className="hover:underline">利用規約</Link>
                 <Link href="/privacy" className="hover:underline">プライバシーポリシー</Link>
                 <Link href="/cookies" className="hover:underline">Cookieのポリシー</Link>
