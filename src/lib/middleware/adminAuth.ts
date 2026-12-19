@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { verifyAccessToken } from "./auth";
 
-// 管理者ユーザーID（env: ADMIN_USER_IDS、未設定なら 1）
-const ADMIN_USER_IDS: number[] = (process.env.ADMIN_USER_IDS ?? "1")
+// 管理者ユーザーID（env: ADMIN_USER_IDS、未設定なら誰も管理者でない）
+const ADMIN_USER_IDS: number[] = (process.env.ADMIN_USER_IDS ?? "")
   .split(",")
   .map((s) => parseInt(s.trim(), 10))
   .filter((n) => Number.isFinite(n));

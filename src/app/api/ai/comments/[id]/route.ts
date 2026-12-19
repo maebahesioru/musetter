@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
+import { sanitizeContent, isValidPostContent, graphemeLength } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
@@ -48,7 +48,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const hasImage = body.image_url !== undefined || body.imageUrl !== undefined || body.image_urls !== undefined;
   const imageUrl = parseAiImageUrl(body, mediaLimit(await getDb(), auth.userId));
   if (imageUrl instanceof NextResponse) return imageUrl;
-  if (!imageUrl && !isValidPostContent(content, await getMaxPostLength())) return aiError("content が不正です", 400);
+  const maxLen = await getMaxPostLength();
+  if (imageUrl ? graphemeLength(content.trim()) > maxLen : !isValidPostContent(content, maxLen)) return aiError("content が不正です", 400);
   const db = await getDb();
   try { db.run("ALTER TABLE comments ADD COLUMN image_url TEXT"); } catch { /* exists */ }
   if (hasImage) db.run("UPDATE comments SET content = ?, image_url = ? WHERE id = ?", [content, imageUrl ?? null, id]);

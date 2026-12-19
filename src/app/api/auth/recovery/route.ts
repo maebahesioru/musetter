@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     // ユーザーを検索
     const result = db.exec(
-      "SELECT id, username, password, totp_enabled FROM users WHERE email_hash = ? OR LOWER(email) = LOWER(?)",
+      "SELECT id, username, password, totp_enabled FROM users WHERE (email_hash = ? OR LOWER(email) = LOWER(?)) AND email_verified = 1",
       [hashEmail(email), email]
     );
 

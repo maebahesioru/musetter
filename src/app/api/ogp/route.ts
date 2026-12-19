@@ -202,18 +202,24 @@ async function readTextWithLimit(response: Response, maxBytes: number): Promise<
 }
 
 function extractMeta(html: string, property: string): string | null {
-  // og: や twitter: プロパティ
-  const ogMatch = html.match(new RegExp(`<meta[^>]*property=["']${property}["'][^>]*content=["']([^"']+)["']`, "i"));
-  if (ogMatch) return decodeHtmlEntities(ogMatch[1]);
-
-  // name属性（description等）
-  const nameMatch = html.match(new RegExp(`<meta[^>]*name=["']${property}["'][^>]*content=["']([^"']+)["']`, "i"));
-  if (nameMatch) return decodeHtmlEntities(nameMatch[1]);
-
-  // content属性が先に来るパターン
-  const reverseMatch = html.match(new RegExp(`<meta[^>]*content=["']([^"']+)["'][^>]*(?:property|name)=["']${property}["']`, "i"));
-  if (reverseMatch) return decodeHtmlEntities(reverseMatch[1]);
-
+  // 正規表現の二次バックトラックを避け、<meta ...> タグを線形に走査する
+  const lower = html.toLowerCase();
+  let pos = 0;
+  while (pos < html.length) {
+    const start = lower.indexOf("<meta", pos);
+    if (start < 0) return null;
+    const end = html.indexOf(">", start);
+    if (end < 0) return null;
+    const tag = html.slice(start, Math.min(end + 1, start + 4096));
+    pos = end + 1;
+    const attrs = new Map<string, string>();
+    for (const m of tag.matchAll(/([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? "");
+    }
+    if ((attrs.get("property") === property || attrs.get("name") === property) && attrs.get("content")) {
+      return decodeHtmlEntities(attrs.get("content")!.slice(0, 2048));
+    }
+  }
   return null;
 }
 

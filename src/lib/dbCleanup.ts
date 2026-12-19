@@ -196,8 +196,8 @@ export function purgeUserData(db: Database, userId: number): void {
     ["tips", ["sender_id", "receiver_id"]],
     ["transfers", ["sender_id", "receiver_id"]],
     ["coin_transfer_idempotency", ["sender_id", "receiver_id"]],
-    ["transactions", ["user_id", "related_user_id"]],
-    ["handle_listings", ["seller_id", "buyer_id"]],
+    ["transactions", ["user_id"]],
+    ["handle_listings", ["seller_id"]],
     ["profile_views", ["profile_user_id", "viewer_user_id"]],
     ["post_views", ["viewer_user_id"]],
     ["reports", ["reporter_id", "reported_user_id"]],
@@ -206,6 +206,9 @@ export function purgeUserData(db: Database, userId: number): void {
     ["user_blocks", ["user_id", "blocked_user_id"]],
     ["user_mutes", ["user_id", "muted_user_id"]],
   ];
+  // 相手側の台帳・売却済み出品は消さず、参照だけNULL化する
+  try { db.run("UPDATE transactions SET related_user_id = NULL WHERE related_user_id = ?", [userId]); } catch { /* noop */ }
+  try { db.run("UPDATE handle_listings SET buyer_id = NULL WHERE buyer_id = ?", [userId]); } catch { /* noop */ }
   for (const [t, cols] of byColumn) {
     for (const col of cols) {
       try { db.run(`DELETE FROM ${t} WHERE ${col} = ?`, [userId]); } catch { /* noop */ }

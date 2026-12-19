@@ -14,7 +14,10 @@ export async function requireSelf(
   if (!authUser) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
   }
-  const claimed = Number(claimedUserId);
+  // 指数表記・小数・16進など Number() と parseInt() で解釈が割れる表記を拒否する。
+  // 呼び出し側が parseInt(claimedUserId) で再解釈しても同じIDになるよう、数字のみ許可。
+  const claimedStr = String(claimedUserId);
+  const claimed = /^[1-9][0-9]*$/.test(claimedStr) ? Number(claimedStr) : NaN;
   if (!Number.isFinite(claimed) || claimed !== authUser.userId) {
     return NextResponse.json(
       { error: "他のユーザーとして操作することはできません" },
