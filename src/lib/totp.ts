@@ -4,7 +4,7 @@
 const BASE32_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 // Base32エンコード
-export function base32Encode(buffer: Uint8Array): string {
+function base32Encode(buffer: Uint8Array): string {
   let result = "";
   let bits = 0;
   let value = 0;
@@ -27,7 +27,7 @@ export function base32Encode(buffer: Uint8Array): string {
 }
 
 // Base32デコード
-export function base32Decode(encoded: string): Uint8Array {
+function base32Decode(encoded: string): Uint8Array {
   const cleanedInput = encoded.toUpperCase().replace(/[^A-Z2-7]/g, "");
   const output = [];
   let bits = 0;

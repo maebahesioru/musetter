@@ -1,12 +1,5 @@
 import { getDb, saveDb } from "../db";
 
-export interface Retweet {
-  id: number;
-  user_id: number;
-  post_id: number;
-  created_at: string;
-}
-
 // リツイートを追加
 export async function addRetweet(
   userId: number,

@@ -23,7 +23,7 @@ function safeEqual(a: string, b: string): boolean {
  * 管理画面の X-Admin-Token（base64("id:password")）を検証する。
  * 定数時間比較で比較する。
  */
-export function isValidAdminToken(token: string | null | undefined): boolean {
+function isValidAdminToken(token: string | null | undefined): boolean {
   if (!token) return false;
   const validId = process.env.ADMIN_DASHBOARD_ID;
   const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
@@ -47,7 +47,6 @@ export function isValidAdminToken(token: string | null | undefined): boolean {
 
 // 管理セッショントークン（管理者パスワードをブラウザに保存しないための短期トークン）
 const ADMIN_SESSION_PREFIX = "adm1.";
-const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 function getAdminSessionSecret(): string | null {
   const secret = process.env.ADMIN_SESSION_SECRET || process.env.JWT_SECRET;
@@ -58,21 +57,8 @@ function signAdminPayload(payload: string, secret: string): string {
   return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-/** 資格情報の検証後に発行する短期管理セッショントークン。 */
-export function issueAdminSessionToken(): { token: string; expiresAt: number } | null {
-  const secret = getAdminSessionSecret();
-  const id = process.env.ADMIN_DASHBOARD_ID;
-  if (!secret || !id) return null;
-  const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({ sub: id, exp: expiresAt }), "utf8").toString("base64url");
-  return {
-    token: `${ADMIN_SESSION_PREFIX}${payload}.${signAdminPayload(payload, secret)}`,
-    expiresAt,
-  };
-}
-
 /** 短期管理セッショントークンの署名・期限・主体を検証する。 */
-export function verifyAdminSessionToken(token: string | null | undefined): boolean {
+function verifyAdminSessionToken(token: string | null | undefined): boolean {
   if (!token || !token.startsWith(ADMIN_SESSION_PREFIX)) return false;
   const secret = getAdminSessionSecret();
   const validId = process.env.ADMIN_DASHBOARD_ID;

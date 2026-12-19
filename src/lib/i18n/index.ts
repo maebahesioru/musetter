@@ -14,7 +14,7 @@ export type Locale = (typeof LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = "ja";
 
-export const dictionaries: Record<Locale, Record<MessageKey, string>> = {
+const dictionaries: Record<Locale, Record<MessageKey, string>> = {
   ja,
   en,
   zh,

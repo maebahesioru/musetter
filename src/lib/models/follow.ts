@@ -1,12 +1,5 @@
 import { getDb, saveDb } from "../db";
 
-export interface Follow {
-  id: number;
-  follower_id: number;
-  following_id: number;
-  created_at: string;
-}
-
 export interface FollowStats {
   followingCount: number;
   followersCount: number;

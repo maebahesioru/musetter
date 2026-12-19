@@ -1,19 +1,5 @@
 // XSS対策のためのサニタイズユーティリティ
 
-// HTMLエスケープ
-export function escapeHtml(str: string): string {
-  const htmlEscapes: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#x27;",
-    "/": "&#x2F;",
-    "`": "&#x60;",
-  };
-  return str.replace(/[&<>"'/`]/g, (char) => htmlEscapes[char]);
-}
-
 // 投稿内容のサニタイズ（基本的なHTMLタグを除去）
 export function sanitizeContent(content: string): string {
   // 非文字列（オブジェクト・配列など）で呼ばれても例外にしない（呼び出し側の500を防ぐ）

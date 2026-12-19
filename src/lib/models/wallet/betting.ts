@@ -293,21 +293,3 @@ export async function getUserBets(userId: number, status?: string, limit?: numbe
     return obj as unknown as BetWithDetails;
   });
 }
-
-// 投稿のベット情報を取得
-export async function getPostBets(postId: number): Promise<{ totalBets: number; totalAmount: number }> {
-  const db = await getDb();
-  const result = db.exec(
-    `SELECT COUNT(*) as count, COALESCE(SUM(amount), 0) as total FROM bets WHERE post_id = ? AND status = 'active'`,
-    [postId]
-  );
-  
-  if (result.length === 0 || result[0].values.length === 0) {
-    return { totalBets: 0, totalAmount: 0 };
-  }
-  
-  return {
-    totalBets: result[0].values[0][0] as number,
-    totalAmount: result[0].values[0][1] as number,
-  };
-}

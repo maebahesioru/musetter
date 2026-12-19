@@ -168,14 +168,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   return migrated;
 }
 
-export function closeDb() {
-  if (db) {
-    saveDatabase(db);
-    db.close();
-    db = null;
-  }
-}
-
 let lastBackupTime = 0;
 const BACKUP_INTERVAL = 30 * 60 * 1000;
 
@@ -220,12 +212,4 @@ export function saveDbSoon(): Promise<void> {
       }
     }, delay);
   });
-}
-
-export function resetDbCache() {
-  if (db) {
-    db.close();
-    db = null;
-    globalForDb.db = null;
-  }
 }

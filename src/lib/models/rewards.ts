@@ -35,7 +35,7 @@ async function grant(
 // 二重付与防止は「同日に first_post_bonus の取引が既にあるか」で判定する
 // （getTodayRewardCount は JST の日付窓で数える）。自己発行の日次合計上限
 // 40 MSC の対象種別なので、上限到達時は減額・不付与になることがある。
-export async function rewardFirstPostOfDay(userId: number, postId: number): Promise<void> {
+async function rewardFirstPostOfDay(userId: number, postId: number): Promise<void> {
   await grant(userId, COIN_REWARDS.FIRST_POST_OF_DAY, TRANSACTION_TYPES.FIRST_POST_BONUS, "1日最初の投稿ボーナス", undefined, postId, {
     dailyCap: 1,
     locked: true,

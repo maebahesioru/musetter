@@ -39,12 +39,6 @@ export interface Bet {
   created_at: string;
 }
 
-export interface WalletRanking extends Wallet {
-  username: string;
-  display_name: string;
-  avatar_url: string;
-}
-
 export interface BetWithDetails extends Bet {
   post_content: string | null;
   post_likes: number | null;

@@ -43,14 +43,8 @@ export async function getOrCreateWallet(userId: number): Promise<Wallet> {
   return wallet as unknown as Wallet;
 }
 
-// 残高取得
-export async function getBalance(userId: number): Promise<number> {
-  const wallet = await getOrCreateWallet(userId);
-  return wallet.balance;
-}
-
 // 取引記録追加
-export async function addTransaction(
+async function addTransaction(
   userId: number,
   type: string,
   amount: number,
@@ -378,37 +372,4 @@ export async function hasReceivedReward(
   
   const result = db.exec(query, params);
   return result.length > 0 && result[0].values.length > 0;
-}
-
-// コイン没収（管理者用）
-export async function confiscateCoins(
-  userId: number, 
-  amount: number, 
-  description: string
-): Promise<{ success: boolean; wallet?: Wallet; error?: string }> {
-  const db = await getDb();
-  const wallet = await getOrCreateWallet(userId);
-  
-  // 没収額が残高を超える場合は全額没収
-  const actualAmount = Math.min(amount, wallet.balance);
-  
-  if (actualAmount <= 0) {
-    return { success: false, error: '没収するコインがありません' };
-  }
-  
-  const newBalance = wallet.balance - actualAmount;
-  
-  // 絶対値で上書きすると同時更新を取りこぼすうえ累計消費が台帳とずれるため、差分更新にする
-  db.run(
-    `UPDATE wallets SET balance = balance - ?, locked_balance = MIN(COALESCE(locked_balance,0), balance - ?), total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
-    [actualAmount, actualAmount, actualAmount, userId]
-  );
-
-  await addTransaction(userId, TRANSACTION_TYPES.ADMIN_CONFISCATE, -actualAmount, newBalance, description);
-  await saveDb();
-  
-  return { 
-    success: true, 
-    wallet: { ...wallet, balance: newBalance },
-  };
 }

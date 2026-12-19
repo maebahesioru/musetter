@@ -312,51 +312,6 @@ export async function verifyUserEmail(token: string): Promise<boolean> {
   return true;
 }
 
-// 既存ユーザーのメールを暗号化（マイグレーション用）
-export async function migrateUserEmails(): Promise<number> {
-  const db = await getDb();
-
-  if (!isEncryptionConfigured()) {
-    console.warn("Encryption not configured - skipping migration");
-    return 0;
-  }
-
-  // 暗号化されていないユーザーを取得
-  const result = db.exec(
-    "SELECT id, email FROM users WHERE email_encrypted IS NULL AND email NOT LIKE 'encrypted_%'"
-  );
-
-  if (result.length === 0 || result[0].values.length === 0) {
-    return 0;
-  }
-
-  let migratedCount = 0;
-
-  for (const row of result[0].values) {
-    const userId = row[0] as number;
-    const email = row[1] as string;
-
-    const emailHash = hashEmail(email);
-    const emailEncrypted = encrypt(email);
-    const emailToStore = `encrypted_${emailHash.substring(0, 8)}`;
-
-    db.run(
-      "UPDATE users SET email = ?, email_hash = ?, email_encrypted = ? WHERE id = ?",
-      [emailToStore, emailHash, emailEncrypted, userId]
-    );
-
-    migratedCount++;
-  }
-
-  await saveDb();
-
-  await logAudit("ADMIN_ACTION", {
-    details: `Migrated ${migratedCount} user emails to encrypted format`,
-  });
-
-  return migratedCount;
-}
-
 /** アカウント番号で認証用ユーザーを取得する（区切り・大小・O/I/L の揺れを吸収） */
 /**
  * クライアントへ返してよいメールアドレスを返す。

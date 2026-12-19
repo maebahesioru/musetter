@@ -20,17 +20,6 @@ export type AuditAction =
   | "RECOVERY_COMPLETED"
   | "HUMAN_POST_DELETE";
 
-export interface AuditLogEntry {
-  id: number;
-  action: AuditAction;
-  user_id: number | null;
-  target_user_id: number | null;
-  ip_address: string | null;
-  user_agent: string | null;
-  details: string | null;
-  created_at: string;
-}
-
 // 監査ログを記録
 export async function logAudit(
   action: AuditAction,

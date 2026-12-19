@@ -2,13 +2,9 @@
  * ウォレットモジュール - メインエクスポート
  */
 
-// 型定義
-export type { Wallet, Transaction, Bet, WalletRanking, BetWithDetails } from './types';
-
 // 基本操作
 export {
   getOrCreateWallet,
-  getBalance,
   addCoins,
   spendCoins,
   refundSpentCoins,
@@ -26,4 +22,4 @@ export { transferCoins, sendTip } from './transfer';
 export { claimDailyBonus, hasDailyBonusClaimed } from './bonus';
 
 // ベット
-export { placeBet, settleBets, getUserBets, getPostBets } from './betting';
+export { placeBet, settleBets, getUserBets } from './betting';

@@ -23,7 +23,7 @@ export function generateAccountNumber(): string {
 }
 
 /** 区切り文字を入れて 4-4-4 に整形する */
-export function formatAccountNumber(input: string): string {
+function formatAccountNumber(input: string): string {
   const raw = input.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
   return raw.replace(/(.{4})(?=.)/g, "$1-");
 }

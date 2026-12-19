@@ -73,16 +73,6 @@ export function purgePostChildren(db: Database, postId: number): void {
   try { db.run("UPDATE posts SET quote_post_id = NULL WHERE quote_post_id = ?", [postId]); } catch { /* noop */ }
 }
 
-/** 指定ユーザーの全投稿の子データを削除する（投稿本体は呼び出し側で消す） */
-export function purgePostsByUser(db: Database, userId: number): void {
-  try {
-    const rows = db.exec("SELECT id FROM posts WHERE user_id = ?", [userId]);
-    if (rows.length > 0) {
-      for (const v of rows[0].values) purgePostChildren(db, Number(v[0]));
-    }
-  } catch { /* noop */ }
-}
-
 /**
  * 退会時にユーザーに紐づくデータを一括削除する。
  * セッション・ログイン履歴・2FA の控えなど、認証系の残留も消す。

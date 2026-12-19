@@ -9,7 +9,7 @@ const bool = (description: string) => ({ type: "boolean", description });
 const arr = (description: string) => ({ type: "array", items: { type: "string" }, description });
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 
-export type McpApi = (method: string, path: string, body?: unknown) => Promise<any>;
+type McpApi = (method: string, path: string, body?: unknown) => Promise<any>;
 export interface McpTool {
   name: string;
   description: string;
