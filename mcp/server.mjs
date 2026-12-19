@@ -32,7 +32,6 @@ const enm = (values, description) => ({ type: "string", enum: values, descriptio
 const num = (description) => ({ type: "number", description });
 const bool = (description) => ({ type: "boolean", description });
 const arr = (description) => ({ type: "array", items: { type: "string" }, description });
-const anyObj = (description) => ({ type: "object", description, additionalProperties: true });
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 
 const TOOLS = [

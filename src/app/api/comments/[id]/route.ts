@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, saveDb, saveDbSoon } from '@/lib/db';
-import { getClientIp } from "@/lib/middleware/auth";
-import { createDedupeWindow } from '@/lib/dedupeWindow';
-
-const isDuplicateCommentView = createDedupeWindow(5 * 60 * 1000, 20000);
+import { getDb, saveDb } from '@/lib/db';
 
 function validateId(id: string): number | null {
   // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける

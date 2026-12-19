@@ -1,13 +1,5 @@
 import { getDb, saveDb } from '../db';
 
-export interface Bookmark {
-  id: number;
-  user_id: number;
-  post_id: number;
-  created_at: string;
-}
-
-
 export async function addBookmark(userId: number, postId: number): Promise<boolean> {
   const db = await getDb();
   

@@ -1,7 +1,5 @@
-// 返信できる範囲の定義（PostModal / QuoteModal で共有）
+// 返信できる範囲の定義（QuoteModal で使用）
 export type ReplySetting = "everyone" | "following" | "mentioned";
-
-export const REPLY_SETTING_VALUES: ReplySetting[] = ["everyone", "following", "mentioned"];
 
 export const REPLY_SETTING_LABELS: Record<ReplySetting, string> = {
   everyone: "全員",

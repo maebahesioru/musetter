@@ -35,13 +35,3 @@ export const formatTimeRemaining = (endsAt: string): string => {
   if (hours > 0) return `残り${hours}時間${minutes}分`;
   return `残り${minutes}分`;
 };
-
-export const formatJoinDate = (dateString: string): string => {
-  const date = parseDbDate(dateString);
-  return `${date.getFullYear()}年${date.getMonth() + 1}月からmusetterを利用しています`;
-};
-
-export const formatBirthDate = (dateString: string): string => {
-  const date = parseDbDate(dateString);
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
-};

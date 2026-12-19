@@ -5,7 +5,7 @@
 // 「ユーザーが見つかりません」を 200 で返すソフト404になっていた。
 // 予約語はプロフィールとして扱わず notFound() に流す。
 
-export const RESERVED_PATHS: ReadonlySet<string> = new Set([
+const RESERVED_PATHS: ReadonlySet<string> = new Set([
   'admin', 'ads', 'api', 'apple-icon.png', 'bookmarks', 'comment', 'contact',
   'cookies', 'download', 'embed', 'explore', 'hashtag', 'help', 'home', 'i',
   'icon.png', 'lists', 'maintenance', 'messages', 'notifications', 'post',

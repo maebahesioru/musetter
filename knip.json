@@ -1,0 +1,10 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["public/{sw,embed}.js!"]
+    },
+    "mcp": {}
+  },
+  "tags": ["-lintignore"]
+}

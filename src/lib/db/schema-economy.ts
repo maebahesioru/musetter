@@ -377,7 +377,7 @@ export function createShopTables(db: SqlJsDatabase) {
 // 月額系は認証600・装飾300前後・全部入りプレミアム1,300（月収の約60%）、
 // 消費系はブースト100・ガチャ50（期待値35＝還元率70%）・ギフト30〜500。
 // 購入でコインは消滅（シンク）し、再購入で期限が延長される。
-export type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable' | 'bundle' | 'poll_boost';
+type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable' | 'bundle' | 'poll_boost';
 export interface ShopItem {
   id: string;
   name: string;

@@ -109,7 +109,7 @@ function readMvhdDuration(buf: Buffer, mvhd: Box): number | null {
   }
 }
 
-export function inspectMp4(buf: Buffer): VideoInfo | null {
+function inspectMp4(buf: Buffer): VideoInfo | null {
   if (buf.length < 16) return null;
   const top = parseBoxes(buf, 0, buf.length);
   const moov = findBox(buf, top, "moov");
@@ -234,7 +234,7 @@ function stripRange(
   return { out: Buffer.concat(parts), changed, covered };
 }
 
-export function stripMp4Metadata(buf: Buffer): Buffer {
+function stripMp4Metadata(buf: Buffer): Buffer {
   try {
     const res = stripRange(buf, 0, buf.length, "root");
     if (!res || !res.changed || !res.covered) return buf;
@@ -265,7 +265,7 @@ const EBML_VIDEO = 0xe0;
 const EBML_PIXEL_WIDTH = 0xb0;
 const EBML_PIXEL_HEIGHT = 0xba;
 
-export function inspectWebm(buf: Buffer): VideoInfo | null {
+function inspectWebm(buf: Buffer): VideoInfo | null {
   let width = 0;
   let height = 0;
   let steps = 0;
@@ -311,7 +311,7 @@ export function inspectWebm(buf: Buffer): VideoInfo | null {
 
 // ---- AVI (RIFF) ----
 
-export function inspectAvi(buf: Buffer): VideoInfo | null {
+function inspectAvi(buf: Buffer): VideoInfo | null {
   if (buf.length < 12) return null;
   if (buf.toString("latin1", 0, 4) !== "RIFF") return null;
   let p = 12;

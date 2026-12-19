@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken, TokenPayload } from "@/lib/jwt";
-import { getSessionByToken, getSessionById, updateSessionLastUsed } from "@/lib/session";
+import { getSessionById } from "@/lib/session";
 import { parseDbDate } from "@/lib/utils/date";
-
-export interface AuthenticatedRequest extends NextRequest {
-  user?: TokenPayload;
-}
 
 // 信頼できるプロキシのリスト（本番環境で設定）
 const TRUSTED_PROXIES = new Set(

@@ -2,13 +2,13 @@
  * Feed型定義
  */
 
-export interface PollOption {
+interface PollOption {
     id: number;
     option_text: string;
     votes_count: number;
 }
 
-export interface Poll {
+interface Poll {
     id: number;
     post_id: number;
     duration_minutes: number;
@@ -19,7 +19,7 @@ export interface Poll {
     user_vote_option_id?: number;
 }
 
-export interface QuotedPost {
+interface QuotedPost {
     id: number;
     username: string;
     display_name: string;
@@ -73,5 +73,4 @@ export interface Ad {
     link_url: string | null;
 }
 
-export type AlgorithmType = "unified" | "chronological";
 export type TabType = "foryou" | "following";

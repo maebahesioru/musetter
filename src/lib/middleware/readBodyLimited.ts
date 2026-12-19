@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
  * 実際のストリームを上限バイト数まで読み切る。
  * 上限を超えた場合は読み取りを打ち切り null を返す（呼び出し側で 413/400）。
  */
-export async function readBytesLimited(
+async function readBytesLimited(
   request: NextRequest,
   maxBytes: number
 ): Promise<Uint8Array | null> {
@@ -39,22 +39,6 @@ export async function readBytesLimited(
     offset += chunk.byteLength;
   }
   return out;
-}
-
-/** 上限付き JSON 読み取り。超過・パース不能は null。 */
-export async function readJsonLimited(
-  request: NextRequest,
-  maxBytes: number
-): Promise<Record<string, unknown> | null> {
-  const bytes = await readBytesLimited(request, maxBytes);
-  if (bytes === null) return null;
-  if (bytes.byteLength === 0) return {};
-  try {
-    const parsed = JSON.parse(Buffer.from(bytes).toString("utf8"));
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return null;
-  }
 }
 
 /** 上限付き multipart/form-data 読み取り。超過・パース不能は null。 */

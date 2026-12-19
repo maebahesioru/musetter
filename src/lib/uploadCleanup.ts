@@ -21,7 +21,7 @@ export interface ResolvedUploadPath {
 // 保存されたURLの表記ゆれを、内部アップロードの相対パスへ正規化する。
 // 絶対URL（https://…/api/uploads/…）・クエリ/フラグメント付き・
 // パーセント符号化された表記でも同じ実ファイルを指せるようにする。
-export function normalizeUploadRel(imageUrl: string | null | undefined): string | null {
+function normalizeUploadRel(imageUrl: string | null | undefined): string | null {
   if (!imageUrl || typeof imageUrl !== "string") return null;
   let urlPath = imageUrl.trim();
   if (/^https?:\/\//i.test(urlPath)) {
@@ -62,16 +62,6 @@ export function resolveUploadPaths(imageUrl: string | null | undefined): Resolve
     });
   }
   return resolved;
-}
-
-export function resolveUploadPath(imageUrl: string | null | undefined): ResolvedUploadPath | null {
-  const all = resolveUploadPaths(imageUrl);
-  if (all.length === 0) return null;
-  // 旧URL（/uploads/...）は public を優先し、新しいURLは data を優先する。
-  const ordered = typeof imageUrl === "string" && imageUrl.trim().startsWith("/uploads/")
-    ? [...all].reverse()
-    : all;
-  return ordered.find((r) => existsSync(r.absolutePath)) ?? ordered[0];
 }
 
 // URL の表記ゆれ（/uploads/ と /api/uploads/、絶対URL、符号化）を同一視して参照を探す

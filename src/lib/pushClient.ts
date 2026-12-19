@@ -13,7 +13,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 }
 
 /** この端末の PushSubscription を取得する（未対応・未購読・SW未登録なら null） */
-export async function getDevicePushSubscription(): Promise<PushSubscription | null> {
+async function getDevicePushSubscription(): Promise<PushSubscription | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
   try {
     const registration = await withTimeout(navigator.serviceWorker.ready, 3000);
@@ -21,23 +21,6 @@ export async function getDevicePushSubscription(): Promise<PushSubscription | nu
     return await withTimeout(registration.pushManager.getSubscription(), 3000);
   } catch {
     return null;
-  }
-}
-
-/** サーバー上でこの端末の購読が現在のユーザーに紐づいているか */
-export async function isDevicePushSubscribed(): Promise<boolean> {
-  const subscription = await getDevicePushSubscription();
-  if (!subscription) return false;
-  try {
-    const res = await fetch(
-      `${SUBSCRIBE_ENDPOINT}?endpoint=${encodeURIComponent(subscription.endpoint)}`,
-      { headers: authHeaders(), cache: "no-store" }
-    );
-    if (!res.ok) return false;
-    const data = (await res.json()) as { subscribed?: boolean };
-    return data.subscribed === true;
-  } catch {
-    return false;
   }
 }
 

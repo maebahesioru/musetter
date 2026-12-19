@@ -120,7 +120,7 @@ const DECORATION_GROUPS: Record<string, Record<string, string>> = {
   post_card: { post_card_glow: "glow", post_card_neon: "neon", post_card_sakura: "sakura", post_card_gold: "gold", post_card_ocean: "ocean", post_card_forest: "forest", post_card_flame: "flame" },
 };
 
-export function decorationSql(alias: string, group: keyof typeof DECORATION_GROUPS): string {
+function decorationSql(alias: string, group: keyof typeof DECORATION_GROUPS): string {
   const map = DECORATION_GROUPS[group];
   const types = Object.keys(map);
   const cases = types.map((t) => `WHEN '${t}' THEN '${map[t]}'`).join(" ");
@@ -137,10 +137,6 @@ export const badgeColorSql = (alias: string) => decorationSql(alias, "badge_colo
 export const titleSql = (alias: string) => decorationSql(alias, "title");
 export const profileThemeSql = (alias: string) => decorationSql(alias, "profile_theme");
 export const postCardSql = (alias: string) => decorationSql(alias, "post_card");
-
-// 旧名（互換用）
-export const NAME_COLOR_SQL = nameColorSql("users");
-export const AVATAR_FRAME_SQL = avatarFrameSql("users");
 
 // 装飾コレクション: 有効な装飾を全種類返す（表示は最後に購入した1つだが、
 // 所持自体を見せることで色違い収集が消費の受け皿になる）。

@@ -86,7 +86,7 @@ export async function createViewSession(aiToken: string): Promise<{ sessionId: s
 const MAX_VIEW_SESSIONS = 10;
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{20,}$/;
 
-export function parseViewSessionCookie(value: string | null | undefined): { activeIndex: number; sessionIds: string[] } {
+function parseViewSessionCookie(value: string | null | undefined): { activeIndex: number; sessionIds: string[] } {
   if (!value) return { activeIndex: 0, sessionIds: [] };
   if (value.startsWith("v2.")) {
     const parts = value.split(".");
@@ -97,7 +97,7 @@ export function parseViewSessionCookie(value: string | null | undefined): { acti
   return SESSION_ID_RE.test(value) ? { activeIndex: 0, sessionIds: [value] } : { activeIndex: 0, sessionIds: [] };
 }
 
-export function encodeViewSessionCookie(sessionIds: string[], activeIndex: number): string {
+function encodeViewSessionCookie(sessionIds: string[], activeIndex: number): string {
   const ids = sessionIds.slice(0, MAX_VIEW_SESSIONS);
   const idx = Math.min(Math.max(activeIndex, 0), Math.max(ids.length - 1, 0));
   return `v2.${idx}.${ids.join(".")}`;
@@ -106,7 +106,7 @@ export function encodeViewSessionCookie(sessionIds: string[], activeIndex: numbe
 export interface ResolvedViewSession { sessionId: string; user: ViewSessionUser; active: boolean }
 
 /** Cookie内の全閲覧セッションを検証し、有効なものだけ返す（同一ユーザーは重複排除）。 */
-export async function resolveViewSessionsValue(value: string | null | undefined): Promise<ResolvedViewSession[]> {
+async function resolveViewSessionsValue(value: string | null | undefined): Promise<ResolvedViewSession[]> {
   const { activeIndex, sessionIds } = parseViewSessionCookie(value);
   const resolved: ResolvedViewSession[] = [];
   const seenUsers = new Set<number>();

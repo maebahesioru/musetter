@@ -19,12 +19,6 @@ export function clearPendingRestore(): void {
   try { fs.unlinkSync(PENDING_RESTORE_MARKER); } catch {}
 }
 
-function writePendingRestore(fileName: string): void {
-  fs.mkdirSync(path.join(process.cwd(), 'data', 'backups'), { recursive: true });
-  fs.writeFileSync(PENDING_RESTORE_MARKER, fileName);
-}
-
-
 const DATA_DIR = path.join(process.cwd(), 'data');
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const DB_FILE = path.join(DATA_DIR, 'app.db');
@@ -88,73 +82,3 @@ export function createBackup(): { success: boolean; fileName?: string; error?: s
     return { success: false, error: String(error) };
   }
 }
-
-// バックアップ一覧を取得
-export function listBackups(): { name: string; date: Date; size: number }[] {
-  try {
-    ensureBackupDir();
-    
-    return fs.readdirSync(BACKUP_DIR)
-      .filter(f => f.startsWith('app_') && f.endsWith('.db'))
-      .map(f => {
-        const filePath = path.join(BACKUP_DIR, f);
-        const stats = fs.statSync(filePath);
-        return {
-          name: f,
-          date: stats.mtime,
-          size: stats.size
-        };
-      })
-      .sort((a, b) => b.date.getTime() - a.date.getTime());
-  } catch {
-    return [];
-  }
-}
-
-// バックアップから復元
-export function restoreBackup(fileName: string): { success: boolean; error?: string; scheduled?: boolean } {
-  try {
-    // パストラバーサル防止: ファイル名のみ許可し、BACKUP_DIR 配下に限定する
-    const safeName = path.basename(fileName);
-    if (safeName !== fileName || !/^[A-Za-z0-9._-]+$/.test(safeName) || !safeName.endsWith('.db')) {
-      return { success: false, error: 'Invalid backup file name' };
-    }
-    const backupPath = path.join(BACKUP_DIR, safeName);
-    if (!path.resolve(backupPath).startsWith(path.resolve(BACKUP_DIR) + path.sep)) {
-      return { success: false, error: 'Invalid backup file name' };
-    }
-    
-    if (!fs.existsSync(backupPath)) {
-      return { success: false, error: 'Backup file not found' };
-    }
-
-    // 実行中プロセスのインメモリDBはファイルコピーでは差し替わらず、次の saveDb で
-    // 復元結果が上書きされてしまう。ここでは即時コピーせず復元を予約し、
-    // 次回起動時（getDb のファイル読込直後）に適用する。
-    writePendingRestore(safeName);
-    console.log('[Backup] Restore scheduled for next restart: ' + safeName);
-    return { success: true, scheduled: true };
-    
-    // 復元前に現在のDBをバックアップ
-    if (fs.existsSync(DB_FILE)) {
-      const preRestoreBackup = `pre_restore_${getBackupFileName()}`;
-      fs.copyFileSync(DB_FILE, path.join(BACKUP_DIR, preRestoreBackup));
-      console.log(`[Backup] Pre-restore backup: ${preRestoreBackup}`);
-    }
-    
-    fs.copyFileSync(backupPath, DB_FILE);
-    console.log(`[Backup] Restored from: ${fileName}`);
-    
-    return { success: true };
-  } catch (error) {
-    console.error('[Backup] Restore error:', error);
-    return { success: false, error: String(error) };
-  }
-}
-
-// 自動バックアップのインターバル（ミリ秒）
-let backupInterval: NodeJS.Timeout | null = null;
-
-// 自動バックアップを開始（デフォルト: 1時間ごと）
-
-// 自動バックアップを停止

@@ -145,7 +145,7 @@ function isPublicIpv6(ip: string): boolean {
   return true;
 }
 
-export function isPublicIp(ip: string): boolean {
+function isPublicIp(ip: string): boolean {
   if (net.isIPv4(ip)) return isPublicIpv4(ip);
   if (net.isIPv6(ip)) return isPublicIpv6(ip);
   return false;

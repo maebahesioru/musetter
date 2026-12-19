@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb, saveDbSoon } from '@/lib/db';
+import { getDb } from '@/lib/db';
 import { getPollByPostId } from '@/lib/models/poll';
 import { getQuotedPostsByIds } from '@/lib/models/post';
-import { verifyAccessToken, getClientIp } from "@/lib/middleware/auth";
-import { isDuplicatePostView, postViewKey } from '@/lib/viewDedupe';
+import { verifyAccessToken } from "@/lib/middleware/auth";
 import { getViewerId, isBlockedBetween, canViewUserContent } from "@/lib/privacy";
 import { purgePostChildren } from "@/lib/dbCleanup";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseDbDate } from "@/lib/utils/date";
 import { sanitizeContent } from "@/lib/sanitize";
-
-// 閲覧数は高頻度なので saveDbSoon でまとめて永続化する。
-// 重複排除は src/lib/viewDedupe.ts の共有インスタンスで行う
-// （フィード印象 POST と窓を共有しないと同一閲覧者が二重に数えられるため）。
-let pendingViewSaves = 0;
 
 // 数値IDの検証ヘルパー
 function validateId(id: string): number | null {

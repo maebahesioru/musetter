@@ -5,13 +5,11 @@ import {
   approveFollowRequest,
   rejectFollowRequest,
   getPendingFollowRequests,
-  getFollowRequestStatus,
   isUserPrivate,
   followUser,
 } from "@/lib/models/follow";
 import { getUserById } from "@/lib/models/user";
 import { createNotification } from "@/lib/models/notification";
-import { getDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { parseStrictId } from "@/lib/queryParams";
@@ -43,7 +41,6 @@ export async function GET(
     const requests = await getPendingFollowRequests(userId);
 
     // リクエスト者の情報を取得
-    const db = await getDb();
     const requestsWithUsers = await Promise.all(
       requests.map(async (req) => {
         const user = await getUserById(req.requester_id);

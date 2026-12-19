@@ -1,7 +1,7 @@
 import { getDb } from '../db';
 import { parseDbDate } from '@/lib/utils/date';
 
-export interface PollOption {
+interface PollOption {
   id: number;
   option_text: string;
   votes_count: number;

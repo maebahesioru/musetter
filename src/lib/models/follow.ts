@@ -1,12 +1,5 @@
 import { getDb, saveDb } from "../db";
 
-export interface Follow {
-  id: number;
-  follower_id: number;
-  following_id: number;
-  created_at: string;
-}
-
 export interface FollowStats {
   followingCount: number;
   followersCount: number;
@@ -170,19 +163,6 @@ export async function getPendingFollowRequests(userId: number): Promise<{ id: nu
     requester_id: row[1] as number,
     created_at: row[2] as string,
   }));
-}
-
-// フォローリクエストの状態を確認
-export async function getFollowRequestStatus(requesterId: number, targetId: number): Promise<string | null> {
-  const db = await getDb();
-  
-  const result = db.exec(
-    "SELECT status FROM follow_requests WHERE requester_id = ? AND target_id = ?",
-    [requesterId, targetId]
-  );
-  
-  if (result.length === 0 || result[0].values.length === 0) return null;
-  return result[0].values[0][0] as string;
 }
 
 // ユーザーが非公開かどうかを確認

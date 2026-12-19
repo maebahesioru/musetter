@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Search, ChevronRight, MessageCircle, Shield, User, Settings, Bell, Lock } from "lucide-react";
+import { ArrowLeft, Search, ChevronRight, MessageCircle, Shield, User, Settings, Bell } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";

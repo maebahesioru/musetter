@@ -9,7 +9,7 @@
  */
 import { getDb } from "@/lib/db";
 
-export interface NewsSourcePost {
+interface NewsSourcePost {
   post_id: number;
   username: string;
   display_name: string;

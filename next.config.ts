@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   // 実験的機能
   experimental: {
     // PPR（Partial Prerendering）を有効化
-    optimizePackageImports: ["lucide-react", "date-fns", "framer-motion"],
+    optimizePackageImports: ["lucide-react", "date-fns"],
     // proxy（旧middleware）がリクエストボディを複製する上限。既定10MBだと
     // 50MBの動画・音声がルートに届く前に切り詰められ、multipart解析に失敗する。
     proxyClientMaxBodySize: 60 * 1024 * 1024,

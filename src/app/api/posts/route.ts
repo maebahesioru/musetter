@@ -74,7 +74,6 @@ function quickScore(post: PostWithUser & { spam_score?: number }, now: number, s
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
     const filter = searchParams.get('filter');
     const algorithm = searchParams.get('algorithm') || 'unified';
     // 不正な page（'abc' や 0 以下）は 1 に丸める。NaN のまま unified の fetchLimit に

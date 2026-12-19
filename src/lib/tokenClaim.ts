@@ -15,7 +15,7 @@ import { issueAiToken } from "./aiAuth";
  */
 
 export const CLAIM_TTL_MINUTES_DEFAULT = 60;
-export const CLAIM_TTL_MINUTES_MAX = 24 * 60;
+const CLAIM_TTL_MINUTES_MAX = 24 * 60;
 
 function sqlUtc(date: Date): string {
   return date.toISOString().replace("T", " ").slice(0, 19);

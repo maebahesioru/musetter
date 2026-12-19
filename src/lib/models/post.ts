@@ -3,7 +3,7 @@ import { getDb, saveDb, saveDbSoon } from '../db';
 import { parseDbDate } from "@/lib/utils/date";
 import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, postCardSql } from "@/lib/models/shop";
 
-export interface Post {
+interface Post {
   id: number;
   user_id: number;
   content: string;
@@ -514,9 +514,6 @@ interface PollData {
 // このロックはミラー投稿と通常投稿の両方で共有される
 // 共有ロックモジュールからインポート
 import { acquirePostCreationLock } from '../locks';
-
-// 外部からも使用可能なようにre-export
-export { acquirePostCreationLock };
 
 export async function createPost(
   userId: number,

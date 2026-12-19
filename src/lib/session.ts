@@ -121,12 +121,6 @@ export async function getUserSessions(userId: number): Promise<Session[]> {
   });
 }
 
-export async function updateSessionLastUsed(sessionId: number): Promise<void> {
-  const db = await getDb();
-  db.run("UPDATE sessions SET last_used_at = datetime('now') WHERE id = ?", [sessionId]);
-  await saveDb();
-}
-
 export async function deleteSession(refreshToken: string): Promise<void> {
   const db = await getDb();
   db.run("DELETE FROM sessions WHERE refresh_token = ?", [hashSessionToken(refreshToken)]);

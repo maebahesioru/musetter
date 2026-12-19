@@ -184,7 +184,7 @@ export function requireAdminSecret(request: NextRequest): NextResponse | null {
   return null;
 }
 
-export function generateAiToken(): string {
+function generateAiToken(): string {
   return "musetter_ai_" + randomBytes(32).toString("base64url");
 }
 
@@ -240,7 +240,7 @@ export async function resolveUserId(idOrUsername: string): Promise<number | null
 }
 
 /** AI JSON ボディの既定上限（人間向け readJsonSafe と同じ 1MiB）。超過時は {} を返し呼び出し側の 400 経路に落とす。 */
-export const MAX_AI_JSON_BODY_BYTES = MAX_JSON_BODY_BYTES;
+const MAX_AI_JSON_BODY_BYTES = MAX_JSON_BODY_BYTES;
 /**
  * アップロード JSON（base64）専用の別枠上限。route 側の data_base64 70MiB 上限＋
  * JSON のオーバーヘッド分。ファイル実体は uploadCore 側で 50MB 上限が別途かかる。

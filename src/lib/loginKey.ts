@@ -11,7 +11,7 @@ import crypto from "crypto";
  *  - キー自体がパスワード相当の資格情報なので、ファイルは厳重に扱うよう案内する。
  */
 
-export const LOGIN_KEY_PREFIX = "SK1-";
+const LOGIN_KEY_PREFIX = "SK1-";
 
 /** ファイル内・貼り付けテキスト内からキーを抜き出す（前後の説明文は無視する） */
 const LOGIN_KEY_RE = /SK1-[0-9A-F]{16,80}/i;

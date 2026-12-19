@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb, saveDbSoon } from '@/lib/db';
+import { getDb, saveDb } from '@/lib/db';
 import { AD_CONFIG, AD_TRANSACTION_TYPES } from '@/lib/db/schema-economy';
 import { getOrCreateWallet, refundSpentCoins, spendCoins } from '@/lib/models/wallet';
-import { getClientIp } from '@/lib/middleware/auth';
-import { createDedupeWindow } from '@/lib/dedupeWindow';
 import { parseStrictId, parseBoundedInt } from '@/lib/queryParams';
 import { requireSelf } from '@/lib/middleware/selfAuth';
 import { getViewerId } from '@/lib/privacy';
@@ -14,10 +12,6 @@ import { checkIdempotency, storeIdempotentResult } from '@/lib/idempotency';
 // 広告キャッシュ（5分間有効）- 広告は頻繁に変わらないため長めに
 let adsCache: { data: any[]; timestamp: number; expiresAt: number } | null = null;
 const ADS_CACHE_TTL = 5 * 60 * 1000;
-
-// インプレッションは同一 IP × 同一広告を 1 時間に 1 回だけ数える
-// （以前は GET のたびに無条件加算していたため、リロードやクローラーで水増しできた）
-const impressionSeen = createDedupeWindow(60 * 60 * 1000, 20000);
 
 // 広告一覧取得（アクティブな広告）
 export async function GET(request: NextRequest) {
