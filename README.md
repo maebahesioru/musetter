@@ -35,7 +35,7 @@ pnpm build
 pnpm start   # http://localhost:3000
 ```
 
-開発時は `pnpm dev`（ポート3000）。
+開発時は `pnpm dev`（ポート3000）。未使用のファイル・export・依存パッケージは `pnpm knip` で検出できます（設定は `knip.json`）。
 
 Docker の場合は `docker compose up -d --build`（`.env.production` が必要。
 Coolify + Traefik 前提のラベルが入っています）。
