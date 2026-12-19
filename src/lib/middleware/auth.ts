@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyToken, TokenPayload } from "@/lib/jwt";
 import { getSessionByToken, getSessionById, updateSessionLastUsed } from "@/lib/session";
 import { parseDbDate } from "@/lib/utils/date";
+import { isIP } from "net";
 
 export interface AuthenticatedRequest extends NextRequest {
   user?: TokenPayload;
@@ -20,7 +21,7 @@ function headerIps(value: string | null): string[] {
   return value
     .split(",")
     .map((part) => part.trim().toLowerCase().replace(/^::ffff:/, ""))
-    .filter((ip) => ip.length > 0 && ip !== "unknown");
+    .filter((ip) => ip.length > 0 && ip !== "unknown" && isIP(ip) !== 0);
 }
 
 // 安全なIPアドレス取得（プロキシ偽装対策）

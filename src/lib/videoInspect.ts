@@ -192,12 +192,17 @@ function freeBox(b: Box): Buffer {
   return out;
 }
 
+const MAX_MP4_DEPTH = 16;
+
 function stripRange(
   buf: Buffer,
   start: number,
   end: number,
-  parent: string
+  parent: string,
+  depth = 0
 ): { out: Buffer; changed: boolean; covered: boolean } | null {
+  // 深く入れ子にした細工MP4で再帰＋各階層の全量コピーを繰り返させない
+  if (depth > MAX_MP4_DEPTH) return null;
   const boxes = parseBoxes(buf, start, end);
   if (boxes.length === 0) return null;
 
@@ -218,7 +223,7 @@ function stripRange(
     }
 
     if (MP4_CONTAINERS.has(b.type)) {
-      const inner = stripRange(buf, b.start + b.header, b.start + b.size, b.type);
+      const inner = stripRange(buf, b.start + b.header, b.start + b.size, b.type, depth + 1);
       if (inner && inner.changed) {
         const header = Buffer.alloc(b.header);
         buf.copy(header, 0, b.start, b.start + b.header);
@@ -231,6 +236,8 @@ function stripRange(
     parts.push(buf.subarray(b.start, b.start + b.size));
   }
 
+  // 変更なし階層はコピーせず元のビューを返す（階層ごとの全量コピー防止）
+  if (!changed) return { out: buf.subarray(start, end), changed, covered };
   return { out: Buffer.concat(parts), changed, covered };
 }
 

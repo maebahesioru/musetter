@@ -22,6 +22,9 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
     if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿にはいいねできません", 403);
     // ベット中はいいね数が判定材料になるため自分のいいね操作を禁止（UI版と同等）
     if (await hasActiveBetOnPost(auth.userId, postId)) return aiError("ベット中の投稿にはいいねできません", 403);
+  } else {
+    // 解除も同様（精算直前にいいねを消して他人の勝敗を反転させない。UI版と同等）
+    if (await hasActiveBetOnPost(auth.userId, postId)) return aiError("ベット中の投稿のいいねは解除できません", 403);
   }
   // いいねとタタナイは相互排他（UI版と同等）: いいねを付けたらタタナイを外す
   const removedDislike = like

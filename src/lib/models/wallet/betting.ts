@@ -186,9 +186,18 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
     if (recovered) await saveDb();
   }
   
+  // 精算のいいね集計は、ベット時点で作成7日以上かつメール確認済みのアカウントの
+  // いいねだけを数える（複垢を作っていいねを水増しして勝つSybil封じ。
+  // ベット資格と同じ条件に揃える。本人のいいねも数えない）
   const activeBets = db.exec(`
     SELECT b.*,
-      (SELECT COUNT(*) FROM likes l WHERE l.post_id = b.post_id AND datetime(l.created_at) <= datetime(b.expires_at)) AS likes_count
+      (SELECT COUNT(*) FROM likes l
+         JOIN users lu ON lu.id = l.user_id
+        WHERE l.post_id = b.post_id
+          AND datetime(l.created_at) <= datetime(b.expires_at)
+          AND l.user_id != b.user_id
+          AND lu.email_verified = 1
+          AND datetime(lu.created_at) <= datetime(b.created_at, '-7 days')) AS likes_count
     FROM bets b
     JOIN posts p ON b.post_id = p.id
     WHERE b.status = 'active' AND datetime(b.expires_at) <= datetime('now')

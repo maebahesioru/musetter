@@ -237,7 +237,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
     }
 
     // MIMEタイプの初期チェック
-    if (!ALLOWED_MIME_TYPES[file.type]) {
+    if (!Object.hasOwn(ALLOWED_MIME_TYPES, file.type)) {
       return NextResponse.json(
         { error: "File must be a valid image, video, or audio file" },
         { status: 400 }
@@ -254,7 +254,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
     if (file.type.startsWith("image/")) {
       // 画像として申告されたファイルは、マジックバイトでも画像であることを必須にする
       // （動画・音声のマジックバイトを画像フォルダに保存させない）
-      if (!detected || !detected.startsWith("image/") || !ALLOWED_MIME_TYPES[detected]) {
+      if (!detected || !detected.startsWith("image/") || !Object.hasOwn(ALLOWED_MIME_TYPES, detected)) {
         return NextResponse.json(
           { error: "Invalid file content. File must be a valid image." },
           { status: 400 }
@@ -274,7 +274,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
         const isSameCategory =
           (file.type.startsWith("video/") && detected.startsWith("video/")) ||
           (file.type.startsWith("audio/") && detected.startsWith("audio/"));
-        if (!isSameCategory || !ALLOWED_MIME_TYPES[detected]) {
+        if (!isSameCategory || !Object.hasOwn(ALLOWED_MIME_TYPES, detected)) {
           return NextResponse.json(
             { error: "Invalid file content. File type mismatch." },
             { status: 400 }
