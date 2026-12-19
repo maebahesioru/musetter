@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { ToastProvider, KeyboardShortcuts, MaintenanceCheck } from "@/components/common";
+import { ToastProvider, MaintenanceCheck } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
 import { I18nProvider } from "@/lib/context/I18nContext";
 

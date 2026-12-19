@@ -165,19 +165,6 @@ export async function getPendingFollowRequests(userId: number): Promise<{ id: nu
   }));
 }
 
-// フォローリクエストの状態を確認
-export async function getFollowRequestStatus(requesterId: number, targetId: number): Promise<string | null> {
-  const db = await getDb();
-  
-  const result = db.exec(
-    "SELECT status FROM follow_requests WHERE requester_id = ? AND target_id = ?",
-    [requesterId, targetId]
-  );
-  
-  if (result.length === 0 || result[0].values.length === 0) return null;
-  return result[0].values[0][0] as string;
-}
-
 // ユーザーが非公開かどうかを確認
 export async function isUserPrivate(userId: number): Promise<boolean> {
   const db = await getDb();

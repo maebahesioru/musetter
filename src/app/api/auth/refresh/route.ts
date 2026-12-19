@@ -3,7 +3,7 @@ import { verifyToken, generateCSRFToken } from "@/lib/jwt";
 import { getSessionByToken } from "@/lib/session";
 import { rotateSessionTokens } from "@/lib/tokenIssue";
 import { parseDbDate } from "@/lib/utils/date";
-import { getClientIp, isUserSuspended } from "@/lib/middleware/auth";
+import { isUserSuspended } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   try {
@@ -50,9 +50,6 @@ export async function POST(request: NextRequest) {
     const currentUsername = nameResult.length > 0 && nameResult[0].values.length > 0
       ? String(nameResult[0].values[0][0])
       : payload.username;
-
-    const ipAddress = getClientIp(request);
-    const userAgent = request.headers.get("user-agent") || "unknown";
 
     // セッション行は維持したままリフレッシュトークンだけを差し替える。
     // セッションIDを作り直すと、そのセッションに束縛されたアクセストークンまで

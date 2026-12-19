@@ -6,7 +6,6 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
-import { authHeaders } from "@/lib/apiAuth";
 
 interface Trend {
     id: number;
@@ -37,17 +36,6 @@ interface MusetterStats {
     momentum: string;
 }
 
-interface Ad {
-    id: number;
-    user_id: number;
-    username: string;
-    display_name: string;
-    avatar_url: string | null;
-    content: string;
-    image_url: string | null;
-    link_url: string | null;
-}
-
 interface DmConversation {
     id: number;
     updated_at: string;
@@ -69,7 +57,6 @@ export function RightSidebar() {
     const [loading, setLoading] = useState(true);
     const [usersLoading, setUsersLoading] = useState(true);
     const [walletBalance, setWalletBalance] = useState<number | null>(null);
-    const [ads, setAds] = useState<Ad[]>([]);
     const [dmOpen, setDmOpen] = useState(false);
     const [dmConversations, setDmConversations] = useState<DmConversation[]>([]);
     const [dmLoading, setDmLoading] = useState(false);
@@ -196,11 +183,6 @@ export function RightSidebar() {
                     } catch {}
                 }, 500);
             }
-            
-            // 広告は更に遅延（1秒後）
-            setTimeout(() => {
-                fetch("/api/ads").then(r => r.ok ? r.json() : []).then(setAds).catch(() => {});
-            }, 1000);
         };
 
         // 50ms後にデータ取得開始（メインコンテンツ優先）

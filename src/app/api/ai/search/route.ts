@@ -28,8 +28,6 @@ export async function GET(request: NextRequest) {
   const muted = db.exec("SELECT muted_user_id FROM user_mutes WHERE user_id = ?", [auth.userId]);
   if (muted.length) for (const row of muted[0].values) excludedIds.add(Number(row[0]));
   const excludedList = [...excludedIds];
-  const escapeLike = (s: string) => s.replace(/[%_\\]/g, "\\$&");
-  const like = `%${escapeLike(q)}%`;
   let users: unknown[] = [];
   // ユーザー検索は本文クエリがあるときのみ（q 空で from 等だけの指定で全ユーザーを返さない）
   // NFKC正規化（全角/半角カナ等）で当てるため、候補を広く取ってJS側で絞る

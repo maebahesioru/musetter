@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { X } from "lucide-react";
 import { RULES_MARKDOWN } from "@/lib/rulesMarkdown";
 import { clearViewCaches, storeViewAccount } from "@/lib/viewAccount";

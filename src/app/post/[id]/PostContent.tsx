@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal, BarChart2, Users, BadgeCheck, Check, Link2, Trash2 } from "lucide-react";
+import { MoreHorizontal, Users, BadgeCheck, Check, Link2, Trash2 } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
 import { QuoteModal } from "@/components/feed/QuoteModal";
@@ -109,7 +109,7 @@ export default function PostDetailPage({ id }: { id: string }) {
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [replySetting, setReplySetting] = useState<string>("everyone");
   const [showEngagementModal, setShowEngagementModal] = useState(false);
-  const [engagementTab, setEngagementTab] = useState<"likes" | "dislikes" | "views">("likes");
+  const [engagementTab] = useState<"likes" | "dislikes" | "views">("likes");
   const [isOwnPost, setIsOwnPost] = useState(false);
   // 埋め込みカードの取得状態（ミラー投稿で本文と二重表示しないための判定に使う）
   const [xEmbedState, setXEmbedState] = useState<"loading" | "ok" | "fail">("loading");
@@ -191,7 +191,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     likesCount,
     dislikesCount,
     retweetsCount,
-    bookmarksCount,
     handleLike,
     handleDislike,
     handleRetweet,

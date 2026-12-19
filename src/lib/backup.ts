@@ -82,10 +82,3 @@ export function createBackup(): { success: boolean; fileName?: string; error?: s
     return { success: false, error: String(error) };
   }
 }
-
-// 自動バックアップのインターバル（ミリ秒）
-let backupInterval: NodeJS.Timeout | null = null;
-
-// 自動バックアップを開始（デフォルト: 1時間ごと）
-
-// 自動バックアップを停止

@@ -222,8 +222,6 @@ interface WavChunk {
   dataStart: number;
 }
 
-const WAV_METADATA_CHUNKS = new Set(["LIST", "id3 ", "ID3 ", "bext", "iXML", "XMP ", "_PMX", "PAD ", "cue ", "smpl", "inst"]);
-
 function parseWavChunks(buf: Buffer): WavChunk[] | null {
   if (buf.length < 12) return null;
   if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") return null;

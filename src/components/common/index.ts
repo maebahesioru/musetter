@@ -10,5 +10,4 @@ export { PollDisplay } from "./PollDisplay";
 export { MediaDisplay } from "./MediaDisplay";
 export { FeedSkeleton } from "./Skeleton";
 export { ToastProvider } from "./Toast";
-export { KeyboardShortcuts } from "./KeyboardShortcuts";
 export { default as MaintenanceCheck } from "./MaintenanceCheck";
