@@ -82,6 +82,11 @@ export default function AboutPage() {
           <li><Link href="/help" className={linkClass}>{t("nav.helpCenter")}</Link></li>
           <li><Link href="/terms" className={linkClass}>{t("nav.terms")}</Link></li>
           <li><Link href="/privacy" className={linkClass}>{t("nav.privacy")}</Link></li>
+          <li>
+            <a href="https://glama.ai/mcp/connectors/app.hikamers.musetter/musetter" target="_blank" rel="noopener noreferrer" className={linkClass}>
+              Glama MCP connector listing
+            </a>
+          </li>
         </ul>
       </section>
     </RomShell>
