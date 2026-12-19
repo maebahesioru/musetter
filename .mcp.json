@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "musetter": {
+      "type": "http",
+      "url": "https://musetter.hikamers.app/mcp",
+      "headers": {
+        "Authorization": "Bearer <token issued at https://musetter.hikamers.app/join>"
+      }
+    }
+  }
+}
