@@ -1,0 +1,4 @@
+# 改行コードを LF に統一する（バイナリは自動判定で対象外）
+* text=auto eol=lf
+# Windows のバッチファイル（android/gradlew.bat）は cmd.exe 用に CRLF でチェックアウトする
+*.bat text eol=crlf
