@@ -29,6 +29,12 @@ function unauthRateLimited(request: NextRequest): boolean {
 export async function POST(request: NextRequest) {
   // ボディ上限: upload(base64)だけ大きいので全体76MiB、他はパース後に絞る
   const declared = Number(request.headers.get("content-length") || 0);
+  const hasAiToken = /^Bearer\s+musetter_ai_/.test(request.headers.get("authorization") || "");
+  // 大きいボディ（upload）は認証ヘッダがある場合だけ読む。未認証で76MiBを
+  // バッファ＋JSONパースさせない。
+  if (declared > 2 * 1024 * 1024 && !hasAiToken) {
+    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Authentication required" } }, { status: 401 });
+  }
   if (declared > 76 * 1024 * 1024) {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
   }
@@ -51,6 +57,10 @@ export async function POST(request: NextRequest) {
   const isUploadCall = message.method === "tools/call" && message.params?.name === "musetter_upload";
   if (!isUploadCall && raw.length > 2 * 1024 * 1024) {
     return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+  }
+  // tools/call もIP単位で制限する（内部loopbackの共有バケット飽和対策）
+  if (message.method === "tools/call" && !checkRateLimit(`mcp-call:${authClientIp(request)}`, { windowMs: 60_000, maxRequests: 300, noBlock: true, persist: false }).allowed) {
+    return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "Rate limit exceeded" } }, { status: 429 });
   }
   if (message.method !== "tools/call" && unauthRateLimited(request)) {
     return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "Rate limit exceeded" } }, { status: 429 });
@@ -90,7 +100,7 @@ export async function POST(request: NextRequest) {
       const api = async (m: string, path: string, body?: unknown) => {
         const res = await fetch(`${origin}${path}`, {
           method: m,
-          headers: { "Content-Type": "application/json", Authorization: auth },
+          headers: { "Content-Type": "application/json", Authorization: auth, "x-forwarded-for": authClientIp(request) },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
         const text = await res.text();

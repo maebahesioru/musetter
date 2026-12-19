@@ -4,7 +4,7 @@ import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from 
 import { createNotification, notifyMentions } from "@/lib/models/notification";
 import { mediaLimit } from "@/lib/models/shop";
 import { visibleAuthorSql } from "@/lib/privacy";
-import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
+import { sanitizeContent, isValidPostContent, graphemeLength } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseId, rows, one } from "@/lib/aiOps";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
@@ -40,7 +40,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   const imageUrl = parseAiImageUrl(body, mediaLimit(db, auth.userId));
   if (imageUrl instanceof NextResponse) return imageUrl;
-  if (!imageUrl && !isValidPostContent(content, await getMaxPostLength())) return aiError("content が不正です", 400);
+  const maxLen = await getMaxPostLength();
+  if (imageUrl ? graphemeLength(content.trim()) > maxLen : !isValidPostContent(content, maxLen)) return aiError("content が不正です", 400);
   try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch { /* exists */ }
   db.run("INSERT INTO comment_replies (comment_id, user_id, content, image_url) VALUES (?, ?, ?, ?)", [id, auth.userId, content, imageUrl ?? null]);
   const replyId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);

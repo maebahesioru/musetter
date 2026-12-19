@@ -14,6 +14,11 @@ const MAX_BITS_PER_SAMPLE = 32;
 // 極小チャンク/ページの大量配置によるメモリ増幅を防ぐ上限。
 const MAX_WAV_CHUNKS = 100_000;
 const MAX_OGG_PAGES = 100_000;
+// セグメント総数の上限。極小/空セグメントを大量に並べた細工ファイルで
+// パケットオブジェクトを量産させてヒープを膨らませる増幅を防ぐ。
+// 正規のOpus/Vorbisは1セグメントあたり平均数十バイト以上あるため、
+// ファイルサイズ/4 を上限にしても正規ファイルは当たらない。
+const MAX_OGG_SEGMENTS_BASE = 200_000;
 
 export interface AudioInfo {
   format: "mp3" | "wav" | "ogg";
@@ -336,7 +341,7 @@ interface OggPage {
   headerType: number;
   serial: number;
   sequence: number;
-  segments: number[];
+  segmentCount: number;
   payloadStart: number;
   payloadEnd: number;
   end: number;
@@ -352,6 +357,7 @@ interface OggPacket {
 function parseOggPages(buf: Buffer): OggPage[] | null {
   if (buf.length < 27) return null;
   const pages: OggPage[] = [];
+  let totalSegments = 0;
   let offset = 0;
   while (offset < buf.length) {
     if (offset + 27 > buf.length) return null;
@@ -362,18 +368,17 @@ function parseOggPages(buf: Buffer): OggPage[] | null {
     const sequence = readU32LE(buf, offset + 18);
     const segmentCount = buf[offset + 26];
     if (offset + 27 + segmentCount > buf.length) return null;
-    const segments: number[] = [];
     let payloadLength = 0;
     for (let i = 0; i < segmentCount; i++) {
-      const value = buf[offset + 27 + i];
-      segments.push(value);
-      payloadLength += value;
+      payloadLength += buf[offset + 27 + i];
     }
+    totalSegments += segmentCount;
+    if (totalSegments > Math.max(MAX_OGG_SEGMENTS_BASE, Math.floor(buf.length / 4))) return null;
     const payloadStart = offset + 27 + segmentCount;
     const payloadEnd = payloadStart + payloadLength;
     if (payloadEnd > buf.length) return null;
     if (pages.length >= MAX_OGG_PAGES) return null;
-    pages.push({ offset, headerType, serial, sequence, segments, payloadStart, payloadEnd, end: payloadEnd });
+    pages.push({ offset, headerType, serial, sequence, segmentCount, payloadStart, payloadEnd, end: payloadEnd });
     offset = payloadEnd;
   }
   if (pages.length === 0) return null;
@@ -389,24 +394,31 @@ function parseOggPages(buf: Buffer): OggPage[] | null {
   return pages;
 }
 
-function extractOggPackets(buf: Buffer, pages: OggPage[]): OggPacket[] {
+// ヘッダパケット（先頭4件）だけ実体化し、それ以降は数えるだけにする。
+// 全パケットを Buffer.concat で実体化すると、極小パケット大量配置の
+// 細工ファイルで入力の数百倍のヒープを確保させられるため。
+function extractOggPackets(buf: Buffer, pages: OggPage[]): { packets: OggPacket[]; packetCount: number } {
   const packets: OggPacket[] = [];
+  let packetCount = 0;
   let parts: Buffer[] = [];
   let partLength = 0;
+  const materialize = () => packetCount < 4;
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
     const page = pages[pageIndex];
     let payloadOffset = page.payloadStart;
-    for (let segmentIndex = 0; segmentIndex < page.segments.length; segmentIndex++) {
-      const segmentLength = page.segments[segmentIndex];
+    for (let segmentIndex = 0; segmentIndex < page.segmentCount; segmentIndex++) {
+      const segmentLength = buf[page.offset + 27 + segmentIndex];
       if (partLength === 0 && segmentLength === 0) {
-        packets.push({ data: Buffer.alloc(0), endPage: pageIndex, endSegment: segmentIndex, complete: true });
+        if (materialize()) packets.push({ data: Buffer.alloc(0), endPage: pageIndex, endSegment: segmentIndex, complete: true });
+        packetCount++;
         continue;
       }
-      parts.push(buf.subarray(payloadOffset, payloadOffset + segmentLength));
+      if (materialize()) parts.push(buf.subarray(payloadOffset, payloadOffset + segmentLength));
       partLength += segmentLength;
       payloadOffset += segmentLength;
       if (segmentLength < 255) {
-        packets.push({ data: Buffer.concat(parts, partLength), endPage: pageIndex, endSegment: segmentIndex, complete: true });
+        if (materialize()) packets.push({ data: Buffer.concat(parts, partLength), endPage: pageIndex, endSegment: segmentIndex, complete: true });
+        packetCount++;
         parts = [];
         partLength = 0;
       }
@@ -414,10 +426,11 @@ function extractOggPackets(buf: Buffer, pages: OggPage[]): OggPacket[] {
   }
   if (partLength > 0) {
     const lastPage = pages.length - 1;
-    const lastSegment = pages[lastPage].segments.length - 1;
-    packets.push({ data: Buffer.concat(parts, partLength), endPage: lastPage, endSegment: lastSegment, complete: false });
+    const lastSegment = pages[lastPage].segmentCount - 1;
+    if (materialize()) packets.push({ data: Buffer.concat(parts, partLength), endPage: lastPage, endSegment: lastSegment, complete: false });
+    packetCount++;
   }
-  return packets;
+  return { packets, packetCount };
 }
 
 interface OggCodec {
@@ -553,10 +566,10 @@ interface OggInfo extends AudioInfo {
 function inspectOggStructure(buf: Buffer): OggInfo | null {
   const pages = parseOggPages(buf);
   if (!pages) return null;
-  const packets = extractOggPackets(buf, pages);
+  const { packets, packetCount } = extractOggPackets(buf, pages);
   const codec = detectOggCodec(packets);
   if (!codec) return null;
-  if (packets.length <= codec.headerCount) return null;
+  if (packetCount <= codec.headerCount) return null;
   for (let i = 0; i < codec.headerCount; i++) {
     if (!packets[i] || !packets[i].complete) return null;
   }
@@ -622,8 +635,8 @@ function stripOggMetadata(buf: Buffer): Buffer | null {
   const { pages, packets, codec } = info;
   const lastHeader = packets[codec.headerCount - 1];
   if (packets[0].endPage !== 0) return null;
-  if (packets[0].endSegment !== pages[0].segments.length - 1) return null;
-  if (lastHeader.endSegment !== pages[lastHeader.endPage].segments.length - 1) return null;
+  if (packets[0].endSegment !== pages[0].segmentCount - 1) return null;
+  if (lastHeader.endSegment !== pages[lastHeader.endPage].segmentCount - 1) return null;
 
   const newComment = codec.kind === "vorbis"
     ? parseVorbisComment(packets[1].data)

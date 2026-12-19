@@ -80,7 +80,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 - `/api/auth/signin`: 未確認でもログイン許可。`emailVerified: false` と `warning: "email_unverified"` を返す
 - `/api/auth/signup`: 送信失敗時もアカウント番号と accessToken を返して自動ログイン
   （`warning: "email_send_failed"`）。UI は「確認メールを送信できませんでした。下のアカウント番号とパスワードでログインできます。」と表示
-- 実測（build17）: signup 200 / `accountNumber=0YQX-4Y0V-V7K2` / accessToken あり → その番号で signin 200
+- 実測（build17）: signup 200 / `accountNumber=[redacted]` / accessToken あり → その番号で signin 200
 
 ### 5. その他の実測（build17）
 - 10ルート × 375px/1440px = **20/20 が 200・scrollWidth === innerWidth**
@@ -131,7 +131,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 ## 追記（2026-11-01 10:00–10:15）: 取引所型ログインへの刷新とパスフレーズ要件の不一致バグ
 
 ### 依頼
-「登録とかログイン取引所型じゃなくね 連携もいらん」→ ①SNS連携ログインUIの全撤去 ②登録・ログインを「アカウント番号（XXXX-XXXX-XXXX）＋パスフレーズ」として明示。
+「登録とかログイン取引所型じゃなくね 連携もいらん」→ ①SNS連携ログインUIの全撤去 ②登録・ログインを「アカウント番号（[redacted]）＋パスフレーズ」として明示。
 
 ### 変更（`~/ダウンロード/musetter_original`）
 - `src/app/page.tsx`: OAuthButton/Divider/GoogleIcon/DiscordIcon/XIcon を全削除。代わりに取引所型の説明カード（「アカウント番号とパスフレーズで登録・ログイン」＋「メールアドレスもSNS連携も不要」）を挿入。
@@ -147,15 +147,15 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 ### 検証（実測）
 - ローカル（同一コード＋本番 `app.db` のコピー、`next start -p 3100`、Brave/Playwright 375px）:
   - 弱いパスフレーズ → **ネットワーク呼び出し 0 件**でクライアント側に「パスフレーズには特殊文字を含める必要があります」
-  - 正しいパスフレーズ → `/api/auth/signup 200` → アカウント番号 **YW5A-WKMR-R4P1** 発行 → ログアウト → 同番号で `/api/auth/signin 200` → **/home 表示**（scrollWidth 375 === innerWidth、コンソールエラー 0）
+  - 正しいパスフレーズ → `/api/auth/signup 200` → アカウント番号 **[redacted]** 発行 → ログアウト → 同番号で `/api/auth/signin 200` → **/home 表示**（scrollWidth 375 === innerWidth、コンソールエラー 0）
 - 本番 https://musetter.hikamers.app（build `6a5b463e428d` を `docker compose up -d --force-recreate` で反映）:
   - 「Google で登録」「Discordのアカウントで登録」「Xのアカウントで登録」= **0 / 0 / 0 件**、「または」0件、「アカウント番号」3件、「パスフレーズ」2件
   - 登録モーダルの input は 名前 / username / パスフレーズ / 確認 の4つだけ（メール・生年月日なし）
   - 弱いパスフレーズ → **API 呼び出し 0 件**でクライアント側エラー表示（400 を踏まない）
-  - 実際に登録→ログインまで通しで確認: `/api/auth/signup 200` → アカウント番号 **HKM4-44JR-HGQ9** 発行 → `/api/auth/signin 200` → /home（左ナビ12項目表示）
+  - 実際に登録→ログインまで通しで確認: `/api/auth/signup 200` → アカウント番号 **[redacted]** 発行 → `/api/auth/signin 200` → /home（左ナビ12項目表示）
   - `/api/auth/oauth/google` → **404**
   - 375px / 1440px とも scrollWidth === innerWidth、コンソールエラー 0
-- **検証アカウントの後始末**: コンテナ停止 → `data/app.db`（バックアップ `data/backups/app.db.pre_e2e_*` 取得済み）から users 325 / sessions 1 / audit_logs 2 / login_history 1 / wallets 1 / transactions 1 を削除 → コンテナ起動。削除後 `HKM4-44JR-HGQ9` での signin は **400**（＝到達不能）を実測。
+- **検証アカウントの後始末**: コンテナ停止 → `data/app.db`（バックアップ `data/backups/app.db.pre_e2e_*` 取得済み）から users 325 / sessions 1 / audit_logs 2 / login_history 1 / wallets 1 / transactions 1 を削除 → コンテナ起動。削除後 `[redacted]` での signin は **400**（＝到達不能）を実測。
 - スクリーンショット: `docs/shots/exchange_1440.png` `exchange_signup_375.png` `e2e_signup_ok_375.png` `e2e_login_home_375.png` `prod_e2e_login_1440.png` `prod_weakpw_validation_375.png`
 
 ### 補足
@@ -170,7 +170,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 「パスフレーズって自動生成じゃないの？どっちがいいの？」→ 自動生成を既定にし、自分で決めたい人だけ手入力に切り替えられるようにする方針で実装。
 
 ### 変更
-- `src/lib/passphrase.ts`（新規）: `generatePassphrase(groups=4, size=4)`。Crockford Base32（I/L/O/U を除く）4桁×4組＝**20文字（実データ16文字＝80bit）** を `randomBytes` から生成し `XXXX-XXXX-XXXX-XXXX` に整形。大文字と数字だけなので 0/O・1/I/L の写し間違いが起きない。
+- `src/lib/passphrase.ts`（新規）: `generatePassphrase(groups=4, size=4)`。Crockford Base32（I/L/O/U を除く）4桁×4組＝**20文字（実データ16文字＝80bit）** を `randomBytes` から生成し `[redacted]` に整形。大文字と数字だけなので 0/O・1/I/L の写し間違いが起きない。
 - `src/app/api/auth/signup/route.ts`: `password` を任意化。未指定ならサーバー側で自動発行し、強度検証は「本人が決めた場合のみ」に限定。レスポンス3経路（確認メール送信失敗時の自動ログイン／メール無しの自動ログイン／メール確認待ち）すべてに `data.initialPassphrase` を追加。
 - `src/app/AuthModal.tsx`: 登録フォームに「**自動発行（推奨）／自分で決める**」トグルを追加（既定=自動発行・`aria-pressed` 付き）。自動発行時はパスワード欄を出さず、送信ペイロードから `password` を省く。発行パネルは アカウント番号＋パスフレーズの2ブロック表示、個別コピー／まとめてコピー／`.txt` ダウンロード（`musetter-account-<番号>.txt`）、amberの警告、そして「**控えました**」チェックを入れないと完了ボタンが押せない。
 - `src/app/page.tsx`: ランディングの説明を「アカウント番号とパスフレーズが自動発行されます」に更新。
@@ -179,7 +179,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 ### 本番実測（https://musetter.hikamers.app、image `d810db1c4fe0`）
 - ランディング: 「パスフレーズが自動発行されます」あり（1440/375）、SNS連携文言 **0/0/0件**、`scrollWidth === innerWidth`（1440/375）。
 - 登録モーダル（自動発行モード）: トグル2つ表示、**`input[type=password]` は 0 個**。
-- 実際に登録 → 発行パネルに 番号 `C105-636K-EDQ0` / パスフレーズ `ZGPN-93B4-HNWG-0C7B`（別セッションでは `4PFA-ARXQ-DTVV` / `H0HP-QNQE-ZMS6-NM0F`）。完了ボタンは**チェック前 disabled=true → チェック後 false**。
+- 実際に登録 → 発行パネルに 番号 `[redacted]` / パスフレーズ `[redacted]`（別セッションでは `[redacted]` / `[redacted]`）。完了ボタンは**チェック前 disabled=true → チェック後 false**。
 - その番号＋自動発行パスフレーズでログイン → `/home` 到達。コンソールエラー **0件**。375px でパネル全体が収まり `scrollWidth 375 === innerWidth 375`（見出し「アカウントを発行しました」も欠けない）。
 - 検証アカウント2件（`qa173275375` / `qa1686261440`）は本番DBから削除済み（バックアップ `data/backups/app.db.pre_autopass_*`）。削除後 users 合計 **316**。
 - スクリーンショット: `docs/shots/autopass_panel_1440.png` `autopass_panel_375.png` `autopass_signup_1440.png` `autopass_signup_375.png` `autopass_home_1440.png`
@@ -191,7 +191,7 @@ Coolify ホストの公開IP（120.75.187.71）から `search.yahoo.co.jp` は *
 
 ### 追記（10:45–10:48）: 発行パネルの最終調整
 - モーダル見出し「アカウントを作成」がパネルの見出しと重複していたため、パネル表示中は非表示にした（`{!newAccountNumber && (...)}`）。パネル内の余白も `space-y-3 md:space-y-4` に詰めた。
-- 実測（image `59706fb0a2ef`）: 1440x900 で `h3` は **1個のみ**（「アカウントを発行しました」）、番号 `GCZS-AADD-KY35` / パス `BAGH-2R7C-XJVN-GE16`、完了ボタン top=**804 < 900**（スクロール不要で全部見える）。375x812 では top=**717 < 812**、`scrollWidth 375 === innerWidth 375`。チェック前 disabled → チェック後 false。コンソールエラー0。
+- 実測（image `59706fb0a2ef`）: 1440x900 で `h3` は **1個のみ**（「アカウントを発行しました」）、番号 `[redacted]` / パス `[redacted]`、完了ボタン top=**804 < 900**（スクロール不要で全部見える）。375x812 では top=**717 < 812**、`scrollWidth 375 === innerWidth 375`。チェック前 disabled → チェック後 false。コンソールエラー0。
 - 検証垢（`qa597121375` / `qa5912681440`）削除済み、users 合計 **316**。
 
 ### 追記（11:00–11:55）: 第1次バグ掃除ラウンド（ドロワー・壊れ画像・通知タブ・ログアウト遷移）
@@ -408,7 +408,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 ### 3. 本番実測（https://musetter.hikamers.app、image `0743546e57a9`）
 | 項目 | 結果 |
 |---|---|
-| 登録（API） | 200。`accountNumber` `0BKV-JP0K-XVSB` / `initialPassphrase` `769X-...` / `loginKey` `SK1-66738DA8...` を返す |
+| 登録（API） | 200。`accountNumber` `[redacted]` / `initialPassphrase` `769X-...` / `loginKey` `SK1-66738DA8...` を返す |
 | キーだけでログイン（Cookie なしの新規コンテキスト） | **200**、`data.user.username` が返り、`refreshToken`(httpOnly) / `csrfToken` / `accessToken`(httpOnly 15分) の 3 Cookie が発行される |
 | 同じキーを .txt 全文のまま POST | **200**（ファイル全文からキーを抽出できている） |
 | 再発行 `PUT` | **200**、新キー `SK1-AC5998...` と `musetter-login-key-<username>.txt` 本文を返す |
@@ -436,7 +436,7 @@ Xのミラー取り込み投稿（全投稿の 99.9%）を開くと、**同じ�
 
 ### 2. 原因（DB実測で確定）
 - ログインキーは 2026-11-01 に追加した機能で、**その日以降の新規登録でしか発行されない**。
-- 本番 `users` 318人全員が `login_key_hash` = NULL（本人 id=1 / `maebahesioru` / `SY2G-9JFY-52VR` を含む）。
+- 本番 `users` 318人全員が `login_key_hash` = NULL（本人 id=1 / `maebahesioru` / `[redacted]` を含む）。
 - 以前の登録で保存された控え `musetter-account-<番号>.txt` には `アカウント番号` と `パスフレーズ` しか入っておらず `SK1-` が無いため、`normalizeLoginKey()` が null を返し 400 で弾かれていた。
 - 「無限」は画面遷移ループではなく、**同じエラーでモーダルに留まり続ける**という意味だった（匿名で `/` を開いてもモーダルは自動表示されず、✕で閉じれば再表示されないことを実測）。
 
