@@ -16,8 +16,11 @@ export const trends = (q: In) => {
   if (!data) {
     const tags: Record<string, number> = {},
       words: Record<string, number> = {},
+      // Count POSTS, not occurrences: a tag/word repeated inside one post
+      // still counts once, so the number matches the posts you find when
+      // you open the trend (search results are per-post).
       add = (m: Record<string, number>, list?: string[] | null) =>
-        list?.forEach((w) => {
+        [...new Set(list ?? [])].forEach((w) => {
           m[w] = (m[w] || 0) + 1;
         });
     for (const { content } of rows(
@@ -46,7 +49,7 @@ export const trends = (q: In) => {
         )
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5)
-        .map(([title, n]) => ({ category: "トレンド", title, posts: `${n}件のポスト` }));
+        .map(([title, n]) => ({ category: "トレンド", title, posts: `${n}件のポスト（直近24時間）` }));
     data = [
       ...top(tags, 1, () => false),
       ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)),

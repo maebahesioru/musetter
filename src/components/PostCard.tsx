@@ -17,6 +17,7 @@ import { useI18n } from "@/lib/context/I18nContext";
 import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
 import { parseDbDate } from "@/lib/utils/date";
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
+import { observePostView } from "@/lib/viewReporter";
 import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
 
 export const deletePost = async (id: number, message: string, failed: string, done: () => void) => {
@@ -78,6 +79,9 @@ function PostCard({ post: p, at, onDelete, up, down, open }: Extra & { post: Pos
     link = !x.ref && !image && !quoted && content.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/)?.[0];
   return (
     <article
+      ref={(el) => {
+        observePostView(el, id);
+      }}
       className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${open ? "" : "border-b border-border"} ${postGlow(p.post_card) ?? ""}`}
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest('[role="dialog"],[data-no-post-nav]'))
