@@ -75,7 +75,7 @@ function PostCard({ post: p, at, onDelete, up, down, open }: Extra & { post: Pos
   const userId = localStorage.getItem("userId"),
     lines = x.text.split("\n"),
     long = !expanded && (x.text.length > 280 || lines.length > 6),
-    link = !x.ref && !image && !quoted && content.match(/https?:\/\/[^\s<>"{}|\\^`\[\]]+/)?.[0];
+    link = !x.ref && !image && !quoted && content.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/)?.[0];
   return (
     <article
       className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${open ? "" : "border-b border-border"} ${postGlow(p.post_card) ?? ""}`}

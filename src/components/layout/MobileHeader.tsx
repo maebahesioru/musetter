@@ -12,7 +12,7 @@ export function MobileHeader({ title }: { title?: string }) {
   useEffect(() => {
     const cached = sessionStorage.user_avatar,
       { userId } = localStorage;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (cached) setAvatar(cached);
     else if (userId)
       getJson("/api/users/" + userId)

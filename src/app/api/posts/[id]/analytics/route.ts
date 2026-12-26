@@ -1,4 +1,4 @@
-import { api, fail, me, need, one } from "@/lib/human";
+import { api, fail, me, need, one } from "@/lib/open";
 import { parseStrictId } from "@/lib/queryParams";
 
 export const GET = api(

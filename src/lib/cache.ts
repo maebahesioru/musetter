@@ -12,6 +12,7 @@ export const createDedupeWindow = (ms: number, max: number) => {
       for (const [k, t] of seen) if (now - t >= ms) seen.delete(k);
       while (seen.size >= max) seen.delete(seen.keys().next().value!);
     }
+    seen.delete(key);
     seen.set(key, now);
     return false;
   };

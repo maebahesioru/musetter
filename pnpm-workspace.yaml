@@ -1,9 +1,6 @@
 packages:
   - "."
 
-allowBuilds:
-  unrs-resolver: true
-
 overrides:
   "@xmldom/xmldom": "^0.8.15"
   "jws": "^4.0.1"

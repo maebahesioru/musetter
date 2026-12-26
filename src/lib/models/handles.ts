@@ -99,8 +99,7 @@ export const buyHandle = (r: NextRequest, u: number, b: Row, id: number, ai: boo
     received = price - fee,
     name = "ハンドル" + (ai ? ` @${handle} ` : `「@${handle}」`),
     wo = ai ? "" : "を";
-  run(LISTING + "'processing', buyer_id = ? WHERE id = ?", u, id);
-  try {
+  return done(200, () => {
     charge(u, "購入処理", () => {
       debit(u, price, "handle_purchase", `${name}${wo}購入`, seller, id, true);
       addCoins(
@@ -117,7 +116,7 @@ export const buyHandle = (r: NextRequest, u: number, b: Row, id: number, ai: boo
         [old, seller],
       ])
         run("UPDATE users SET username = ? WHERE id = ?", ...names);
-      run(LISTING + "'sold', sold_at = datetime('now') WHERE id = ?", id);
+      run(LISTING + "'sold', buyer_id = ?, sold_at = datetime('now') WHERE id = ?", u, id);
       run(LISTING + "'cancelled' WHERE seller_id = ? AND status = 'active'", u);
       createNotification(seller, u, "handle_sale", undefined, undefined, {
         handle,
@@ -126,22 +125,15 @@ export const buyHandle = (r: NextRequest, u: number, b: Row, id: number, ai: boo
         fee,
       });
     });
-  } catch (e) {
-    run(LISTING + "'active', buyer_id = NULL WHERE id = ?", id);
-    saveDb();
-    throw e;
-  }
-  return done(
-    200,
-    ai
+    return ai
       ? { purchased: handle, price, new_username: handle, old_username: old, fee_percent: pct }
       : {
           success: true,
           message: `ハンドル「@${handle}」を購入しました！あなたの新しいユーザー名は @${handle} です。`,
           newUsername: handle,
           oldUsername: old,
-        },
-  );
+        };
+  });
 };
 
 export const recoverProcessingHandleListings = () => {

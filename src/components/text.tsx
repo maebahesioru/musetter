@@ -1,7 +1,7 @@
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { Avatar, stop } from "@/components/base";
+import { Avatar, keyed, stop } from "@/components/base";
 import { jsonHeaders, send } from "@/lib/apiAuth";
 import type { Poll } from "@/lib/models/poll";
 import type { QuotedPost } from "@/lib/models/post";
@@ -12,10 +12,10 @@ export function HashtagText({ content }: { content: string }) {
   const router = useRouter();
   return (
     <span>
-      {content.split(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/).map((s, i) =>
+      {keyed(content.split(/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/), String).map(([key, s], i) =>
         i % 2 ? (
           <a
-            key={i}
+            key={key}
             href={s}
             target="_blank"
             rel="noopener noreferrer"
@@ -25,21 +25,24 @@ export function HashtagText({ content }: { content: string }) {
             {s}
           </a>
         ) : (
-          s.split(/(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@\w+)/).map((s, j) =>
-            j % 2 ? (
-              <span
-                key={i + "-" + j}
-                className="text-[#1d9bf0] hover:underline cursor-pointer"
-                onClick={(e) => {
-                  stop(e);
-                  router.push((s[0] === "#" ? "/hashtag/" : "/") + encodeURIComponent(s.slice(1)));
-                }}
-              >
-                {s}
-              </span>
-            ) : (
-              <span key={i + "-" + j}>{s}</span>
-            ),
+          keyed(s.split(/(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@\w+)/), String).map(
+            ([at, word], j) =>
+              j % 2 ? (
+                <span
+                  key={at}
+                  className="text-[#1d9bf0] hover:underline cursor-pointer"
+                  onClick={(e) => {
+                    stop(e);
+                    router.push(
+                      (word[0] === "#" ? "/hashtag/" : "/") + encodeURIComponent(word.slice(1)),
+                    );
+                  }}
+                >
+                  {word}
+                </span>
+              ) : (
+                <span key={at}>{word}</span>
+              ),
           )
         ),
       )}
@@ -112,6 +115,16 @@ export const useVote = (
     },
   };
 };
+const useExpired = (at: string) => {
+  const end = parseDbDate(at).getTime(),
+    [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!(end >= now)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(end - Date.now() + 1, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [end, now]);
+  return end < now;
+};
 export function PollDisplay({
   poll: { options, total_votes: total, ends_at, has_voted, user_vote_option_id: mine },
   busy,
@@ -121,7 +134,8 @@ export function PollDisplay({
   busy: boolean;
   vote: (optionId: number) => void;
 }) {
-  const results = has_voted || parseDbDate(ends_at) < new Date();
+  const expired = useExpired(ends_at),
+    results = has_voted || expired;
   return (
     <div className="rounded-xl border border-border p-3" onClick={stop}>
       <div className="space-y-2">
@@ -161,7 +175,7 @@ export function PollDisplay({
       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
         <span>{total}票</span>
         <span>·</span>
-        <span>{formatTimeRemaining(ends_at)}</span>
+        <span>{expired ? "終了" : formatTimeRemaining(ends_at)}</span>
       </div>
     </div>
   );

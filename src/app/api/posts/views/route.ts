@@ -1,7 +1,7 @@
 import { getClientIp } from "@/lib/auth";
 import { createDedupeWindow } from "@/lib/cache";
-import { api, input, limit, need } from "@/lib/human";
 import { incrementViewsBatch } from "@/lib/models/post";
+import { api, input, limit, need } from "@/lib/open";
 import { getViewerId } from "@/lib/privacy";
 
 const seen = createDedupeWindow(21600000, 20000);

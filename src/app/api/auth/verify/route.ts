@@ -1,4 +1,3 @@
-import "@/lib/crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { logAudit } from "@/lib/audit";

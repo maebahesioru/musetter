@@ -47,7 +47,7 @@ export function MobileDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   useEffect(() => {
     const { userId, username, displayName } = localStorage;
     if (userId && username)
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // oxlint-disable-next-line react/set-state-in-effect
       setUser({
         displayName: displayName || username,
         username,

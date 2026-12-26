@@ -4,7 +4,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ArrowLeft, ChevronLeft, Mail, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Avatar, NOTE } from "@/components/base";
 import { TranslateText } from "@/components/common/TranslateText";
@@ -61,6 +61,7 @@ export default function MessagesPage() {
     [menu, setMenu] = useState(false),
     [copied, setCopied] = useState(false),
     end = useRef<HTMLDivElement>(null),
+    shown = useRef<number>(null),
     loadList = async () => {
       try {
         const d = await getJson("/api/ai/dm");
@@ -80,6 +81,7 @@ export default function MessagesPage() {
         const d = await getJson(`/api/ai/dm/${id}?limit=200`);
         if (!d) return;
         setList((all) => all.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
+        if (id !== shown.current) return;
         setMessages(
           d.messages.map((m: Message) => {
             const by = new Map<string, string[]>();
@@ -96,6 +98,8 @@ export default function MessagesPage() {
       } catch {}
     },
     select = (c: Conversation) => {
+      if (c.id !== shown.current) setMessages([]);
+      shown.current = c.id;
       setOpen(c);
       load(c.id);
     };
@@ -122,11 +126,12 @@ export default function MessagesPage() {
     const interval = setInterval(() => load(open.id), 5000);
     return () => clearInterval(interval);
   }, [open]);
+  const openLinked = useEffectEvent(select);
   useEffect(() => {
-    if (loading || open) return;
+    if (loading || open || shown.current) return;
     const id = parseInt(new URLSearchParams(window.location.search).get("c")!),
       found = list.find((c) => c.id === id);
-    if (found) select(found);
+    if (found) openLinked(found);
   }, [loading, list, open]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });

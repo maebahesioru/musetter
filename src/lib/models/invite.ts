@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { fail, need, one, run, saveDb, val } from "../db";
+import { fail, need, one, run, saveDb, tx, val } from "../db";
 import { addCoins } from "./wallet";
 
 export const inviteInfo = (u: number) => {
@@ -22,9 +22,12 @@ export const applyInviteBonus = (code: string, u: number) => {
     val("SELECT id FROM users WHERE invite_code = ? AND id != ?", code.toUpperCase(), u) ??
     fail("無効な招待コードです");
   need(invited_by === null, "招待コードは既に使用済みです");
-  run("UPDATE users SET invited_by = ? WHERE id = ?", by, u);
-  run("UPDATE users SET invited_count = COALESCE(invited_count, 0) + 1 WHERE id = ?", by);
-  addCoins(by, 30, "invite_bonus", "友達招待ボーナス", undefined, undefined, true);
-  addCoins(u, 30, "invite_bonus", "招待コード使用ボーナス", undefined, undefined, true);
+  tx(() => {
+    run("UPDATE users SET invited_by = ? WHERE id = ?", by, u);
+    run("UPDATE users SET invited_count = COALESCE(invited_count, 0) + 1 WHERE id = ?", by);
+    addCoins(by, 30, "invite_bonus", "友達招待ボーナス", undefined, undefined, true);
+    addCoins(u, 30, "invite_bonus", "招待コード使用ボーナス", undefined, undefined, true);
+  });
+  saveDb();
   return 30;
 };

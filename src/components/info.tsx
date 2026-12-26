@@ -16,7 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState, type ReactNode } from "react";
+import { Children, Fragment, useState, type ReactNode } from "react";
 
 import { Back } from "@/components/base";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -57,8 +57,8 @@ const part = (title: string, body: ReactNode) => (
 );
 const list = (items: ReactNode[], c = BULLETS) => (
   <ul className={c}>
-    {items.map((x, i) => (
-      <li key={i}>{x}</li>
+    {Children.map(items, (x) => (
+      <li>{x}</li>
     ))}
   </ul>
 );
@@ -443,7 +443,7 @@ export function Help() {
                       {items.map(([question, answer], i) => {
                         const id = name + "-" + i;
                         return (
-                          <div key={i} className="border-t border-border">
+                          <div key={question} className="border-t border-border">
                             <button
                               type="button"
                               onClick={() => setItem(item === id ? "" : id)}

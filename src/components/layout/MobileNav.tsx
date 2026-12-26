@@ -14,7 +14,7 @@ export function MobileNav() {
     [name, setName] = useState<string | null>(null),
     [unread, setUnread] = useState(0);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setName(localStorage.username);
     getJson("/api/ai/me")
       .then((d) => {

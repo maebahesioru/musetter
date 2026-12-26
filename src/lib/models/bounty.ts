@@ -1,4 +1,4 @@
-import { fail, need, one, rows, run, val, type Row } from "../db";
+import { fail, need, one, rows, run, saveDb, val, type Row } from "../db";
 import { isBlockedBetween } from "../privacy";
 import { createNotification } from "./notification";
 import { addCoins, charge, debit, refundSpentCoins } from "./wallet";
@@ -49,7 +49,7 @@ const eligible = (u: number, action: string) => {
 // 期限切れ（未受注・受注中・納品済みすべて）を自動で失効させ、報酬を全額返金する
 export const expireStaleBounties = () => {
   const stale = rows(
-    `SELECT id, poster_id, reward, title FROM bounties WHERE status IN ${ACTIVE} AND datetime(expires_at) <= datetime('now') ORDER BY id ASC LIMIT 100`,
+    `SELECT id, poster_id, reward, title FROM bounties WHERE status IN ${ACTIVE} AND datetime(expires_at) <= datetime('now') AND EXISTS (SELECT 1 FROM users WHERE users.id = poster_id) ORDER BY id ASC LIMIT 100`,
   );
   for (const b of stale) {
     const changed = val(
@@ -153,6 +153,7 @@ export const deliverBounty = (u: number, id: number, note: string) => {
     note,
     id,
   );
+  saveDb();
   notify(b.poster_id, u, id, { event: "delivered", title: b.title, reward: b.reward });
   return getBounty(id);
 };
@@ -165,6 +166,7 @@ export const releaseBounty = (u: number, id: number) => {
     "UPDATE bounties SET status = 'open', claimant_id = NULL, claimed_at = NULL, delivery_note = NULL, delivered_at = NULL WHERE id = ?",
     id,
   );
+  saveDb();
   notify(b.poster_id, u, id, { event: "released", title: b.title, reward: b.reward });
   return getBounty(id);
 };
@@ -194,6 +196,7 @@ export const rejectBounty = (u: number, id: number) => {
     "UPDATE bounties SET status = 'claimed', delivery_note = NULL, delivered_at = NULL WHERE id = ?",
     id,
   );
+  saveDb();
   notify(b.claimant_id, u, id, { event: "rejected", title: b.title, reward: b.reward });
   return getBounty(id);
 };

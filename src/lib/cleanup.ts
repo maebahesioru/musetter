@@ -1,58 +1,52 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { one, rows, run, saveDb, val, type Row } from "./db";
+import { one, rows, run, saveDb, tx, val } from "./db";
 import { refundActiveBets } from "./models/wallet";
 import { safeDecodeURIComponent } from "./utils/decode";
 
-const uploadRel = (v: unknown) => {
-  if (typeof v !== "string") return;
-  let p = v.trim();
+const uploadRel = (url: string) => {
+  let p = url.trim();
   if (/^https?:\/\//i.test(p))
     try {
       p = new URL(p).pathname;
     } catch {
-      return;
+      return "";
     }
   const rel = safeDecodeURIComponent(
       p.split(/[?#]/)[0].match(/^(?:\/api)?\/uploads\/([^]+)$/)?.[1] ?? "",
     ),
     parts = rel.split("/").filter((s) => s && s !== ".");
-  return /[\\\0]/.test(rel) || parts.includes("..") ? undefined : parts.join("/");
+  return /[\\\0]/.test(rel) || parts.includes("..") ? "" : parts.join("/");
 };
+const uploadRels = (list: unknown) =>
+  typeof list === "string" ? list.split(",").map(uploadRel) : [];
 const COLUMNS =
   "posts.image_url comments.image_url comment_replies.image_url drafts.image_url users.avatar_url users.header_url messages.image_url conversations.group_avatar_url lists.cover_image_url ads.image_url"
     .split(" ")
     .map((c) => c.split("."));
-const isReferenced = (url: string, rel: string) => {
-  const encoded = rel.split("/").map(encodeURIComponent).join("/");
-  return [url, ...[rel, encoded].flatMap((r) => ["/api/uploads/" + r, "/uploads/" + r])].some(
-    (v) => {
-      const e = v.replace(/[\\%_]/g, "\\$&"),
-        like = [e + ",%", `%,${e},%`, "%" + e, `%${e}?%`];
-      return COLUMNS.some(([t, c]) =>
-        val(
-          `SELECT 1 FROM ${t} WHERE ${like.map(() => c + " LIKE ? ESCAPE '\\'").join(" OR ")} LIMIT 1`,
-          ...like,
-        ),
-      );
-    },
-  );
+export const deleteUnusedUploads = (lists: Iterable<unknown>) => {
+  const unused = new Set([...lists].flatMap(uploadRels));
+  unused.delete("");
+  if (!unused.size) return;
+  for (const [t, c] of COLUMNS)
+    for (const { list } of rows(`SELECT ${c} list FROM ${t} WHERE ${c} LIKE '%uploads/%'`))
+      for (const rel of uploadRels(list)) unused.delete(rel);
+  let freed = false;
+  for (const rel of unused) {
+    const file = (root: string) => path.join(process.cwd(), root, "uploads", rel);
+    for (const root of ["data", "public"])
+      try {
+        fs.unlinkSync(file(root));
+      } catch {}
+    if (!fs.existsSync(file("data")))
+      freed = !!val("DELETE FROM upload_files WHERE path = ? RETURNING 1", rel) || freed;
+  }
+  try {
+    if (freed) saveDb();
+  } catch {}
 };
-export const deleteUploadIfUnused = (url: unknown) => {
-  const rel = uploadRel(url);
-  if (!rel || isReferenced(url as string, rel)) return;
-  const file = (root: string) => path.join(process.cwd(), root, "uploads", rel);
-  for (const root of ["data", "public"])
-    try {
-      fs.unlinkSync(file(root));
-    } catch {}
-  if (!fs.existsSync(file("data")))
-    try {
-      run("DELETE FROM upload_files WHERE path = ?", rel);
-      saveDb();
-    } catch {}
-};
+export const deleteUploadIfUnused = (list: unknown) => deleteUnusedUploads([list]);
 
 type Condition = [table: string, where: string];
 const deleteRows = (id: number, ...conditions: Condition[]) => {
@@ -96,6 +90,37 @@ const RELATIONS: Condition[] = [
 ];
 const ORPHANS = "NOT IN (SELECT conversation_id FROM conversation_participants)";
 
+const leaveCounts = (u: number) => {
+  for (const [parent, key, by, table, count] of [
+    ["posts", "post_id", "user_id", "likes", "likes_count"],
+    ["posts", "post_id", "user_id", "dislikes", "dislikes_count"],
+    ["posts", "post_id", "user_id", "retweets", "retweets_count"],
+    ["posts", "post_id", "viewer_user_id", "post_views", "views_count"],
+    ["posts", "post_id", "user_id", "comments", "comments_count"],
+    ["comments", "comment_id", "user_id", "comment_likes", "likes_count"],
+    ["comments", "comment_id", "user_id", "comment_dislikes", "dislikes_count"],
+    ["comments", "comment_id", "user_id", "comment_retweets", "retweets_count"],
+    ["poll_options", "option_id", "user_id", "poll_votes", "votes_count"],
+  ])
+    run(
+      `UPDATE ${parent} SET ${count} = MAX(${count} - (SELECT COUNT(*) FROM ${table} t WHERE t.${key} = ${parent}.id AND t.${by} = ?1), 0) WHERE id IN (SELECT ${key} FROM ${table} WHERE ${by} = ?1)`,
+      u,
+    );
+};
+const leaveBounties = (u: number) => {
+  run("DELETE FROM bounties WHERE poster_id = ?", u);
+  run(
+    "UPDATE bounties SET status = 'open', claimant_id = NULL, claimed_at = NULL, delivery_note = NULL, delivered_at = NULL WHERE claimant_id = ? AND status IN ('claimed', 'delivered')",
+    u,
+  );
+  clearColumn(u, "bounties", "claimant_id");
+};
+const leaveViews = (u: number) => {
+  try {
+    run("DELETE FROM view_sessions WHERE user_id = ?", u);
+  } catch {}
+};
+
 export const uploadsOf = (u: number): Set<string> =>
   new Set(
     rows(
@@ -103,62 +128,91 @@ export const uploadsOf = (u: number): Set<string> =>
       u,
     ).flatMap((r) => r.u?.split(",").map((s: string) => s.trim()) ?? []),
   );
+const unlinkPosts = (id: number, posts: string) => {
+  for (const [table, column] of [
+    ["tips", "post_id"],
+    ["transactions", "related_post_id"],
+    ["reports", "reported_post_id"],
+    ["posts", "quote_post_id"],
+  ])
+    run(`UPDATE ${table} SET ${column} = NULL WHERE ${column} ${posts}`, id);
+};
+export const purgeConversations = (which: string) => {
+  run(
+    `DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id ${which})`,
+  );
+  const messages = rows(`DELETE FROM messages WHERE conversation_id ${which} RETURNING image_url`);
+  run("DELETE FROM conversation_participants WHERE conversation_id " + which);
+  run("DELETE FROM conversations WHERE id " + which);
+  return messages.map((m) => m.image_url);
+};
 export const deleteUserCascade = (u: number) => {
   const urls = uploadsOf(u);
-  refundActiveBets("post_id IN " + POSTS, u, u, "アカウント削除");
-  clearColumn(u, "transactions", "related_user_id");
-  clearColumn(u, "handle_listings", "buyer_id");
-  deleteRows(
-    u,
-    ["poll_votes", `poll_id IN ${POLLS} OR ${OWN}`],
-    ["poll_options", "poll_id IN " + POLLS],
-    ["polls", "post_id IN " + POSTS],
-    ["post_edit_history", "post_id IN " + POSTS],
-    ["post_views", `post_id IN ${POSTS} OR viewer_user_id = ?1`],
-    ...where(`post_id IN ${POSTS} OR ${OWN}`, "likes", "dislikes", "retweets", "bookmarks", "bets"),
-    ...where(`comment_id IN ${COMMENTS} OR ${OWN}`, ...COMMENT_TABLES),
-    ["comments", `${OWN} OR post_id IN ${POSTS}`],
-    ...where(`list_id IN ${LISTS} OR ${OWN}`, "list_members", "list_followers", "list_pins"),
-    ["message_reactions", `${OWN} OR message_id IN ${MESSAGES}`],
-    ["messages", "sender_id = ?1"],
-    ...RELATIONS,
-    ...where(
-      OWN,
-      "hashtag_follows",
-      "lists",
-      "conversation_participants",
-      "idempotency_keys",
-      "ad_clicks",
-      "transactions",
-      "wallets",
-      "daily_bonuses",
-      "subscriptions",
-      "ads",
-      "bookmark_folders",
-      "drafts",
-      "search_history",
-      "notification_settings",
-      "push_subscriptions",
-      "sessions",
-      "login_history",
-      "oauth_accounts",
-      "user_verifications",
-      "upload_files",
-      "ai_token_claims",
-      "ai_tokens",
-      "posts",
-    ),
-    ["users", "id = ?1"],
-  );
-  run("DELETE FROM conversations WHERE id " + ORPHANS);
-  try {
-    run("DELETE FROM view_sessions WHERE user_id = ?", u);
-  } catch {}
+  tx(() => {
+    refundActiveBets("post_id IN " + POSTS, u, u, "アカウント削除");
+    leaveCounts(u);
+    leaveBounties(u);
+    unlinkPosts(u, "IN " + POSTS);
+    clearColumn(u, "transactions", "related_user_id");
+    clearColumn(u, "handle_listings", "buyer_id");
+    deleteRows(
+      u,
+      ["notifications", `post_id IN ${POSTS} OR comment_id IN ${COMMENTS}`],
+      ["poll_votes", `poll_id IN ${POLLS} OR ${OWN}`],
+      ["poll_options", "poll_id IN " + POLLS],
+      ["polls", "post_id IN " + POSTS],
+      ["post_edit_history", "post_id IN " + POSTS],
+      ["post_views", `post_id IN ${POSTS} OR viewer_user_id = ?1`],
+      ...where(
+        `post_id IN ${POSTS} OR ${OWN}`,
+        "likes",
+        "dislikes",
+        "retweets",
+        "bookmarks",
+        "bets",
+      ),
+      ...where(`comment_id IN ${COMMENTS} OR ${OWN}`, ...COMMENT_TABLES),
+      ["comments", `${OWN} OR post_id IN ${POSTS}`],
+      ...where(`list_id IN ${LISTS} OR ${OWN}`, "list_members", "list_followers", "list_pins"),
+      ["message_reactions", `${OWN} OR message_id IN ${MESSAGES}`],
+      ["messages", "sender_id = ?1"],
+      ...RELATIONS,
+      ...where(
+        OWN,
+        "hashtag_follows",
+        "lists",
+        "conversation_participants",
+        "idempotency_keys",
+        "ad_clicks",
+        "transactions",
+        "wallets",
+        "daily_bonuses",
+        "subscriptions",
+        "ads",
+        "bookmark_folders",
+        "drafts",
+        "search_history",
+        "notification_settings",
+        "push_subscriptions",
+        "sessions",
+        "login_history",
+        "oauth_accounts",
+        "user_verifications",
+        "upload_files",
+        "ai_token_claims",
+        "ai_tokens",
+        "posts",
+      ),
+      ["users", "id = ?1"],
+    );
+    for (const url of purgeConversations(ORPHANS)) urls.add(url);
+    leaveViews(u);
+  });
   saveDb();
-  for (const url of urls) deleteUploadIfUnused(url);
+  deleteUnusedUploads(urls);
 };
 
-export const purgePostChildren = (id: number) => {
+const purgePostChildren = (id: number) => {
   const comments = "(SELECT id FROM comments WHERE post_id = ?1)",
     polls = "(SELECT id FROM polls WHERE post_id = ?1)";
   deleteRows(
@@ -177,10 +231,7 @@ export const purgePostChildren = (id: number) => {
     ),
   );
   refundActiveBets("post_id = ?", id);
-  clearColumn(id, "tips", "post_id");
-  clearColumn(id, "transactions", "related_post_id");
-  clearColumn(id, "reports", "reported_post_id");
-  clearColumn(id, "posts", "quote_post_id");
+  unlinkPosts(id, "= ?");
   deleteRows(
     id,
     ["poll_votes", "poll_id IN " + polls],
@@ -188,26 +239,43 @@ export const purgePostChildren = (id: number) => {
     ["polls", "post_id = ?1"],
   );
 };
+const commentMedia = (comments: string) =>
+  `SELECT image_url u FROM comments WHERE ${comments} UNION ALL SELECT image_url FROM comment_replies WHERE comment_id IN (SELECT id FROM comments WHERE ${comments})`;
+const erase = (id: number, media: string, remove: () => void) => {
+  const urls = rows(media, id);
+  tx(remove);
+  saveDb();
+  deleteUnusedUploads(urls.map((r) => r.u));
+};
+export const deletePost = (id: number) =>
+  erase(
+    id,
+    `SELECT image_url u FROM posts WHERE id = ?1 UNION ALL ${commentMedia("post_id = ?1")}`,
+    () => {
+      purgePostChildren(id);
+      run("DELETE FROM posts WHERE id = ?", id);
+    },
+  );
+export const deleteComment = (id: number, post: number) =>
+  erase(id, commentMedia("id = ?1"), () => {
+    deleteRows(id, ...where("comment_id = ?1", ...COMMENT_TABLES, "notifications"), [
+      "comments",
+      "id = ?1",
+    ]);
+    run("UPDATE posts SET comments_count = MAX(comments_count - 1, 0) WHERE id = ?", post);
+  });
 
 export const purgeUserData = (u: number) => {
   const media = Object.values(
-    one("SELECT avatar_url, header_url FROM users WHERE id = ?", u) ?? {},
-  );
-  run("UPDATE users SET avatar_url = NULL, header_url = NULL WHERE id = ?", u);
-  const decrement = (parent: string, key: string, by: string, table: string, count: string) =>
-    run(
-      `UPDATE ${parent} SET ${count} = MAX(${count} - (SELECT COUNT(*) FROM ${table} t WHERE t.${key} = ${parent}.id AND t.${by} = ?1), 0) WHERE id IN (SELECT ${key} FROM ${table} WHERE ${by} = ?1)`,
+      one("SELECT avatar_url, header_url FROM users WHERE id = ?", u) ?? {},
+    ),
+    rooms = rows(
+      "SELECT conversation_id id FROM conversation_participants WHERE user_id = ?",
       u,
-    );
-  decrement("posts", "post_id", "user_id", "likes", "likes_count");
-  decrement("posts", "post_id", "user_id", "dislikes", "dislikes_count");
-  decrement("posts", "post_id", "user_id", "retweets", "retweets_count");
-  decrement("posts", "post_id", "viewer_user_id", "post_views", "views_count");
-  decrement("posts", "post_id", "user_id", "comments", "comments_count");
-  decrement("comments", "comment_id", "user_id", "comment_likes", "likes_count");
-  decrement("comments", "comment_id", "user_id", "comment_dislikes", "dislikes_count");
-  decrement("comments", "comment_id", "user_id", "comment_retweets", "retweets_count");
-  decrement("poll_options", "option_id", "user_id", "poll_votes", "votes_count");
+    ).map((r) => r.id);
+  run("UPDATE users SET avatar_url = NULL, header_url = NULL WHERE id = ?", u);
+  leaveCounts(u);
+  leaveBounties(u);
   clearColumn(u, "transactions", "related_user_id");
   clearColumn(u, "handle_listings", "buyer_id");
   deleteRows(
@@ -245,19 +313,15 @@ export const purgeUserData = (u: number) => {
       "idempotency_keys",
       "ad_clicks",
       "transactions",
+      "ai_token_claims",
+      "ai_tokens",
     ),
   );
-  for (const conversations of [
+  leaveViews(u);
+  const images = [
     ORPHANS,
-    "IN (SELECT c.id FROM conversations c WHERE (SELECT COUNT(*) FROM conversation_participants p WHERE p.conversation_id = c.id) < 2)",
-  ])
-    for (const sql of [
-      "message_reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id %)",
-      "messages WHERE conversation_id %",
-      "conversation_participants WHERE conversation_id %",
-      "conversations WHERE id %",
-    ])
-      run("DELETE FROM " + sql.replace("%", conversations));
+    `IN (SELECT c.id FROM conversations c WHERE c.id IN (${rooms}) AND (SELECT COUNT(*) FROM conversation_participants p WHERE p.conversation_id = c.id) < 2)`,
+  ].flatMap(purgeConversations);
   for (const p of rows("SELECT id FROM posts WHERE user_id = ?", u)) purgePostChildren(p.id);
   deleteRows(
     u,
@@ -268,5 +332,5 @@ export const purgeUserData = (u: number) => {
     ),
     ...where(OWN, "comments", "posts"),
   );
-  for (const url of media) deleteUploadIfUnused(url);
+  deleteUnusedUploads([...media, ...images]);
 };

@@ -1,7 +1,7 @@
-import { act, limit, need, type In } from "@/lib/human";
 import { idemKey } from "@/lib/idempotency";
 import { createNotification } from "@/lib/models/notification";
 import { sendCoins } from "@/lib/models/wallet";
+import { act, limit, need, type In } from "@/lib/open";
 import { isBlockedBetween } from "@/lib/privacy";
 
 export const send = (

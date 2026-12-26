@@ -55,12 +55,12 @@ export const GET = read(120, (u, q) => {
 });
 
 export const POST = ai("write", 60, (u, b) => {
-  const read = "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND ",
+  const sql = "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND ",
     ids = Array.isArray(b.ids)
       ? b.ids.filter((v) => typeof v === "number" && v > 0).slice(0, 200)
       : [];
-  if (b.all === true) run(read + "is_read = 0", u);
-  else if (ids.length) run(`${read}id IN (${marks(ids)})`, u, ...ids);
+  if (b.all === true) run(sql + "is_read = 0", u);
+  else if (ids.length) run(`${sql}id IN (${marks(ids)})`, u, ...ids);
   saveDb();
   invalidateUnreadCache(u);
   return { unread_count: getUnreadCount(u) };

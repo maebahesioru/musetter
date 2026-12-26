@@ -1,4 +1,4 @@
-import { act, fail, need, run, saveDb, val } from "@/lib/human";
+import { act, fail, need, run, saveDb, val } from "@/lib/open";
 import { validateId } from "@/lib/queryParams";
 
 export const PATCH = act("Update bookmark folder error:", (u, { folderId = null }, { p }) => {

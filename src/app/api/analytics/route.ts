@@ -1,4 +1,4 @@
-import { api, one, page, rows, self } from "@/lib/human";
+import { api, one, page, rows, self } from "@/lib/open";
 import { toDbFormat } from "@/lib/utils/date";
 
 export const GET = api(

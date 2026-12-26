@@ -1,5 +1,11 @@
 import { db, run, saveDb } from "../db";
 
+export const recordVerification = (u: number, verified: boolean) => {
+  if (!verified) return run("DELETE FROM user_verifications WHERE user_id = ?", u);
+  run("INSERT OR IGNORE INTO user_verifications (user_id) VALUES (?)", u);
+  run("UPDATE user_verifications SET expires_at = NULL WHERE user_id = ?", u);
+};
+
 let last = 0;
 export const expireStaleBlueBadges = () => {
   if (Date.now() - last < 60000) return 0;

@@ -81,9 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const res = await fetch("/api/users/" + userId);
           if (res.ok) {
-            const { id, username, display_name, avatar_url } = await res.json();
-            setUser({ id, username });
-            Object.assign(localStorage, { username, displayName: display_name || username });
+            const { id, username: name, display_name, avatar_url } = await res.json();
+            setUser({ id, username: name });
+            Object.assign(localStorage, { username: name, displayName: display_name || name });
             if (avatar_url) {
               localStorage.avatarUrl = avatar_url;
               sessionStorage.user_avatar = avatar_url;

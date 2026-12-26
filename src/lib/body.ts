@@ -11,7 +11,7 @@ export const readBytes = async (r: Request | Response, max: number) => {
   return Buffer.concat(chunks);
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export const readJsonSafe = async (r: Request, max = 1024 * 1024): Promise<Record<string, any>> => {
   try {
     const x = JSON.parse((await readBytes(r, max))!.toString("utf8"));

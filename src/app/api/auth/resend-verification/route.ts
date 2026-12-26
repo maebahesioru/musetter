@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { isMailConfigured, sendVerificationEmail } from "@/lib/email";
-import { api, input, limit, need, one, run, saveDb, str } from "@/lib/human";
+import { api, input, limit, need, one, run, saveDb, str } from "@/lib/open";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 

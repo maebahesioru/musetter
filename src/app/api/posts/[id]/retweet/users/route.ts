@@ -1,4 +1,4 @@
-import { api, me, need, page, rows } from "@/lib/human";
+import { api, me, need, page, rows } from "@/lib/open";
 import { canInteractWithPost, getViewerId } from "@/lib/privacy";
 
 import { idOf, mine } from "../../history";

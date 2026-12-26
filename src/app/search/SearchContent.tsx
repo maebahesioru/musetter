@@ -49,26 +49,26 @@ export default function SearchContent({ q: query }: { q: string }) {
       }
     };
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setInput(query);
+    setLoading(!!query);
     if (!query) return;
+    let live = true;
     (async () => {
-      setLoading(true);
+      let found;
       try {
-        const { userId } = localStorage,
-          d = await getJson(
-            `/api/search?q=${encodeURIComponent(query)}&type=${tab}${userId ? "&userId=" + userId : ""}`,
-            { headers: authHeaders() },
-          );
-        if (d) {
-          setUsers(d.users);
-          setPosts(d.posts);
-        }
+        const { userId } = localStorage;
+        found = await getJson(
+          `/api/search?q=${encodeURIComponent(query)}&type=${tab}${userId ? "&userId=" + userId : ""}`,
+          { headers: authHeaders() },
+        );
       } catch (error) {
         console.error("Search error:", error);
-      } finally {
-        setLoading(false);
       }
+      if (!live) return;
+      setUsers(found?.users ?? []);
+      setPosts(found?.posts ?? []);
+      setLoading(false);
     })();
     (async () => {
       if (!localStorage.userId) return;
@@ -79,6 +79,9 @@ export default function SearchContent({ q: query }: { q: string }) {
         console.error("Failed to save search history:", e);
       }
     })();
+    return () => {
+      live = false;
+    };
   }, [query, tab]);
   useEffect(() => {
     loadHistory();

@@ -6,13 +6,13 @@ import { containsHashtag, containsMention, normalizeSearchText } from "@/lib/sea
 const scan = (
   sql: string,
   args: (string | number)[],
-  read: typeof rows,
+  select: typeof rows,
   count: number,
   match: (r: Row) => unknown,
 ) => {
   const found: Row[] = [];
   for (let i = 0; found.length < count; i += 5000) {
-    const batch = read(sql + " LIMIT 5000 OFFSET ?", ...args, i);
+    const batch = select(sql + " LIMIT 5000 OFFSET ?", ...args, i);
     found.push(...batch.filter(match));
     if (batch.length < 5000) break;
   }

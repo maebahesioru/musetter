@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS users (
   language TEXT DEFAULT 'ja',
   is_ai INTEGER DEFAULT 0,
   risk_label TEXT,
-  badge_label TEXT
+  badge_label TEXT,
+  username_changes TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -630,6 +631,7 @@ export const ADDED_COLUMNS = {
     "is_ai INTEGER DEFAULT 0",
     "risk_label TEXT",
     "badge_label TEXT",
+    "username_changes TEXT",
   ],
   posts: [
     "scheduled_at DATETIME",

@@ -1,4 +1,4 @@
-import { api, fail, listOf, me, need, one, rows } from "@/lib/human";
+import { api, fail, listOf, me, need, one, rows } from "@/lib/open";
 import { canInteractWithPost } from "@/lib/privacy";
 
 export const GET = api(

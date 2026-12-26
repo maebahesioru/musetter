@@ -9,8 +9,23 @@ permissions:
   contents: read
 
 jobs:
-  typecheck:
+  check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: typecheck
+            run: pnpm exec tsc --noEmit
+          - name: lint
+            run: pnpm lint
+          - name: format
+            run: pnpm format:check
+          - name: knip
+            run: pnpm knip
+          - name: test
+            run: pnpm test
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -21,18 +36,4 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec tsc --noEmit
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 10
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+      - run: ${{ matrix.run }}

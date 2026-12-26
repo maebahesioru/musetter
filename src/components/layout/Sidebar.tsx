@@ -55,7 +55,7 @@ export function Sidebar() {
   useEffect(() => {
     const { userId, username, displayName } = localStorage;
     if (userId && username)
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // oxlint-disable-next-line react/set-state-in-effect
       setUser({
         displayName: displayName || username,
         username,
@@ -77,10 +77,10 @@ export function Sidebar() {
     getJson("/api/ai/me")
       .then((d) => {
         if (!d?.user) return;
-        const { id, username, display_name: displayName, avatar_url: avatar } = d.user;
-        setUser({ displayName, username, avatar });
+        const { id, username: name, display_name: shown, avatar_url: avatar } = d.user;
+        setUser({ displayName: shown, username: name, avatar });
         setNotices(d.unread_notifications || 0);
-        Object.assign(localStorage, { userId: id, username, displayName });
+        Object.assign(localStorage, { userId: id, username: name, displayName: shown });
         if (avatar) sessionStorage.user_avatar = avatar;
       })
       .catch(() => {});
@@ -90,30 +90,27 @@ export function Sidebar() {
       })
       .catch(() => {});
     if (!userId) return;
-    const timer = setTimeout(
-      () =>
-        Promise.all(
-          [
-            getJson("/api/users/" + userId),
-            get("notifications/unread", userId),
-            get("messages", userId),
-          ].map((p) => p.catch(() => null)),
-        ).then(([profile, notice, list]) => {
-          if (profile?.avatar_url) {
-            setUser((p) => p && { ...p, avatar: profile.avatar_url });
-            sessionStorage.user_avatar = profile.avatar_url;
-          }
-          if (notice?.count !== undefined) {
-            setNotices(notice.count);
-            sessionStorage.notif_count = JSON.stringify({
-              count: notice.count,
-              timestamp: Date.now(),
-            });
-          }
-          if (Array.isArray(list)) setMessages(unread(list));
-        }),
-      300,
-    );
+    const timer = setTimeout(async () => {
+      const [profile, notice, list] = await Promise.all(
+        [
+          getJson("/api/users/" + userId),
+          get("notifications/unread", userId),
+          get("messages", userId),
+        ].map((p) => p.catch(() => null)),
+      );
+      if (profile?.avatar_url) {
+        setUser((p) => p && { ...p, avatar: profile.avatar_url });
+        sessionStorage.user_avatar = profile.avatar_url;
+      }
+      if (notice?.count !== undefined) {
+        setNotices(notice.count);
+        sessionStorage.notif_count = JSON.stringify({
+          count: notice.count,
+          timestamp: Date.now(),
+        });
+      }
+      if (Array.isArray(list)) setMessages(unread(list));
+    }, 300);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {

@@ -1,4 +1,5 @@
-import { ai, made, need, num, page, read, saveDb, val } from "@/lib/ai";
+import { ai, fail, made, need, num, one, page, read, saveDb, val } from "@/lib/ai";
+import { deleteUploadIfUnused } from "@/lib/cleanup";
 import { createNotification, notifyMentions } from "@/lib/models/notification";
 import { canInteractWithComment } from "@/lib/privacy";
 
@@ -42,17 +43,15 @@ export const DELETE = ai(
   (u, b, id) => {
     const reply_id = num(b.reply_id);
     need(reply_id, "reply_id が必要です");
-    need(
-      val(
-        "DELETE FROM comment_replies WHERE id = ? AND comment_id = ? AND user_id = ? RETURNING id",
+    const { image_url } =
+      one(
+        "DELETE FROM comment_replies WHERE id = ? AND comment_id = ? AND user_id = ? RETURNING image_url",
         reply_id,
         id,
         u,
-      ),
-      "返信が見つからないか、自分の返信ではありません",
-      404,
-    );
+      ) ?? fail("返信が見つからないか、自分の返信ではありません", 404);
     saveDb();
+    deleteUploadIfUnused(image_url);
     return { deleted: true, reply_id };
   },
   "コメント",

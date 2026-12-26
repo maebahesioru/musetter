@@ -1,5 +1,5 @@
 import { verifyAccessToken } from "@/lib/auth";
-import { api, csrf, fail, me, run, saveDbSoon, val } from "@/lib/human";
+import { api, csrf, fail, me, run, saveDbSoon, val } from "@/lib/open";
 import { parseStrictId } from "@/lib/queryParams";
 
 import { viewers } from "../../../../users/[id]/profile";

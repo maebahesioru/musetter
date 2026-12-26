@@ -1,5 +1,5 @@
 import { getClientIp } from "@/lib/auth";
-import { api, did, limit, page, rows } from "@/lib/human";
+import { api, did, limit, page, rows } from "@/lib/open";
 import { getViewerId, openSql } from "@/lib/privacy";
 import { escapeLikePattern } from "@/lib/searchText";
 

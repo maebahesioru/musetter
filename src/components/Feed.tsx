@@ -1,9 +1,9 @@
 "use client";
 
 import { ExternalLink, Megaphone } from "lucide-react";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { Avatar, NOTE, Spinner } from "@/components/base";
+import { Avatar, keyed, NOTE, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { card } from "@/components/PostCard";
 import { FeedSkeleton } from "@/components/Shell";
@@ -78,9 +78,10 @@ export function Feed() {
     [more, setMore] = useState(false),
     [page, setPage] = useState(1),
     [mirror, setMirror] = useState(true),
-    [turn, setTurn] = useState(0);
+    [turn, setTurn] = useState(0),
+    latest = useRef(0);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setMirror(localStorage.showMirrorPosts !== "false");
     const timer = setTimeout(() => {
       const load = () => {
@@ -94,7 +95,9 @@ export function Feed() {
     return () => clearTimeout(timer);
   }, []);
   const load = async (n: number) => {
-      const first = n === 1;
+      const first = n === 1,
+        run = first ? ++latest.current : latest.current;
+      setPage(n);
       (first ? setLoading : setMore)(true);
       try {
         const { userId } = localStorage,
@@ -121,6 +124,7 @@ export function Feed() {
             },
           ),
           data = await res.json();
+        if (run !== latest.current) return;
         if (data.error) {
           console.error("API error:", data.error);
           if (first) setPosts([]);
@@ -143,39 +147,34 @@ export function Feed() {
         );
       } catch (error) {
         console.error("Failed to fetch posts:", error);
-        if (first) setPosts([]);
+        if (first && run === latest.current) setPosts([]);
       } finally {
-        setLoading(false);
-        setMore(false);
+        if (run === latest.current) {
+          setLoading(false);
+          setMore(false);
+        }
       }
     },
-    reload = () => {
-      load(1);
-    };
+    reload = () => setTurn((n) => n + 1),
+    restart = useEffectEvent(() => load(1)),
+    next = useEffectEvent(() => {
+      if (!more && !loading) load(page + 1);
+    });
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPage(1);
-    load(1);
+    restart();
   }, [turn, tab, mirror]);
-  const live = useRef({ page, busy: true, load });
-  useEffect(() => {
-    live.current = { page, busy: more || loading, load };
-  });
   useEffect(() => {
     const focus = () => {
         if (!localStorage.profileUpdated) return;
         localStorage.removeItem("profileUpdated");
-        live.current.load(1);
+        restart();
       },
       storage = (e: StorageEvent) => {
-        if (e.key === "profileUpdated" && e.newValue) live.current.load(1);
+        if (e.key === "profileUpdated" && e.newValue) restart();
       },
       scroll = () => {
-        const { scrollTop, scrollHeight } = document.documentElement,
-          { page, busy, load } = live.current;
-        if (busy || (window.scrollY || scrollTop) + window.innerHeight < scrollHeight - 300) return;
-        setPage(page + 1);
-        load(page + 1);
+        const { scrollTop, scrollHeight } = document.documentElement;
+        if ((window.scrollY || scrollTop) + window.innerHeight >= scrollHeight - 300) next();
       };
     window.addEventListener("storage", storage);
     window.addEventListener("focus", focus);
@@ -207,7 +206,7 @@ export function Feed() {
                 type="button"
                 onClick={() => {
                   if (!on) return setTab(k);
-                  setTurn(turn + 1);
+                  reload();
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 className="relative flex h-14 flex-1 items-center justify-center hover:bg-secondary/50 transition-colors"
@@ -250,8 +249,8 @@ export function Feed() {
           </div>
         ) : (
           <>
-            {posts.map((p, i) => (
-              <div key={`${i}-${keyOf(p)}`}>
+            {keyed(posts, keyOf).map(([key, p], i) => (
+              <div key={key}>
                 {card(p, { onDelete: reload })}
                 {ads.length > 0 && i % 5 === 4 && i < posts.length - 1 && (
                   <AdCard ad={ads[Math.floor(i / 5) % ads.length]} />

@@ -11,6 +11,15 @@ export const ITEM =
   "flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]";
 export const NOTE = "p-8 text-center text-muted-foreground";
 export const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+export const keyed = <T,>(items: readonly T[], keyOf: (x: T) => unknown) => {
+  const seen = new Map<unknown, number>();
+  return items.map((x) => {
+    const id = keyOf(x),
+      n = (seen.get(id) ?? 0) + 1;
+    seen.set(id, n);
+    return [`${id}#${n}`, x] as const;
+  });
+};
 
 export const Avatar = ({
   src,

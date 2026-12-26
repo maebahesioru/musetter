@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { logAudit } from "@/lib/audit";
 import { endSessions, getClientIp, refreshSession, verifyAccessToken } from "@/lib/auth";
-import { api, csrf } from "@/lib/human";
+import { api, csrf } from "@/lib/open";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
 const bye = (r: NextRequest, action: string, details: string, message: string, userId?: number) => {

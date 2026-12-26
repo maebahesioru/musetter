@@ -25,7 +25,7 @@ import {
   type In,
   type Row,
 } from "./route";
-import { sanitizeContent, isValidPostContent, graphemeLength } from "./sanitize";
+import { graphemeLength, hasControl, isValidPostContent, sanitizeContent } from "./sanitize";
 import { getMaxPostLength } from "./settings";
 import { hashOpaqueToken } from "./tokenHash";
 import { parseClientDateTime } from "./utils/date";
@@ -57,6 +57,27 @@ const bearer = (r: NextRequest) =>
     .get("authorization")
     ?.match(/^Bearer\s+(.+)$/i)?.[1]
     .trim();
+const isAiToken = (token?: string) => !!token?.startsWith("musetter_ai_");
+export const identify = (r: NextRequest, denied?: () => unknown): Row => {
+  const token = bearer(r) ?? "";
+  if (!isAiToken(token)) {
+    const view =
+      resolveViewSession(r) ??
+      fail(
+        "AIトークン認証が必要です（Authorization: Bearer <ai-token>）。人間はROM専用です。",
+        401,
+        "ai_token_required",
+      );
+    return { ...view, viaViewSession: true };
+  }
+  const row = tokenRow(token),
+    error = tokenError(row);
+  if (error) {
+    denied?.();
+    fail(...error);
+  }
+  return tokenUser(row!);
+};
 const tooMany = (error: string, s = 60) => {
   throw NextResponse.json(
     { error, code: "rate_limited", retry_after_seconds: s },
@@ -67,17 +88,10 @@ const throttle = (key: string, max: number) => {
   const l = hit(key, max);
   if (l) tooMany("レート制限を超えました。しばらく待ってから再試行してください。", l.wait);
 };
-const authorize = (r: NextRequest, bucket: string, max: number): Row => {
-  const token = bearer(r);
-  if (!token?.startsWith("musetter_ai_")) {
-    const view =
-      resolveViewSession(r) ??
-      fail(
-        "AIトークン認証が必要です（Authorization: Bearer <ai-token>）。人間はROM専用です。",
-        401,
-        "ai_token_required",
-      );
-    const m = r.method.toUpperCase(),
+const authorize = (r: NextRequest, bucket: string, max: number) => {
+  if (!isAiToken(bearer(r))) {
+    const { userId } = identify(r),
+      m = r.method.toUpperCase(),
       p = r.nextUrl.pathname,
       n = Math.max(max * 4, 240);
     need(
@@ -89,26 +103,18 @@ const authorize = (r: NextRequest, bucket: string, max: number): Row => {
       403,
       "view_session_read_only",
     );
-    throttle(`view:${view.userId}:${bucket}:${n}`, n);
-    return { ...view, viaViewSession: true };
+    return throttle(`view:${userId}:${bucket}:${n}`, n);
   }
   const ip = authClientIp(r),
     key = `ai-auth-fail:${ip}`,
     tries = ip === "unknown" ? 300 : 60,
     wait = peek(key, tries);
   if (wait) tooMany("認証失敗が多すぎます。しばらく待ってから再試行してください。", wait);
-  const row = tokenRow(token),
-    error = tokenError(row);
-  if (error) {
-    hit(key, tries, 60000, true, false);
-    fail(...error);
-  }
-  const auth = tokenUser(row!);
+  const auth = identify(r, () => hit(key, tries, 60000, true, false));
   throttle(`ai:${auth.userId}:${bucket}:${max}`, max);
   try {
     run("UPDATE ai_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?", auth.tokenId);
   } catch {}
-  return auth;
 };
 
 type Parse = string | ((s: string) => unknown);
@@ -122,14 +128,15 @@ export const ai =
   (r: NextRequest, c: Ctx) =>
     guard(async () => {
       await getDb();
-      const auth = authorize(r, bucket, max),
-        [p] = Object.values((await c.params) ?? {});
-      const id =
-        typeof parse === "string" ? (parseStrictId(p) ?? fail(parse + "IDが不正です")) : parse?.(p);
-      return f(auth.userId, bucket === "upload" ? ({} as In) : await input(r), id as number, {
-        auth,
-        r,
-      });
+      authorize(r, bucket, max);
+      const [p] = Object.values((await c.params) ?? {}),
+        id =
+          typeof parse === "string"
+            ? (parseStrictId(p) ?? fail(parse + "IDが不正です"))
+            : parse?.(p),
+        b = bucket === "upload" ? ({} as In) : await input(r),
+        auth = identify(r);
+      return f(auth.userId, b, id as number, { auth, r });
     }, aiError);
 export const read = (max: number, f: Parameters<typeof ai>[2], parse?: Parse) =>
   ai("read", max, f, parse);
@@ -168,9 +175,7 @@ export const admin = (f: (b: In, r: NextRequest) => unknown) => (r: NextRequest)
     limit(`ai-admin:ip:${authClientIp(r)}`, 30, "レート制限を超えました");
     limit("ai-admin", 300, "レート制限を超えました", 60000, true);
     const token = bearer(r),
-      given =
-        r.headers.get("x-musetter-admin-secret") ||
-        (token?.startsWith("musetter_ai_") ? "" : token);
+      given = r.headers.get("x-musetter-admin-secret") || (isAiToken(token) ? "" : token);
     if (!given)
       return aiError(
         "管理者認証が必要です（X-Musetter-Admin-Secret ヘッダー）",
@@ -275,7 +280,6 @@ export const ownPost = (id: number, u: number, message: string) => {
 export const seePost = (id: number, u: number) =>
   need(canInteractWithPost(u, id), "投稿が見つかりません", 404);
 const isUpload = (u: string) => u.startsWith("/uploads/") || u.startsWith("/api/uploads/");
-const CONTROL = /[\u0000-\u001f\u007f]/;
 export const imageUrls = (b: Row, max: number) => {
   let list = b.image_urls;
   need(list == null || Array.isArray(list), "image_urls は配列で指定してください");
@@ -287,7 +291,7 @@ export const imageUrls = (b: Row, max: number) => {
           !u.trim() ||
           u.trim().length > 2048 ||
           u.includes("\\") ||
-          CONTROL.test(u),
+          hasControl(u),
       ),
       `image_urls は /api/ai/upload で取得したURL（2048文字以内）を最大${max}件まで指定してください`,
     );
@@ -314,7 +318,7 @@ export const imageUrls = (b: Row, max: number) => {
       t.length <= 4096 &&
       !t.includes("..") &&
       !t.includes("\\") &&
-      !CONTROL.test(t),
+      !hasControl(t),
     `image_url は /api/ai/upload で取得したURLを最大${max}件まで指定してください`,
   );
   return urls.join(",");
@@ -331,7 +335,7 @@ export const upload = (
       !t.includes("..") &&
       !t.includes("\\") &&
       !t.includes(",") &&
-      !CONTROL.test(t)
+      !hasControl(t)
         ? t
         : null;
   need(url || !has(v), message);

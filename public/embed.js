@@ -21,7 +21,7 @@
           if (ALLOWED_ORIGINS.includes(url.origin) || url.hostname === "localhost") {
             return url.origin;
           }
-        } catch (e) {}
+        } catch {}
       }
     }
     return "https://musetter.hikamers.app";
@@ -72,8 +72,6 @@
     }
 
     window.addEventListener("message", handleMessage);
-
-    iframe._messageHandler = handleMessage;
 
     blockquote.parentNode.replaceChild(iframe, blockquote);
   }

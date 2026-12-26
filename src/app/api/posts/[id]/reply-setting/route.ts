@@ -1,4 +1,4 @@
-import { api, claim, listOf, need, run, saveDb, val } from "@/lib/human";
+import { api, claim, listOf, need, run, saveDb, val } from "@/lib/open";
 
 import { mine, visible } from "../history";
 

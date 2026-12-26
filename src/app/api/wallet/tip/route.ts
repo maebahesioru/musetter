@@ -1,4 +1,4 @@
-import { fail, need, val } from "@/lib/human";
+import { fail, need, val } from "@/lib/open";
 import { canInteractWithPost } from "@/lib/privacy";
 
 import { send } from "../send";

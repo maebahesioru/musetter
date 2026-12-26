@@ -12,7 +12,7 @@ import {
 } from "@/lib/account";
 import { issueSession, setAuth } from "@/lib/auth";
 import { isMailConfigured, sendVerificationEmail } from "@/lib/email";
-import { apiError, getDb, guard, input, limit, need, quiet, str } from "@/lib/human";
+import { apiError, getDb, guard, input, limit, need, quiet, str } from "@/lib/open";
 import { passwordErrors } from "@/lib/passwordStrength";
 import { isReservedPath } from "@/lib/reservedRoutes";
 import { isValidDisplayName, isValidEmail, isValidUsername } from "@/lib/sanitize";

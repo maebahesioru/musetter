@@ -1,5 +1,5 @@
 import { checkPassword, getUserOwnEmail } from "@/lib/account";
-import { act, fail, limit, need, one, str } from "@/lib/human";
+import { act, fail, limit, need, one, str } from "@/lib/open";
 
 export const POST = act(
   "Password verification error:",

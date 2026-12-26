@@ -1,5 +1,5 @@
 import { verifyAccessToken } from "@/lib/auth";
-import { api, csrf, listOf, me, need, run, saveDbSoon, val } from "@/lib/human";
+import { api, csrf, listOf, me, need, run, saveDbSoon, val } from "@/lib/open";
 import { isBlockedBetween } from "@/lib/privacy";
 
 import { viewers } from "../profile";

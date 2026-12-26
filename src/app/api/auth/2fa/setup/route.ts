@@ -1,6 +1,6 @@
 import { checkPassword, userById } from "@/lib/account";
 import { logAudit } from "@/lib/audit";
-import { act, limit, need, run, saveDb, str } from "@/lib/human";
+import { act, limit, need, run, saveDb, str } from "@/lib/open";
 import { generateBackupCodes, generateSecret, protectTotpSecret, sealed } from "@/lib/totp";
 
 export const POST = act(

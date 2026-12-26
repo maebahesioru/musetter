@@ -49,14 +49,14 @@ export const POST = ai("write", 60, (u, b) => {
   }
   const most = draftLimit(u);
   need(val("SELECT COUNT(*) FROM drafts WHERE user_id = ?", u) < most, `下書きは${most}件までです`);
-  const made_ = val(
+  const added = val(
     "INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?) RETURNING id",
     u,
     content,
     image,
   );
   saveDb();
-  return made({ draft: draft(made_) });
+  return made({ draft: draft(added) });
 });
 
 export const DELETE = deleteOwned("draft_id", 60, "下書き", "drafts WHERE id = ? AND user_id = ?");

@@ -1,5 +1,4 @@
 import { COIN_REWARDS } from "@/lib/db/config";
-import { act, api, limit, me, need, page } from "@/lib/human";
 import {
   claimDailyBonus,
   getOrCreateWallet,
@@ -7,6 +6,7 @@ import {
   getWalletRanking,
   hasDailyBonusClaimed,
 } from "@/lib/models/wallet";
+import { act, api, limit, me, need, page } from "@/lib/open";
 
 export const GET = api(
   "Wallet GET error:",

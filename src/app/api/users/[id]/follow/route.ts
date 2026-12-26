@@ -1,9 +1,8 @@
-import "@/lib/crypto";
 import { verifyAccessToken } from "@/lib/auth";
-import { act, api, busy, csrf, fail, need, val } from "@/lib/human";
 import { follow, requestFollow } from "@/lib/models/follow";
 import { createNotification } from "@/lib/models/notification";
 import { rewardFollow } from "@/lib/models/wallet";
+import { act, api, busy, csrf, fail, need, val } from "@/lib/open";
 import {
   getViewerId,
   isBlockedBetween,

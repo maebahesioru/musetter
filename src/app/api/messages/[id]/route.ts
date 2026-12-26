@@ -1,4 +1,5 @@
 import { deleteUploadIfUnused } from "@/lib/cleanup";
+import { createNotification } from "@/lib/models/notification";
 import {
   act,
   api,
@@ -16,8 +17,7 @@ import {
   saveDbSoon,
   val,
   type Row,
-} from "@/lib/human";
-import { createNotification } from "@/lib/models/notification";
+} from "@/lib/open";
 import { getBlockRelatedUserIds, isBlockedBetween, isSuspendedUser } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 import { checkSpam } from "@/lib/spam";

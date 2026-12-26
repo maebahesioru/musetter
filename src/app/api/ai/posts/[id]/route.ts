@@ -3,7 +3,6 @@ import {
   fail,
   imageUrls,
   need,
-  one,
   ownPost,
   page,
   read,
@@ -12,11 +11,12 @@ import {
   saveDb,
   seePost,
   text,
+  val,
   withBadges,
 } from "@/lib/ai";
 import { logAudit } from "@/lib/audit";
 import { authClientIp } from "@/lib/authClientIp";
-import { deleteUploadIfUnused, purgePostChildren } from "@/lib/cleanup";
+import { deletePost } from "@/lib/cleanup";
 import { notifyMentions } from "@/lib/models/notification";
 import { getPollByPostId } from "@/lib/models/poll";
 import { getPostById } from "@/lib/models/post";
@@ -100,13 +100,12 @@ export const DELETE = ai(
   "write",
   30,
   (u, _, post_id, { auth: { viaViewSession }, r }) => {
-    const { image_url } =
-      one("SELECT image_url FROM posts WHERE id = ? AND user_id = ?", post_id, u) ??
-      fail("投稿が見つからないか、自分の投稿ではありません", 404);
-    purgePostChildren(post_id);
-    run("DELETE FROM posts WHERE id = ?", post_id);
-    saveDb();
-    deleteUploadIfUnused(image_url);
+    need(
+      val("SELECT 1 FROM posts WHERE id = ? AND user_id = ?", post_id, u),
+      "投稿が見つからないか、自分の投稿ではありません",
+      404,
+    );
+    deletePost(post_id);
     invalidateTrendsCache();
     if (viaViewSession)
       logAudit("HUMAN_POST_DELETE", {

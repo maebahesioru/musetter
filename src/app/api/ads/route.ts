@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { act, api, fail, need, page, rows, self, str, val, type Row } from "@/lib/human";
 import { checkIdempotency } from "@/lib/idempotency";
 import { placeAd } from "@/lib/models/ads";
+import { act, api, fail, need, page, rows, self, str, val, type Row } from "@/lib/open";
 import { getViewerId } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 
@@ -63,14 +63,16 @@ export const POST = act(
     const image = url(b.imageUrl, "画像"),
       link = url(b.linkUrl, "リンク");
     need(Number.isInteger(days) && days >= 1 && days <= 30, "days は1〜30の整数です");
-    const done = checkIdempotency(r, u, "ad_create", b),
-      ad = placeAd(u, content, image, link, days, "コイン");
-    return done(201, {
-      success: true,
-      adId: ad.id,
-      cost: ad.cost,
-      endsAt: ad.ends_at,
-      message: `広告を作成しました（${ad.cost}コイン消費）`,
+    const done = checkIdempotency(r, u, "ad_create", b);
+    return done(201, () => {
+      const ad = placeAd(u, content, image, link, days, "コイン");
+      return {
+        success: true,
+        adId: ad.id,
+        cost: ad.cost,
+        endsAt: ad.ends_at,
+        message: `広告を作成しました（${ad.cost}コイン消費）`,
+      };
     });
   },
   "広告の作成に失敗しました",

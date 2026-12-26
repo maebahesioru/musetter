@@ -35,14 +35,32 @@ type Comment = Author &
     created_at: string;
     views_count: number;
   };
+type Toggle = { want: boolean; on: boolean; n: number };
+type Headers = () => Record<string, string>;
 const settled = (r: Response) => r.ok || r.status === 400 || r.status === 404;
-const useToggle = (url: string, headers: () => Record<string, string>) => {
-  const [v, show] = useState({ want: false, on: false, n: 0 }),
+const settle = async (
+  url: string,
+  headers: Headers,
+  live: { current: Toggle },
+  set: (patch: Partial<Toggle>) => void,
+): Promise<void> => {
+  const { want, on } = live.current;
+  if (want === on) return;
+  const ok = await fetch(url, {
+    method: want ? "POST" : "DELETE",
+    headers: headers(),
+    keepalive: true,
+  }).then(settled, () => false);
+  set(ok ? { on: want, n: live.current.n + (want ? 1 : -1) } : { want: live.current.on });
+  return settle(url, headers, live, set);
+};
+const useToggle = (url: string, headers: Headers) => {
+  const [v, show] = useState<Toggle>({ want: false, on: false, n: 0 }),
     live = useRef(v),
     busy = useRef(false),
     set = useCallback(
-      (patch: Partial<typeof v>) => show((live.current = { ...live.current, ...patch })),
-      [],
+      (patch: Partial<Toggle>) => show((live.current = { ...live.current, ...patch })),
+      [show],
     );
   return [
     Math.max(0, v.n + +v.want - +v.on),
@@ -51,18 +69,7 @@ const useToggle = (url: string, headers: () => Record<string, string>) => {
       set({ want });
       if (busy.current) return;
       busy.current = true;
-      while (live.current.want !== live.current.on) {
-        const on = live.current.want;
-        set(
-          (await fetch(url, {
-            method: on ? "POST" : "DELETE",
-            headers: headers(),
-            keepalive: true,
-          }).then(settled, () => false))
-            ? { on, n: live.current.n + (on ? 1 : -1) }
-            : { want: live.current.on },
-        );
-      }
+      await settle(url, headers, live, set);
       busy.current = false;
     },
     v.want,
@@ -203,16 +210,20 @@ export default function PostDetailPage({ id }: { id: string }) {
           ].map((u) => fetch(u)),
         );
         if (me.ok) setAvatar((await me.json()).avatar_url);
-        for (const [res, k, set] of [
-          [l, "liked", setLike],
-          [m, "bookmarked", setBookmark],
-          [r, "retweeted", setRetweet],
-          [d, "disliked", setDislike],
-        ] as const)
-          if (res.ok) {
+        await Promise.all(
+          (
+            [
+              [l, "liked", setLike],
+              [m, "bookmarked", setBookmark],
+              [r, "retweeted", setRetweet],
+              [d, "disliked", setDislike],
+            ] as const
+          ).map(async ([res, k, set]) => {
+            if (!res.ok) return;
             const on = !!(await res.json())[k];
             set({ want: on, on });
-          }
+          }),
+        );
       } catch (error) {
         console.error("Failed to fetch data:", error);
       } finally {

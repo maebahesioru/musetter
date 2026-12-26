@@ -1,4 +1,4 @@
-import { api, page, rows, self } from "@/lib/human";
+import { api, page, rows, self } from "@/lib/open";
 
 export const GET = api(
   "Get login history error:",

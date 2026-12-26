@@ -1,5 +1,5 @@
-import { deleteUploadIfUnused } from "@/lib/cleanup";
-import { act, fail, listOf, need, rows, run, saveDb, val } from "@/lib/human";
+import { deleteUnusedUploads, purgeConversations } from "@/lib/cleanup";
+import { act, fail, listOf, need, run, saveDb, val } from "@/lib/open";
 
 export const POST = act(
   "Leave conversation error:",
@@ -24,24 +24,17 @@ export const POST = act(
         "SELECT 1 FROM conversation_participants WHERE conversation_id = ?",
         id,
       ),
-      images = conversationDeleted
-        ? rows("SELECT image_url FROM messages WHERE conversation_id = ?", id)
-        : [],
-      REACTIONS =
-        "DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)";
-    if (conversationDeleted)
-      for (const sql of [
-        REACTIONS,
-        "DELETE FROM messages WHERE conversation_id = ?",
-        "DELETE FROM conversations WHERE id = ?",
-      ])
-        run(sql, id);
-    else {
-      run(REACTIONS + " AND user_id = ?", id, u);
+      images = conversationDeleted ? purgeConversations("= " + id) : [];
+    if (!conversationDeleted) {
+      run(
+        "DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?) AND user_id = ?",
+        id,
+        u,
+      );
       run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", id);
     }
     saveDb();
-    for (const m of images) deleteUploadIfUnused(m.image_url);
+    deleteUnusedUploads(images);
     return { success: true, conversationDeleted };
   },
   "会話からの退出に失敗しました",

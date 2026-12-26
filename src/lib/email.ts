@@ -1,4 +1,4 @@
-import nodemailer, { type Transporter } from "nodemailer";
+import { createTransport, type Transporter } from "nodemailer";
 import { Resend } from "resend";
 
 const env = process.env,
@@ -13,7 +13,7 @@ export const isMailConfigured = () =>
 const send = async (to: string, subject: string, html: string) => {
   const mail = { from, to, subject, html };
   if (user && pass) {
-    smtp ??= nodemailer.createTransport({
+    smtp ??= createTransport({
       host: env.SMTP_HOST || "smtp.gmail.com",
       port,
       secure: port === 465,

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { Back, NOTE } from "@/components/base";
 import { avatarFrame, badgeColor, giftText, nameColor } from "@/components/decor";
@@ -93,28 +93,31 @@ export default function ProfileView({ username }: { username: string }) {
     [muted, setMuted] = useState(false),
     [blocked, setBlocked] = useState(false);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setMe(auth?.id ?? null);
     setMine(auth?.username === username);
   }, [auth, username]);
+  const viewer = useEffectEvent(() => ({
+    name: auth?.username || localStorage.username,
+    id: auth?.id || localStorage.userId,
+  }));
   useEffect(() => {
     (async () => {
       try {
         const u = await getJson("/api/users?username=" + encodeURIComponent(username));
         if (!u) return;
         setUser(u);
-        const name = auth?.username || localStorage.username,
-          id = auth?.id || localStorage.userId,
+        const { name, id } = viewer(),
           q = id ? "?currentUserId=" + id : "",
           api = "/api/users/" + u.id;
         setMine(name === username);
         if (id) setMe(parseInt(id));
-        const [follow, posts] = await Promise.all([
+        const [followRes, postsRes] = await Promise.all([
           fetch(`${api}/follow${q}`),
           fetch(`${api}/posts${q}`),
         ]);
-        if (follow.ok) setFollow(await follow.json());
-        if (posts.ok) setPosts(await posts.json());
+        if (followRes.ok) setFollow(await followRes.json());
+        if (postsRes.ok) setPosts(await postsRes.json());
         if (!id || name === username) return;
         const [mute, block] = await Promise.all(
           ["mute", "block"].map((k) =>

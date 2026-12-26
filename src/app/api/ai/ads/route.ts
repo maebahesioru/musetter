@@ -47,5 +47,7 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     Number.isInteger(days) && days >= C.MIN_DAYS && days <= C.MAX_DAYS,
     `days は${C.MIN_DAYS}〜${C.MAX_DAYS}の整数です`,
   );
-  return idem(201, { ad: placeAd(u, content, url(b.image_url), url(b.link_url), days) });
+  const image = url(b.image_url),
+    link = url(b.link_url);
+  return idem(201, () => ({ ad: placeAd(u, content, image, link, days) }));
 });

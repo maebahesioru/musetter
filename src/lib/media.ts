@@ -432,7 +432,8 @@ const webm = (b: Buffer): Size => {
         : [];
     };
   const walk = (p: number, end: number, depth: number) => {
-    while (depth < 7 && p < end && steps++ < 100000) {
+    if (depth > 6) return;
+    while (p < end && steps++ < 100000) {
       const [id, q] = vint(p, true),
         [n, from] = q ? vint(q) : [];
       if (!from) return;

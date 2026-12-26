@@ -1,7 +1,7 @@
 import { isAdmin } from "@/lib/admin";
 import { BET_CONFIG } from "@/lib/db/config";
-import { act, api, attempt, limit, me, need } from "@/lib/human";
 import { getUserBets, placeBet, settleBets } from "@/lib/models/wallet";
+import { act, api, attempt, limit, me, need } from "@/lib/open";
 import { canInteractWithPost } from "@/lib/privacy";
 
 export const POST = act(

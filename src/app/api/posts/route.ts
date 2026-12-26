@@ -13,7 +13,7 @@ import {
   stripInvisibleQuotedPosts,
 } from "@/lib/privacy";
 import { hit } from "@/lib/rateLimit";
-import { isValidPostContent, sanitizeContent } from "@/lib/sanitize";
+import { hasControl, isValidPostContent, sanitizeContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { checkSpam } from "@/lib/spam";
 import { invalidateTrendsCache } from "@/lib/trends";
@@ -22,8 +22,8 @@ import { parseClientDateTime, parseDbDate } from "@/lib/utils/date";
 const cache = new Map<string, { data: Map<number, Row>; at: number }>();
 const statuses = (v: number, ids: number[], now: number) => {
   const key = `${v}-${ids}`,
-    hit = cache.get(key);
-  if (hit && now - hit.at < 2000) return hit.data;
+    cached = cache.get(key);
+  if (cached && now - cached.at < 2000) return cached.data;
   const data = new Map(
     ids.map((id): [number, Row] => [
       id,
@@ -179,7 +179,8 @@ export const POST = act(
           urls.length <= most &&
           urls.every((x) => /^\/(api\/)?uploads\//.test(x)) &&
           t.length <= 4096 &&
-          !/\.\.|[\\\u0000-\u001f\u007f]/.test(t),
+          !/\.\.|\\/.test(t) &&
+          !hasControl(t),
         `画像は最大${most}件までです`,
       );
       image = urls.join(",");
@@ -229,7 +230,7 @@ export const POST = act(
       need(typeof b.imageAlt === "string", "画像の代替テキストが不正です");
       alt = b.imageAlt.trim();
       need(
-        alt!.length <= 1000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(alt!),
+        alt!.length <= 1000 && !hasControl(alt!.replace(/[\t\n\r]/g, "")),
         "画像の代替テキストは1000文字以内で入力してください",
       );
     }

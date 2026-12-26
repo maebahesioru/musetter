@@ -111,11 +111,18 @@ const PROVIDERS: Record<string, Provider> = {
   },
 };
 
-export const translateText = async (text: string, target: Locale, source: Locale | null) => {
-  for (const [provider, f] of Object.entries(PROVIDERS))
-    try {
-      const [translatedText, detectedSource = null] = (await f(text, target, source)) ?? [];
-      if (translatedText) return { translatedText, detectedSource, provider };
-    } catch {}
-  return null;
+type Translation = { translatedText: string; detectedSource: string | null; provider: string };
+const translateWith = async (
+  [first, ...rest]: [string, Provider][],
+  ...args: Parameters<Provider>
+): Promise<Translation | null> => {
+  if (!first) return null;
+  const [provider, f] = first;
+  try {
+    const [translatedText, detectedSource = null] = (await f(...args)) ?? [];
+    if (translatedText) return { translatedText, detectedSource, provider };
+  } catch {}
+  return translateWith(rest, ...args);
 };
+export const translateText = (...args: Parameters<Provider>) =>
+  translateWith(Object.entries(PROVIDERS), ...args);

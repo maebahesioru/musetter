@@ -1,7 +1,6 @@
-import "@/lib/crypto";
-import { act, api, busy, fail, limit, need, one, rows, run, saveDb, val } from "@/lib/human";
 import { follow, requestFollow } from "@/lib/models/follow";
 import { createNotification } from "@/lib/models/notification";
+import { act, api, busy, fail, limit, need, one, rows, run, saveDb, val } from "@/lib/open";
 import { isBlockedBetween, isPrivateUser, isSuspendedUser } from "@/lib/privacy";
 
 import { idOf, own } from "../profile";

@@ -1,6 +1,6 @@
-import { act, api, busy, did, limit, listOf, me, need, page, rows, saveDb, val } from "@/lib/human";
 import { react } from "@/lib/models/reaction";
-import { hasActiveBetOnPost } from "@/lib/models/wallet";
+import { betFreezes } from "@/lib/models/wallet";
+import { act, api, busy, did, limit, listOf, me, need, page, rows, saveDb, val } from "@/lib/open";
 import { canInteractWithPost, getViewerId } from "@/lib/privacy";
 
 import { idOf, mine } from "./history";
@@ -21,8 +21,8 @@ export const reactions = (
         need(canInteractWithPost(u, id), "この投稿には反応できません", 403);
       }
       need(
-        action !== "like" || !hasActiveBetOnPost(u, id),
-        `ベット中の投稿にはいいね${on ? "" : "を解除"}できません。ベットの確定後に操作してください。`,
+        !betFreezes(action, u, id, on),
+        `ベット中の投稿にはいいね${on && action === "like" ? "" : "を解除"}できません。ベットの確定後に操作してください。`,
         409,
       );
       const quiet = !on && action === "bookmark",

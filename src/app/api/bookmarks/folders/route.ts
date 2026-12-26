@@ -1,5 +1,5 @@
-import { api, claim, need, ok, rows, run, saveDb, self, str, val } from "@/lib/human";
 import { bookmarkFolderLimit } from "@/lib/models/shop";
+import { api, claim, need, ok, rows, run, saveDb, self, str, val } from "@/lib/open";
 
 const short = (name: string) => need(name.length <= 50, "フォルダ名は50文字以内で入力してください");
 const unique = (u: number, name: string, id = 0) =>

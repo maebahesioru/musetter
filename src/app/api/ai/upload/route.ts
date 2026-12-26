@@ -1,10 +1,11 @@
-import { ai, need, str } from "@/lib/ai";
+import { ai, identify, need, str } from "@/lib/ai";
 import { readJsonSafe } from "@/lib/body";
 import { handleUpload, UPLOAD_TYPES } from "@/lib/uploadCore";
 
 export const POST = ai("upload", 30, async (u, _, __, { r }) => {
-  const sent = r.headers.get("content-type") || "";
-  if (sent.includes("multipart/form-data")) return handleUpload(r, u);
+  const sent = r.headers.get("content-type") || "",
+    recheck = () => identify(r);
+  if (sent.includes("multipart/form-data")) return handleUpload(r, u, recheck);
   need(
     sent.includes("application/json"),
     "multipart/form-data か application/json（base64）で送ってください",
@@ -24,5 +25,5 @@ export const POST = ai("upload", 30, async (u, _, __, { r }) => {
     new File([new Uint8Array(buffer)], str(b.filename).slice(0, 100) || "upload", { type }),
   );
   form.set("type", kind);
-  return handleUpload(new Request(r.url, { method: "POST", body: form }), u);
+  return handleUpload(new Request(r.url, { method: "POST", body: form }), u, recheck);
 });

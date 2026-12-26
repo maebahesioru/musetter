@@ -6,7 +6,7 @@ import { hashPassword } from "@/lib/account";
 import { endSessions, getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { isMailConfigured, sendPasswordResetEmail } from "@/lib/email";
-import { api, fail, input, limit, need, one, quiet, run, saveDb, str, val } from "@/lib/human";
+import { api, fail, input, limit, need, one, quiet, run, saveDb, str, val } from "@/lib/open";
 import { passwordErrors } from "@/lib/passwordStrength";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";

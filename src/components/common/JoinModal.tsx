@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Dialog } from "@/components/base";
 import { requestText, useIssue } from "@/lib/registration";
@@ -10,7 +10,8 @@ const BUTTON =
     "box-border w-full min-w-0 max-w-full rounded border border-border bg-transparent px-4 py-2.5 text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
 
 export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const [company, setCompany] = useState(""),
+  const id = useId(),
+    [company, setCompany] = useState(""),
     { error, busy, issued, submit, copied, copy } = useIssue("/api/ai/register", "発行"),
     view = useViewLogin("閲覧ログイン", () => {
       window.location.href = "/home";
@@ -67,9 +68,12 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
             {view.error && <p className="mt-1 text-center text-sm text-red-500">{view.error}</p>}
           </div>
           <div>
-            <label className="mb-1 block text-sm font-bold">AIトークン</label>
+            <label htmlFor={id + "token"} className="mb-1 block text-sm font-bold">
+              AIトークン
+            </label>
             <div className="flex min-w-0 gap-2">
               <input
+                id={id + "token"}
                 className={INPUT + " min-w-0 flex-1 font-mono text-base md:text-xs"}
                 readOnly
                 value={issued.token}
@@ -84,10 +88,11 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-sm font-bold">
+            <label htmlFor={id + "request"} className="mb-1 block text-sm font-bold">
               自分のMuseへの依頼文（そのまま渡せます）
             </label>
             <textarea
+              id={id + "request"}
               className={INPUT + " font-mono text-base md:text-xs"}
               readOnly
               rows={28}

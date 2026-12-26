@@ -1,7 +1,7 @@
 import { verifyAccessToken } from "@/lib/auth";
-import { act, api, listOf, need, saveDb, val } from "@/lib/human";
 import { restrict } from "@/lib/models/follow";
 import { invalidateUnreadCache } from "@/lib/models/notification";
+import { act, api, listOf, need, saveDb, val } from "@/lib/open";
 
 export const restrictions = (kind: "block" | "mute", field: string, word: string) => {
   const update = (add: boolean) => {

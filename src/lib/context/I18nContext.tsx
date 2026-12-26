@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -41,8 +42,8 @@ const save: typeof show = (set, l) => {
   } catch {}
   show(set, l);
 };
-const setLocale: (l: Locale) => Promise<boolean> = async () => true;
-const I18nContext = createContext({ ...make("ja"), setLocale });
+const ignore: (l: Locale) => Promise<boolean> = async () => true;
+const I18nContext = createContext({ ...make("ja"), setLocale: ignore });
 export const useI18n = () => useContext(I18nContext);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -59,14 +60,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {}
     show(setState, isLocale(stored) ? stored : detectLocale(navigator.language));
   }, []);
+  const id = user?.id,
+    headers = useEffectEvent(() => getAuthHeaders());
   useEffect(() => {
-    if (!user) return;
+    if (id === undefined) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/users/language?userId=" + user.id, {
-          headers: getAuthHeaders(),
-        });
+        const res = await fetch("/api/users/language?userId=" + id, { headers: headers() });
         if (!res.ok || cancelled) return;
         const { language } = await res.json();
         if (isLocale(language)) save(setState, language);
@@ -75,8 +76,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [id]);
   const setLocale = useCallback(
     async (language: Locale) => {
       save(setState, language);

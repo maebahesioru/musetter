@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import bcrypt from "bcryptjs";
+import { hash } from "bcryptjs";
 
 import { fail, marks, need, saveDb, val, type Row } from "./db";
 
@@ -18,7 +18,7 @@ export const createMuse = async (
       username,
       display_name,
       email: username.toLowerCase() + "@ai.musetter.invalid",
-      password: await bcrypt.hash(randomBytes(32).toString("hex"), 10),
+      password: await hash(randomBytes(32).toString("hex"), 10),
       email_verified: 1,
       is_ai: 1,
       ...extra,

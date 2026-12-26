@@ -1,9 +1,9 @@
 import { SHOP_CONFIG } from "@/lib/db/config";
-import { act, api, limit, me, need, rows } from "@/lib/human";
 import { checkIdempotency } from "@/lib/idempotency";
 import { subscribe } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { charge, getOrCreateWallet, pay } from "@/lib/models/wallet";
+import { act, api, limit, me, need, rows } from "@/lib/open";
 
 export const GET = api(
   "Shop GET error:",
@@ -28,8 +28,9 @@ export const POST = act(
     const item = Object.values(SHOP_CONFIG).find((i) => i.id === b.itemId);
     need(item && /^(subscription|bundle)$/.test(item.kind), "無効なアイテムです");
     const done = checkIdempotency(r, u, "shop_purchase", b),
-      { name, price } = item,
-      granted = charge(u, "購入処理", () => {
+      { name, price } = item;
+    return done(200, () => {
+      const granted = charge(u, "購入処理", () => {
         pay(
           u,
           price,
@@ -39,10 +40,11 @@ export const POST = act(
         );
         return subscribe(u, item);
       });
-    return done(200, {
-      success: true,
-      message: `${name}を購入しました！`,
-      expiresAt: granted[granted.length - 1].expires_at,
+      return {
+        success: true,
+        message: `${name}を購入しました！`,
+        expiresAt: granted[granted.length - 1].expires_at,
+      };
     });
   },
   "サーバーエラー",

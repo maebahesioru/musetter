@@ -1,5 +1,5 @@
 import { publicEmail } from "@/lib/account";
-import { api, one, val } from "@/lib/human";
+import { api, one, val } from "@/lib/open";
 
 import { own } from "../profile";
 

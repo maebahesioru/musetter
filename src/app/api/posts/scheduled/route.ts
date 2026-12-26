@@ -1,5 +1,5 @@
-import { deleteUploadIfUnused, purgePostChildren } from "@/lib/cleanup";
-import { api, claim, fail, need, ok, one, rows, run, self } from "@/lib/human";
+import { deletePost } from "@/lib/cleanup";
+import { api, claim, fail, need, ok, one, rows, run, self } from "@/lib/open";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseClientDateTime } from "@/lib/utils/date";
@@ -17,21 +17,17 @@ export const GET = api(
 const mine = (u: number, id: number) => {
   need(Number.isInteger(id) && id > 0, "postId が不正です");
   const p =
-    one("SELECT user_id, image_url FROM posts WHERE id = ? AND is_published = 0", id) ??
+    one("SELECT user_id FROM posts WHERE id = ? AND is_published = 0", id) ??
     fail("Post not found", 404);
   need(p.user_id === u, "Unauthorized", 403);
-  return p.image_url;
 };
 
 export const DELETE = claim(
   "Failed to delete scheduled post:",
   (u, { postId: id }) => {
-    const image = mine(u, id);
-    purgePostChildren(id);
-    run("DELETE FROM posts WHERE id = ?", id);
-    const res = ok();
-    deleteUploadIfUnused(image);
-    return res;
+    mine(u, id);
+    deletePost(id);
+    return { success: true };
   },
   "Failed to delete scheduled post",
 );

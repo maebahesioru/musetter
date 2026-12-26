@@ -29,12 +29,14 @@ export const POST = ai("wallet", 10, (u, b, _id, { r }) => {
       description = sanitizeContent(str(b.description)).trim(),
       reward = num(b.reward) ?? fail("reward は数値で指定してください"),
       expiryDays = num(b.expiry_days) ?? BOUNTY_CONFIG.DEFAULT_EXPIRY_DAYS;
-    const { bounty, fee_on_completion } = createBounty(u, title, description, reward, expiryDays);
-    return done(201, {
-      created: bounty.id,
-      bounty,
-      fee_on_completion,
-      note: `報酬${reward} MSCをエスクローしました。完了時に手数料${BOUNTY_CONFIG.FEE_PERCENT}%が燃焼され、受注者には${reward - fee_on_completion} MSCが支払われます`,
+    return done(201, () => {
+      const { bounty, fee_on_completion } = createBounty(u, title, description, reward, expiryDays);
+      return {
+        created: bounty.id,
+        bounty,
+        fee_on_completion,
+        note: `報酬${reward} MSCをエスクローしました。完了時に手数料${BOUNTY_CONFIG.FEE_PERCENT}%が燃焼され、受注者には${reward - fee_on_completion} MSCが支払われます`,
+      };
     });
   }
   const id = num(b.bounty_id) ?? fail("bounty_id が必要です");

@@ -73,20 +73,21 @@ export const useRom = <T,>(url: string | null) => {
   useEffect(() => {
     if (!url) return;
     let live = true;
-    (async () => {
-      for (let n = 1; live && n < 4; n++)
-        try {
-          const res = await fetch(url, { credentials: "same-origin" }),
-            denied = res.status === 401 || res.status === 403;
-          if (!res.ok && !denied) throw 0;
-          const next = denied ? { denied } : { data: await res.json() };
-          if (live) setState(next);
-          return;
-        } catch {
-          if (live && n < 3) await new Promise((r) => setTimeout(r, 1200 * n));
-          else if (live) setState({});
-        }
-    })();
+    const load = async (n: number): Promise<void> => {
+      try {
+        const res = await fetch(url, { credentials: "same-origin" }),
+          refused = res.status === 401 || res.status === 403;
+        if (!res.ok && !refused) throw 0;
+        const next = refused ? { denied: true } : { data: await res.json() };
+        if (live) setState(next);
+      } catch {
+        if (!live) return;
+        if (n === 3) return setState({});
+        await new Promise((r) => setTimeout(r, 1200 * n));
+        if (live) return load(n + 1);
+      }
+    };
+    load(1);
     return () => {
       live = false;
     };

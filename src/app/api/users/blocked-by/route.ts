@@ -1,4 +1,4 @@
-import { api, me, rows } from "@/lib/human";
+import { api, me, rows } from "@/lib/open";
 
 export const GET = api(
   "Get blocked-by users error:",

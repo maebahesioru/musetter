@@ -9,7 +9,7 @@ const page = (
   label: string,
   sql: string,
   parse: (raw: string) => string | null,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // oxlint-disable-next-line typescript/no-explicit-any
   Content: ComponentType<any>,
 ) =>
   async function Page({ params }: { params: Promise<Record<string, string>> }) {

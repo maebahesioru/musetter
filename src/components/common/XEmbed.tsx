@@ -2,7 +2,7 @@ import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Play, Repeat2 } from "
 import { useEffect, useState } from "react";
 
 import type { XMedia, XTweet } from "@/app/api/xembed/[id]/route";
-import { stop } from "@/components/base";
+import { keyed, stop } from "@/components/base";
 import { getJson } from "@/lib/apiAuth";
 
 const cache = new Map<string, XTweet>(),
@@ -76,30 +76,31 @@ const XLogo = ({ c }: { c: string }) => (
   </svg>
 );
 const linkify = (text: string) =>
-  text.split(/(https?:\/\/[^\s]+|@[A-Za-z0-9_]{1,20}|#[\p{L}\p{N}_]+)/gu).map((s, i) =>
-    !s ? null : i % 2 || /^https?:\/\//.test(s) ? (
-      s[0] === "#" ? (
-        <a
-          key={i}
-          href={"/hashtag/" + encodeURIComponent(s.slice(1))}
-          onClick={stop}
-          className="text-primary hover:underline"
-        >
-          {s}
-        </a>
+  keyed(text.split(/(https?:\/\/[^\s]+|@[A-Za-z0-9_]{1,20}|#[\p{L}\p{N}_]+)/gu), String).map(
+    ([key, s], i) =>
+      !s ? null : i % 2 || /^https?:\/\//.test(s) ? (
+        s[0] === "#" ? (
+          <a
+            key={key}
+            href={"/hashtag/" + encodeURIComponent(s.slice(1))}
+            onClick={stop}
+            className="text-primary hover:underline"
+          >
+            {s}
+          </a>
+        ) : (
+          <a
+            key={key}
+            href={s[0] === "@" ? "https://x.com/" + s.slice(1) : s}
+            {...link}
+            className={"text-primary hover:underline" + (s[0] === "@" ? "" : " break-all")}
+          >
+            {s.replace(/^https?:\/\/(?:www\.)?/, "")}
+          </a>
+        )
       ) : (
-        <a
-          key={i}
-          href={s[0] === "@" ? "https://x.com/" + s.slice(1) : s}
-          {...link}
-          className={"text-primary hover:underline" + (s[0] === "@" ? "" : " break-all")}
-        >
-          {s.replace(/^https?:\/\/(?:www\.)?/, "")}
-        </a>
-      )
-    ) : (
-      <span key={i}>{s}</span>
-    ),
+        <span key={key}>{s}</span>
+      ),
   );
 
 function MediaGrid({ media, url }: { media: XMedia[]; url: string }) {
@@ -133,21 +134,21 @@ function MediaGrid({ media, url }: { media: XMedia[]; url: string }) {
         (n === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")
       }
     >
-      {media.slice(0, 4).map((m, i) => {
-        const src = thumb(m, "large");
+      {keyed(media.slice(0, 4), (x) => x.url).map(([key, x], i) => {
+        const src = thumb(x, "large");
         return (
-          <div key={i} className="relative overflow-hidden bg-secondary aspect-square">
-            {src && <Remote src={src} alt={m.alt} c={CROP} />}
-            {m.type !== "photo" && (
+          <div key={key} className="relative overflow-hidden bg-secondary aspect-square">
+            {src && <Remote src={src} alt={x.alt} c={CROP} />}
+            {x.type !== "photo" && (
               <div className="absolute inset-0 flex items-center justify-center">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white">
                   <Play className="h-5 w-5 fill-current" />
                 </span>
               </div>
             )}
-            {!!m.duration && (
+            {!!x.duration && (
               <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[11px] text-white">
-                {Math.floor(m.duration / 60)}:{String(Math.floor(m.duration % 60)).padStart(2, "0")}
+                {Math.floor(x.duration / 60)}:{String(Math.floor(x.duration % 60)).padStart(2, "0")}
               </span>
             )}
             {i === 3 && n > 4 && (
@@ -205,7 +206,7 @@ export function XEmbed({
   useEffect(() => {
     let live = true;
     if (cache.has(id) || dead.has(id)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // oxlint-disable-next-line react/set-state-in-effect
       setTweet(cache.get(id));
       setFailed(dead.has(id));
     } else
@@ -329,8 +330,8 @@ export function XEmbed({
       <MediaGrid media={media} url={url} />
       {poll && (
         <div className="mx-4 mb-1 mt-2 space-y-1.5">
-          {poll.choices.map((c, i) => (
-            <div key={i} className="relative overflow-hidden rounded-md border border-border">
+          {keyed(poll.choices, (c) => c.label).map(([key, c]) => (
+            <div key={key} className="relative overflow-hidden rounded-md border border-border">
               <div
                 className="absolute inset-y-0 left-0 bg-primary/15"
                 style={{ width: c.percentage + "%" }}

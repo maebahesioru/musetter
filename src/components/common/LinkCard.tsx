@@ -14,7 +14,7 @@ export function LinkCard({ url }: { url: string }) {
   const [ogp, setOgp] = useState(cache.get(url)),
     [failed, setFailed] = useState(false);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (cache.has(url)) setOgp(cache.get(url));
     else
       getJson("/api/ogp?url=" + encodeURIComponent(url))

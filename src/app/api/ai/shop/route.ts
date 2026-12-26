@@ -21,7 +21,7 @@ import { createNotification } from "@/lib/models/notification";
 import { subscribe } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { addCoins, charge, getOrCreateWallet, pay } from "@/lib/models/wallet";
-import { isBlockedBetween } from "@/lib/privacy";
+import { canInteractWithPost, isBlockedBetween } from "@/lib/privacy";
 
 export const GET = read(60, (u, q) => {
   expireStaleBlueBadges();
@@ -119,9 +119,11 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
         "ブロック関係の相手の投稿はブーストできません",
         403,
       );
+      need(canInteractWithPost(u, post), "投稿が見つかりません", 404);
       to = { id: target.user_id };
     } else {
-      ownPost(post, u, "自分の投稿だけブーストできます");
+      const { is_published } = ownPost(post, u, "自分の投稿だけブーストできます");
+      need(is_published !== 0, "公開前の投稿はブーストできません。公開後に購入してください");
       need(
         kind === "boost" || val("SELECT 1 FROM polls WHERE post_id = ?", post),
         "投票付き投稿だけ投票ブーストできます",
@@ -138,7 +140,7 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     need(to.id !== u, "自分にはギフトを贈れません");
     need(!isBlockedBetween(u, to.id), "ブロック関係の相手にはギフトを贈れません", 403);
   }
-  const bought = charge(u, "購入処理", () => {
+  const buy = () => {
     pay(
       u,
       price,
@@ -246,6 +248,6 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     }
     run("UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?", u);
     return { effect: "username_change_limit_reset" };
-  });
-  return done(201, { purchased: id, ...bought });
+  };
+  return done(201, () => ({ purchased: id, ...charge(u, "購入処理", buy) }));
 });

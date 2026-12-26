@@ -1,7 +1,7 @@
 import { checkPassword, hashPassword } from "@/lib/account";
 import { logAudit } from "@/lib/audit";
 import { endSessions, getClientIp } from "@/lib/auth";
-import { api, csrf, fail, input, limit, me, need, one, quiet, run, saveDb, val } from "@/lib/human";
+import { api, csrf, fail, input, limit, me, need, one, quiet, run, saveDb, val } from "@/lib/open";
 import { passwordErrors } from "@/lib/passwordStrength";
 
 export const PATCH = api(

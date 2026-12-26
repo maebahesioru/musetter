@@ -12,7 +12,7 @@ import {
   str,
   val,
   type Row,
-} from "@/lib/human";
+} from "@/lib/open";
 import { parseStrictId } from "@/lib/queryParams";
 
 const idOf = (p: Row) => parseStrictId(p.id) ?? fail("Invalid message ID"),

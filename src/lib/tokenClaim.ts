@@ -42,7 +42,6 @@ export const redeemTokenClaim = (code: string) => {
     "UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
     userId,
   );
-  saveDb();
   return {
     userId,
     username: c.username,

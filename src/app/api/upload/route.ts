@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 
-import { apiError, csrf, getDb, guard, me } from "@/lib/human";
+import { apiError, csrf, getDb, guard, me } from "@/lib/open";
 import { handleUpload } from "@/lib/uploadCore";
 
 export const POST = (r: NextRequest) =>

@@ -1,4 +1,4 @@
-import { api, claim, need, one, run, saveDb, self } from "@/lib/human";
+import { api, claim, need, one, run, saveDb, self } from "@/lib/open";
 
 const KEYS = [
     "likes",

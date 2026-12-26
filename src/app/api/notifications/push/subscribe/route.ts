@@ -1,4 +1,4 @@
-import { act, api, me, need, ok, one, run, str, val } from "@/lib/human";
+import { act, api, me, need, ok, one, run, str, val } from "@/lib/open";
 import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
 export const POST = act(

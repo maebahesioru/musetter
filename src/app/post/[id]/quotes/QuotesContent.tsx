@@ -23,20 +23,25 @@ export default function QuotesPage({ id }: { id: string }) {
     ref = useOutside(menu, setMenu),
     quoted = tab === "引用";
   useEffect(() => {
+    let live = true;
     (async () => {
       setLoading(true);
+      let list;
       try {
-        const { userId } = localStorage,
-          list = await getJson(
-            `/api/posts/${id}/${quoted ? "quotes" : "retweet/users"}?${quoted && userId ? `userId=${userId}&` : ""}sort=${sort}`,
-          );
-        if (list) (quoted ? setQuotes : setUsers)(list);
+        const { userId } = localStorage;
+        list = await getJson(
+          `/api/posts/${id}/${quoted ? "quotes" : "retweet/users"}?${quoted && userId ? `userId=${userId}&` : ""}sort=${sort}`,
+        );
       } catch (error) {
         console.error("Failed to fetch data:", error);
-      } finally {
-        setLoading(false);
       }
+      if (!live) return;
+      (quoted ? setQuotes : setUsers)(list ?? []);
+      setLoading(false);
     })();
+    return () => {
+      live = false;
+    };
   }, [id, quoted, sort]);
   return (
     <Shell>

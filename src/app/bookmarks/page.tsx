@@ -2,7 +2,7 @@
 
 import { Folder, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Back, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -27,30 +27,40 @@ export default function BookmarksPage() {
     [rest, setRest] = useState(true),
     [page, setPage] = useState(1),
     [query, setQuery] = useState(""),
+    latest = useRef(0),
     load = async (n: number) => {
-      const first = n === 1;
+      const first = n === 1,
+        run = first ? ++latest.current : latest.current;
+      setPage(n);
       (first ? setLoading : setMore)(true);
+      let res, data;
       try {
-        const res = await fetch(
+        res = await fetch(
           `/api/ai/bookmarks?limit=20&offset=${(n - 1) * 20}${folder ? "&folder_id=" + folder : ""}`,
         );
-        if (res.status === 401) return router.push("/login");
-        if (!res.ok) return;
-        const { posts, comment_bookmarks: comments } = await res.json(),
-          list = [
-            ...posts.map((p: Post) => ({ ...p, type: "post" })),
-            ...(first && !folder
-              ? comments.map((c: Post) => ({ ...c, type: "comment", comments_count: 0 }))
-              : []),
-          ];
-        setItems((all) => (first ? list : [...all, ...list]));
-        setRest(posts.length === 20);
+        if (res.ok) data = await res.json();
       } catch (error) {
         console.error("Failed to fetch bookmarks:", error);
-      } finally {
-        setLoading(false);
-        setMore(false);
       }
+      if (run !== latest.current) return;
+      if (res?.status === 401) return router.push("/login");
+      if (!data && !first) {
+        await new Promise((r) => setTimeout(r, 3000));
+        if (run !== latest.current) return;
+        setPage(n - 1);
+        return setMore(false);
+      }
+      const { posts, comment_bookmarks: comments } = data ?? { posts: [], comment_bookmarks: [] },
+        list = [
+          ...posts.map((p: Post) => ({ ...p, type: "post" })),
+          ...(first && !folder
+            ? comments.map((c: Post) => ({ ...c, type: "comment", comments_count: 0 }))
+            : []),
+        ];
+      setItems((all) => (first ? list : [...all, ...list]));
+      setRest(posts.length === 20);
+      setLoading(false);
+      setMore(false);
     },
     chip = (id: number | null, group = "") => ({
       type: "button" as const,
@@ -64,14 +74,12 @@ export default function BookmarksPage() {
       })
       .catch((error) => console.error("Failed to fetch folders:", error));
   }, []);
+  const restart = useEffectEvent(() => load(1));
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPage(1);
-    load(1);
-  }, [router, folder]);
+    restart();
+  }, [folder]);
   const end = useReachEnd(() => {
     if (!rest || more || loading) return;
-    setPage(page + 1);
     load(page + 1);
   });
   return (

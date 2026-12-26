@@ -4,7 +4,7 @@ import { getClientIp } from "@/lib/auth";
 import { readTextLimited } from "@/lib/body";
 import { evict } from "@/lib/cache";
 import type { OGPData } from "@/lib/contentTypes";
-import { apiError, fail, guard, limit, need } from "@/lib/human";
+import { apiError, fail, guard, limit, need } from "@/lib/open";
 import { assertPublicHttpUrl, fetchPublicHtml } from "@/lib/urlSafety";
 
 const cache = new Map<string, { data: OGPData; at: number }>();

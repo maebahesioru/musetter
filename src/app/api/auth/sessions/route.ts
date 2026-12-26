@@ -1,5 +1,5 @@
 import { endSessions, refreshSession } from "@/lib/auth";
-import { api, csrf, input, need, rows } from "@/lib/human";
+import { api, csrf, input, need, rows } from "@/lib/open";
 
 const BAD = "セッションが無効です";
 

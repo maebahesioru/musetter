@@ -1,4 +1,4 @@
-import { claim, listOf, need, run, saveDb, toggle, val } from "@/lib/human";
+import { claim, listOf, need, run, saveDb, toggle, val } from "@/lib/open";
 import { seeList } from "@/lib/privacy";
 
 export const POST = claim(

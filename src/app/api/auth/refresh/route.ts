@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { refreshSession, rotateSession, setAuth } from "@/lib/auth";
-import { api, fail, need, val } from "@/lib/human";
+import { api, fail, need, val } from "@/lib/open";
 import { isSuspendedUser } from "@/lib/privacy";
 
 export const POST = api(

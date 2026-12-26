@@ -35,13 +35,13 @@ export default function ListDetailPage({ id }: { id: string }) {
       const { userId } = localStorage;
       try {
         setList(await getJson(api + (userId ? "?userId=" + userId : "")));
-        const members: Member[] | null = await getJson(api + "/members");
-        if (!members) return;
-        setMembers(members);
-        if (members.length)
+        const found: Member[] | null = await getJson(api + "/members");
+        if (!found) return;
+        setMembers(found);
+        if (found.length)
           setPosts(
             (await getJson(
-              `${api}/posts?memberIds=${members.map((m) => m.id)}${userId ? "&userId=" + userId : ""}`,
+              `${api}/posts?memberIds=${found.map((m) => m.id)}${userId ? "&userId=" + userId : ""}`,
             )) ?? [],
           );
       } catch {

@@ -94,15 +94,17 @@ const request = (
       .on("error", reject)
       .end();
   });
-export const fetchPublicHtml = async (raw: string, init: Parameters<typeof request>[2]) => {
-  for (let hop = 0; hop < 4; hop++) {
-    const safe = await assertPublicHttpUrl(raw);
-    if (!safe.ok) throw new Error("Blocked URL: " + safe.reason);
-    const res = await request(safe.url, safe.addresses, init),
-      next = res.status >= 300 && res.status < 400 && res.headers.get("location");
-    if (!next) return res;
-    await res.body?.cancel();
-    raw = new URL(next, safe.url).toString();
-  }
-  throw new Error("Too many redirects");
+export const fetchPublicHtml = async (
+  raw: string,
+  init: Parameters<typeof request>[2],
+  hops = 4,
+): Promise<Response> => {
+  if (!hops) throw new Error("Too many redirects");
+  const safe = await assertPublicHttpUrl(raw);
+  if (!safe.ok) throw new Error("Blocked URL: " + safe.reason);
+  const res = await request(safe.url, safe.addresses, init),
+    next = res.status >= 300 && res.status < 400 && res.headers.get("location");
+  if (!next) return res;
+  await res.body?.cancel();
+  return fetchPublicHtml(new URL(next, safe.url).toString(), init, hops - 1);
 };

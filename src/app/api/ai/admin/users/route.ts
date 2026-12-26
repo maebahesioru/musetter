@@ -11,6 +11,7 @@ import {
   val,
 } from "@/lib/ai";
 import { deleteUserCascade } from "@/lib/cleanup";
+import { recordVerification } from "@/lib/models/verification";
 import { invalidateTrendsCache } from "@/lib/trends";
 
 const SELECT = `SELECT ${USER_COLUMNS} FROM users WHERE `;
@@ -40,7 +41,9 @@ export const PATCH = admin((b) => {
       params.push(typeof b[k] === "string" ? b[k].slice(0, 50) : null);
     }
   need(updates.length || b.revoke_tokens === true, "更新する項目がありません");
+  need(val("SELECT 1 FROM users WHERE id = ?", id), "ユーザーが見つかりません", 404);
   if (updates.length) run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, ...params, id);
+  if (typeof b.is_verified === "boolean") recordVerification(id, b.is_verified);
   if (b.revoke_tokens === true)
     run(
       "UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
@@ -48,7 +51,7 @@ export const PATCH = admin((b) => {
     );
   saveDb();
   if (typeof b.suspended === "boolean") invalidateTrendsCache();
-  return { user: users(SELECT + "id = ?", id)[0] ?? fail("ユーザーが見つかりません", 404) };
+  return { user: users(SELECT + "id = ?", id)[0] };
 });
 
 export const DELETE = admin((b) => {

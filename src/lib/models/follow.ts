@@ -1,7 +1,15 @@
-import { run, saveDb, toggle } from "../db";
+import { run, saveDb, toggle, val } from "../db";
 
-export const follow = (by: number, u: number, add: boolean) =>
-  toggle("follows", "following_id", by, u, add, undefined, "follower_id");
+export const follow = (by: number, u: number, add: boolean) => {
+  const requested = val(
+      "DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending' RETURNING id",
+      by,
+      u,
+    ),
+    changed = toggle("follows", "following_id", by, u, add, undefined, "follower_id");
+  if (requested && !changed) saveDb();
+  return changed;
+};
 export const requestFollow = (by: number, u: number, add: boolean) =>
   toggle("follow_requests", "target_id", by, u, add, undefined, "requester_id");
 export const restrict = (kind: "block" | "mute", u: number, id: number, add: boolean) => {

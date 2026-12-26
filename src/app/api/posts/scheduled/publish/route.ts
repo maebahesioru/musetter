@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/adminAuth";
-import { api, val } from "@/lib/human";
 import { publishDueScheduledPosts } from "@/lib/models/post";
+import { api, val } from "@/lib/open";
 
 export const POST = api(
   "Publish scheduled posts error:",

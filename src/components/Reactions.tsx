@@ -83,7 +83,7 @@ function Share({
   useEffect(() => {
     if (mode !== "dm") return;
     const q = query.trim();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (!q) return setUsers([]);
     let live = true;
     const timer = setTimeout(async () => {
@@ -136,8 +136,8 @@ function Share({
         setBusy(false);
       }
     },
-    call = async (path: string, body: unknown, failed: string, method?: string) => {
-      const res = await send(path, body, method, jsonHeaders()),
+    call = async (to: string, body: unknown, failed: string, method?: string) => {
+      const res = await send(to, body, method, jsonHeaders()),
         data = await res.json().catch(() => ({}));
       if (!res.ok) throw data.error || failed;
       return data;

@@ -121,14 +121,14 @@ const backup = () => {
   fs.mkdirSync(BACKUPS, { recursive: true });
   fs.copyFileSync(FILE, data("backups", name));
   console.log("[Backup] Created: " + name);
-  for (const { f } of fs
+  for (const { old } of fs
     .readdirSync(BACKUPS)
     .filter((f) => /^app_.*\.db$/.test(f))
-    .map((f) => ({ f, at: +fs.statSync(data("backups", f)).mtime }))
+    .map((f) => ({ old: f, at: +fs.statSync(data("backups", f)).mtime }))
     .sort((a, b) => b.at - a.at)
     .slice(10)) {
-    fs.unlinkSync(data("backups", f));
-    console.log("[Backup] Deleted old backup: " + f);
+    fs.unlinkSync(data("backups", old));
+    console.log("[Backup] Deleted old backup: " + old);
   }
 };
 let backedUp = 0,

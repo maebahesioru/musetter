@@ -1,4 +1,4 @@
-import { api, did, me, need, rows } from "@/lib/human";
+import { api, did, me, need, rows } from "@/lib/open";
 import { canInteractWithPost, isBlockedBetween } from "@/lib/privacy";
 import { parseDbDate } from "@/lib/utils/date";
 

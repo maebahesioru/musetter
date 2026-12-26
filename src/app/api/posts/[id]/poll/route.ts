@@ -1,6 +1,6 @@
-import { act, listOf, need, val } from "@/lib/human";
 import { vote } from "@/lib/models/poll";
 import { addCoins } from "@/lib/models/wallet";
+import { act, listOf, need, val } from "@/lib/open";
 import { canInteractWithPost } from "@/lib/privacy";
 
 export const POST = act(

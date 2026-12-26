@@ -74,14 +74,13 @@ const validate = (p: Row) => {
   return live(s) && s!.user_id === p.userId && !isSuspendedUser(p.userId) ? p : null;
 };
 export const verifyAccessToken = async (r: NextRequest) => {
-  for (const token of [
-    r.headers.get("authorization")?.match(/^Bearer ([^]+)$/)?.[1],
-    r.cookies.get("accessToken")?.value,
-  ]) {
-    const p = token ? await verify(token) : null;
-    if (p?.type === "access") return validate(p);
-  }
-  return null;
+  const tokens = [
+      r.headers.get("authorization")?.match(/^Bearer ([^]+)$/)?.[1],
+      r.cookies.get("accessToken")?.value,
+    ],
+    payloads = await Promise.all(tokens.map((token) => (token ? verify(token) : null))),
+    p = payloads.find((x) => x?.type === "access");
+  return p ? validate(p) : null;
 };
 export const verifyAccessTokenValue = async (token: string | null) => {
   const p = token ? await verify(token) : null;

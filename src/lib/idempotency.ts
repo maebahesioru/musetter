@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { need, one, run, saveDb, type Row } from "./db";
+import { need, one, run, saveDb, tx, type Row } from "./db";
 
 const canon = (v: unknown): string =>
   v === null || typeof v !== "object"
@@ -48,9 +48,10 @@ export const checkIdempotency = (r: NextRequest, u: number, scope: string, b: Ro
       { status: old.response_status },
     );
   }
-  return (status: number, data: Row) => {
-    if (key)
-      try {
+  return (status: number, work: () => Row) => {
+    const data = tx(() => {
+      const result = work();
+      if (key)
         run(
           "INSERT OR IGNORE INTO idempotency_keys (user_id, scope, idempotency_key, request_hash, response_status, response_json) VALUES (?, ?, ?, ?, ?, ?)",
           u,
@@ -58,10 +59,11 @@ export const checkIdempotency = (r: NextRequest, u: number, scope: string, b: Ro
           key,
           hash,
           status,
-          JSON.stringify(data),
+          JSON.stringify(result),
         );
-        saveDb();
-      } catch {}
+      return result;
+    });
+    saveDb();
     return NextResponse.json(data, { status });
   };
 };

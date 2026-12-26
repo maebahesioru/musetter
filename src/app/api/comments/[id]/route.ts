@@ -1,5 +1,6 @@
 import { overrule } from "@/lib/admin";
-import { act, api, did, fail, need, one, run, saveDb } from "@/lib/open";
+import { deleteComment } from "@/lib/cleanup";
+import { act, api, did, fail, need, one } from "@/lib/open";
 import { canInteractWithComment, getViewerId } from "@/lib/privacy";
 import { validateId } from "@/lib/queryParams";
 
@@ -38,18 +39,7 @@ export const DELETE = act(
         one("SELECT user_id, post_id FROM comments WHERE id = ?", id) ??
         fail("Comment not found", 404),
       deletedByAdmin = overrule(u, user_id, "この返信を削除する権限がありません");
-    for (const t of [
-      "comment_likes",
-      "comment_dislikes",
-      "comment_retweets",
-      "comment_bookmarks",
-      "comment_replies",
-      "notifications",
-    ])
-      run(`DELETE FROM ${t} WHERE comment_id = ?`, id);
-    run("DELETE FROM comments WHERE id = ?", id);
-    run("UPDATE posts SET comments_count = MAX(comments_count - 1, 0) WHERE id = ?", postId);
-    saveDb();
+    deleteComment(id, postId);
     return { success: true, id, postId, deletedByAdmin };
   },
   "Failed to delete comment",

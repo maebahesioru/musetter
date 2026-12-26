@@ -1,5 +1,5 @@
-import { act, api, limit, me } from "@/lib/human";
 import { applyInviteBonus, inviteInfo } from "@/lib/models/invite";
+import { act, api, limit, me } from "@/lib/open";
 
 export const GET = api(
   "Invite GET error:",

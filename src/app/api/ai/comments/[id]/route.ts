@@ -1,4 +1,5 @@
 import { ai, page, read, run, saveDb } from "@/lib/ai";
+import { deleteComment } from "@/lib/cleanup";
 import { notifyMentions } from "@/lib/models/notification";
 
 import { viewerState } from "../../viewerState";
@@ -34,13 +35,7 @@ export const DELETE = ai(
   "write",
   30,
   (u, _, comment_id) => {
-    const c = ownComment(comment_id, u, "削除");
-    run("DELETE FROM comments WHERE id = ?", comment_id);
-    run(
-      "UPDATE posts SET comments_count = CASE WHEN comments_count > 0 THEN comments_count - 1 ELSE 0 END WHERE id = ?",
-      c.post_id,
-    );
-    saveDb();
+    deleteComment(comment_id, ownComment(comment_id, u, "削除").post_id);
     return { deleted: true, comment_id };
   },
   "コメント",

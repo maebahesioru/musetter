@@ -1,8 +1,10 @@
 import {
   ai,
+  fail,
   made,
   need,
   num,
+  one,
   page,
   read,
   resolveUserId,
@@ -13,6 +15,7 @@ import {
   upload,
   val,
 } from "@/lib/ai";
+import { deleteUnusedUploads, deleteUploadIfUnused, purgeConversations } from "@/lib/cleanup";
 import { groupDmLimit } from "@/lib/models/shop";
 import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
 
@@ -98,31 +101,24 @@ export const DELETE = ai(
         conversation_id,
         u,
       );
-      if (val(COUNT, conversation_id))
-        run(
-          "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-          conversation_id,
-        );
-      else {
-        run("DELETE FROM messages WHERE conversation_id = ?", conversation_id);
-        run("DELETE FROM conversations WHERE id = ?", conversation_id);
-      }
+      const images = val(COUNT, conversation_id) ? [] : purgeConversations("= " + conversation_id);
+      run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", conversation_id);
       saveDb();
+      deleteUnusedUploads(images);
       return { left: true, conversation_id };
     }
     const message_id = num(b.message_id);
     need(message_id, "message_id か leave:true が必要です");
-    need(
-      val(
-        "DELETE FROM messages WHERE id = ? AND conversation_id = ? AND sender_id = ? RETURNING id",
+    const { image_url } =
+      one(
+        "DELETE FROM messages WHERE id = ? AND conversation_id = ? AND sender_id = ? RETURNING image_url",
         message_id,
         conversation_id,
         u,
-      ),
-      "メッセージが見つからないか、自分のメッセージではありません",
-      404,
-    );
+      ) ?? fail("メッセージが見つからないか、自分のメッセージではありません", 404);
+    run("DELETE FROM message_reactions WHERE message_id = ?", message_id);
     saveDb();
+    deleteUploadIfUnused(image_url);
     return { deleted: true, message_id };
   },
   "会話",

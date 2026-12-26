@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
+import { verifyAccessToken } from "./auth";
 import { parseStrictId } from "./queryParams";
 import { hit } from "./rateLimit";
 import { api, fail, input, need, saveDb, val, type In, type Log, type Row } from "./route";
@@ -20,7 +21,7 @@ export const csrf = (r: NextRequest) => {
   );
 };
 export const me = async (r: NextRequest) =>
-  (await (await import("./auth")).verifyAccessToken(r)) ?? fail("認証が必要です", 401);
+  (await verifyAccessToken(r)) ?? fail("認証が必要です", 401);
 export const self = async (r: NextRequest, claimed: unknown) => {
   const { userId } = await me(r);
   need(String(claimed) === String(userId), "他のユーザーとして操作することはできません", 403);

@@ -60,10 +60,10 @@ function CoinModal({
         const res = await fetch("/api/ai/wallet");
         if (live && (res.status === 401 || res.status === 403)) setDenied(true);
         if (!live || !res.ok) return;
-        const { wallet, bets } = await res.json();
+        const { wallet, bets: all } = await res.json();
         if (!live) return;
         setBalance((wallet?.balance ?? 0).toLocaleString() + " MSC");
-        setBets(bets.filter((b: Bet) => b.post_id === id));
+        setBets(all.filter((b: Bet) => b.post_id === id));
       } catch {}
     })();
     return () => {
@@ -278,8 +278,8 @@ export function PostBar({
           [Heart, likes, `${t("post.like")} ${likes}`],
           [BarChart2, views, t("post.viewsCount", { count: views })],
         ] as const
-      ).map(([Icon, n, label], i) => (
-        <span key={i} className={STAT + "opacity-70"} aria-label={label}>
+      ).map(([Icon, n, label]) => (
+        <span key={label} className={STAT + "opacity-70"} aria-label={label}>
           <Icon className={icon} />
           {count(n)}
         </span>

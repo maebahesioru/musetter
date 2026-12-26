@@ -1,4 +1,4 @@
-import { api, claim, need, run, saveDb, self, toggle, val, type Row } from "@/lib/human";
+import { api, claim, need, run, saveDb, self, toggle, val, type Row } from "@/lib/open";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
 const tagOf = (p: Row) => safeDecodeURIComponent(p.tag).toLowerCase();

@@ -147,7 +147,7 @@ export default function WalletPage() {
     show = useLoad<Data>("/api/ai/wallet?limit=100");
   useEffect(() => {
     const at = new URLSearchParams(window.location.search).get("tab");
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (at && TABS.some(([k]) => k === at)) setTab(at);
   }, []);
   return (

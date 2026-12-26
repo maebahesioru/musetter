@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, Film, ImageOff, X } from "lucide-react";
 import { useState } from "react";
 
-import { stop } from "@/components/base";
+import { keyed, stop } from "@/components/base";
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
 
 const altTexts = (raw?: string | null): Record<string, string> => {
@@ -34,7 +34,8 @@ export function MediaDisplay({ url, alt }: { url: string; alt?: string | null })
     n = urls.length,
     one = n === 1;
   if (!n) return null;
-  const items = urls.map((u, i) => {
+  const files = keyed(urls, String),
+    items = files.map(([key, u], i) => {
       const span = n === 3 && !i ? "row-span-2" : "",
         stream = /\.m3u8(\?|$)/i.test(u),
         Icon = stream ? Film : ImageOff,
@@ -42,7 +43,7 @@ export function MediaDisplay({ url, alt }: { url: string; alt?: string | null })
       if (/\.(mp4|webm|mov|avi)(\?|$)/i.test(u))
         return (
           <video
-            key={i}
+            key={key}
             src={u}
             controls
             className={
@@ -54,11 +55,11 @@ export function MediaDisplay({ url, alt }: { url: string; alt?: string | null })
           />
         );
       if (one && !stream && /\.(mp3|wav|ogg)$/i.test(u))
-        return <audio key={i} src={u} controls className="w-full" onClick={stop} />;
+        return <audio key={key} src={u} controls className="w-full" onClick={stop} />;
       if (stream || failed.includes(u))
         return (
           <div
-            key={i}
+            key={key}
             className={
               one
                 ? `flex aspect-video w-full max-w-full ${stream ? "cursor-pointer " : ""}items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground`
@@ -75,7 +76,7 @@ export function MediaDisplay({ url, alt }: { url: string; alt?: string | null })
         );
       return (
         <img
-          key={i}
+          key={key}
           src={u}
           alt={alts[i] || (one ? "投稿画像" : `投稿画像 ${i + 1}`)}
           loading="lazy"
@@ -156,9 +157,9 @@ export function MediaDisplay({ url, alt }: { url: string; alt?: string | null })
           />
           {!one && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
-              {urls.map((_, i) => (
+              {files.map(([key], i) => (
                 <button
-                  key={i}
+                  key={key}
                   type="button"
                   onClick={go(i)}
                   className={

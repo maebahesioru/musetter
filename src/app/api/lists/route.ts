@@ -1,5 +1,5 @@
-import { act, api, cap, need, page, rows, saveDb, self, val } from "@/lib/human";
 import { listLimit } from "@/lib/models/shop";
+import { act, api, cap, need, page, rows, saveDb, self, val } from "@/lib/open";
 import { getViewerId, openSql } from "@/lib/privacy";
 import { validateId } from "@/lib/queryParams";
 

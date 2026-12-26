@@ -5,7 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { isMailConfigured, sendVerificationEmail } from "@/lib/email";
-import { act, fail, limit, need, one, run, saveDb, str } from "@/lib/human";
+import { act, fail, limit, need, one, run, saveDb, str } from "@/lib/open";
 import { isValidEmail } from "@/lib/sanitize";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";

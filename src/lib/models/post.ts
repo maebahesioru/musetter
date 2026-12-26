@@ -142,7 +142,7 @@ export const createPost = (
       );
   }
   const id: number = tx(() => {
-    const id = val(
+    const post = val(
       "INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
       u,
       content,
@@ -159,14 +159,14 @@ export const createPost = (
       end.setMinutes(end.getMinutes() + poll.duration);
       const p = val(
         "INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?) RETURNING id",
-        id,
+        post,
         poll.duration,
         end.toISOString(),
       );
       for (const o of poll.options)
         run("INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)", p, o);
     }
-    return id;
+    return post;
   });
   saveDb();
   if (!scheduledAt) notifyMentions(content, u, id);

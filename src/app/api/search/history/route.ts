@@ -1,5 +1,5 @@
-import { act, api, limit, me, need, page, rows, run, saveDbSoon, str } from "@/lib/human";
 import { searchHistoryLimit } from "@/lib/models/shop";
+import { act, api, limit, me, need, page, rows, run, saveDbSoon, str } from "@/lib/open";
 
 export const GET = api(
   "Get search history error:",

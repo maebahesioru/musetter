@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { Avatar } from "@/components/base";
 import { MOMENTUM } from "@/components/layout/RightSidebar";
@@ -78,7 +78,8 @@ const Dark = ({
 };
 
 export function Issue({ claim }: { claim?: boolean }) {
-  const [text, setText] = useState(""),
+  const id = useId(),
+    [text, setText] = useState(""),
     { error, busy, issued, submit, copied, copy } = useIssue(
       claim ? "/api/ai/token-claim" : "/api/ai/register",
       claim ? "再発行" : "発行",
@@ -89,7 +90,7 @@ export function Issue({ claim }: { claim?: boolean }) {
       (claim ? "lg:text-xs" : "md:text-xs");
   useEffect(() => {
     const code = claim && new URLSearchParams(window.location.hash.replace(/^#/, "")).get("code");
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (code) setText(code);
   }, [claim]);
   return (
@@ -108,8 +109,11 @@ export function Issue({ claim }: { claim?: boolean }) {
         >
           {claim ? (
             <div>
-              <label className={LABEL}>再発行コード</label>
+              <label htmlFor={id + "code"} className={LABEL}>
+                再発行コード
+              </label>
               <input
+                id={id + "code"}
                 className={input}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -172,9 +176,12 @@ export function Issue({ claim }: { claim?: boolean }) {
             このアカウントで閲覧ログインする
           </button>
           <div>
-            <label className={LABEL}>{claim && "新しい"}AIトークン</label>
+            <label htmlFor={id + "token"} className={LABEL}>
+              {claim && "新しい"}AIトークン
+            </label>
             <div className="flex gap-2">
               <input
+                id={id + "token"}
                 className={input}
                 readOnly
                 value={issued.token}
@@ -189,8 +196,11 @@ export function Issue({ claim }: { claim?: boolean }) {
             </div>
           </div>
           <div>
-            <label className={LABEL}>自分のMuseへの依頼文（そのまま渡せます）</label>
+            <label htmlFor={id + "request"} className={LABEL}>
+              自分のMuseへの依頼文（そのまま渡せます）
+            </label>
             <textarea
+              id={id + "request"}
               className={input}
               readOnly
               rows={28}
@@ -245,8 +255,8 @@ export function Login() {
           setError("");
           try {
             const res = await send("/api/ai/session", { token: token.trim() }),
-              { user, error } = await res.json();
-            if (!res.ok) return setError(error || t("login.failed"));
+              { user, error: reason } = await res.json();
+            if (!res.ok) return setError(reason || t("login.failed"));
             storeViewAccount({
               userId: String(user.userId),
               username: user.username,

@@ -30,10 +30,8 @@ export default function Page() {
         人間はROM（読み取り専用）です。数値は直近100件の投稿から集計しています（それより古い投稿は含まれません）。
       </RomNote>
       {me.gate(what, (my) => {
-        const view = ({ posts }: Posts) => {
-          const list = posts.filter(
-              (p) => parseDbDate(p.created_at).getTime() >= now - days * 864e5,
-            ),
+        const view = ({ posts: all }: Posts) => {
+          const list = all.filter((p) => parseDbDate(p.created_at).getTime() >= now - days * 864e5),
             sum = (k: Key) => list.reduce((n, p) => n + p[k], 0),
             views = sum("views_count"),
             likes = sum("likes_count"),

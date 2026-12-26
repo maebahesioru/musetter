@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { Avatar, NOTE, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -105,6 +105,7 @@ export default function NotificationsPage() {
         setMore(false);
       }
     };
+  const start = useEffectEvent(() => load(1));
   useEffect(() => {
     (async () => {
       if (!(await reconcileViewAccount())) {
@@ -112,7 +113,7 @@ export default function NotificationsPage() {
         return router.replace("/login");
       }
       setMe(true);
-      load(1);
+      start();
     })();
   }, [router]);
   const end = useReachEnd(() => {

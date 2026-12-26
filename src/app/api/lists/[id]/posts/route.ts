@@ -1,5 +1,5 @@
 import { verifyAccessToken } from "@/lib/auth";
-import { api, did, fail, listOf, need, one, page, rows } from "@/lib/human";
+import { api, did, fail, listOf, need, one, page, rows } from "@/lib/open";
 import { canViewUserContent, getViewerId, openSql } from "@/lib/privacy";
 
 export const GET = api(

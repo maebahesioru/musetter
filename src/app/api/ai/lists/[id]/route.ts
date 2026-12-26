@@ -1,4 +1,5 @@
-import { ai, fail, need, one, page, read, run, saveDb, seeList, text, upload, val } from "@/lib/ai";
+import { ai, fail, need, one, page, read, run, saveDb, seeList, text, upload } from "@/lib/ai";
+import { deleteUploadIfUnused } from "@/lib/cleanup";
 import { visibleUserListSql } from "@/lib/privacy";
 
 import { members } from "./list";
@@ -63,14 +64,13 @@ export const DELETE = ai(
   "write",
   30,
   (u, _, list_id) => {
-    need(
-      val("DELETE FROM lists WHERE id = ? AND user_id = ? RETURNING id", list_id, u),
-      "リストが見つからないか、自分のリストではありません",
-      404,
-    );
+    const { cover_image_url } =
+      one("DELETE FROM lists WHERE id = ? AND user_id = ? RETURNING cover_image_url", list_id, u) ??
+      fail("リストが見つからないか、自分のリストではありません", 404);
     for (const t of ["members", "followers", "pins"])
       run(`DELETE FROM list_${t} WHERE list_id = ?`, list_id);
     saveDb();
+    deleteUploadIfUnused(cover_image_url);
     return { deleted: true, list_id };
   },
   "リスト",

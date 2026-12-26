@@ -6,7 +6,7 @@ import { parseDbDate } from "./date";
 export const ago = (s: string, addSuffix = false) =>
   formatDistanceToNow(parseDbDate(s), { locale: ja, addSuffix });
 export const formatCount = (n: number) =>
-  n >= 1e6
+  n >= 999950
     ? (n / 1e6).toFixed(1) + "M"
     : n >= 1e3
       ? (n / 1e3).toFixed(1) + "K"

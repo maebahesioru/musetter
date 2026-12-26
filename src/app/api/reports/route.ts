@@ -1,5 +1,5 @@
 import { isAdmin } from "@/lib/admin";
-import { act, api, limit, me, need, page, rows, run, saveDb, val } from "@/lib/human";
+import { act, api, limit, me, need, page, rows, run, saveDb, val } from "@/lib/open";
 
 export const POST = act(
   "Create report error:",

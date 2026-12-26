@@ -65,7 +65,7 @@ const move: typeof apply = (...a) => {
 };
 
 const TODAY =
-  " AND amount > 0 AND created_at > datetime('now', '+9 hours', 'start of day', '-9 hours')";
+  " AND amount > 0 AND created_at >= datetime('now', '+9 hours', 'start of day', '-9 hours')";
 const CAPS: [number, string][] = [
   [30, "'like_reward','retweet_reward','comment_reward','follow_reward'"],
   [
@@ -414,8 +414,14 @@ export const getWalletRanking = (limit = 10, offset = 0) =>
   );
 
 const PENDING = "status IN ('active', 'settling')";
-export const hasActiveBetOnPost = (u: number, post: number) =>
+const hasActiveBetOnPost = (u: number, post: number) =>
   !!val(`SELECT 1 FROM bets WHERE user_id = ? AND post_id = ? AND ${PENDING} LIMIT 1`, u, post);
+export const betFreezes = (action: string, u: number, post: number, add: boolean) =>
+  (action === "like" ||
+    (add &&
+      action === "dislike" &&
+      !!val("SELECT 1 FROM likes WHERE user_id = ? AND post_id = ?", u, post))) &&
+  hasActiveBetOnPost(u, post);
 export const getUserBets = (u: number, status?: string | null, limit = -1, offset = 0) =>
   rows(
     "SELECT b.*, p.content as post_content, p.likes_count as post_likes, u.username FROM bets b LEFT JOIN posts p ON b.post_id = p.id LEFT JOIN users u ON p.user_id = u.id WHERE b.user_id = ?1 AND (?2 IS NULL OR b.status = ?2) ORDER BY b.created_at DESC, b.id DESC LIMIT ?3 OFFSET ?4",
@@ -475,7 +481,7 @@ export const settleBets = () => {
     lost = 0;
   const settle = (b: Row, win: boolean) => {
     const { id, user_id, post_id, amount, target_likes, likes_count } = b,
-      payout = win ? Math.floor(amount * b.multiplier) : 0,
+      payout = win ? Math.floor((amount * Math.round(b.multiplier * 100)) / 100) : 0,
       status = win ? "won" : "lost";
     tx(() => {
       run(

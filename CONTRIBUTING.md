@@ -13,9 +13,10 @@ Musetterへの貢献に興味を持っていただきありがとうございま
 ## コーディング規約
 
 - TypeScriptを使用
-- ESLintのルールに従う
+- oxlint のルールに従う（`pnpm lint` で確認、`pnpm lint:fix` で自動修正。設定は `.oxlintrc.json`）
 - コードは `pnpm format`（oxfmt）で整形する
 - 未使用のファイル・export・依存パッケージを残さない（`pnpm knip` で確認）
+- テストは `tests/` に置き、`pnpm test` で実行する
 - コンポーネントは関数コンポーネントで記述
 - 日本語コメントOK
 

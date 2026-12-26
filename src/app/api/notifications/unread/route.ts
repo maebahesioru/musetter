@@ -1,5 +1,5 @@
-import { api, me, need } from "@/lib/human";
 import { getUnreadCount } from "@/lib/models/notification";
+import { api, me, need } from "@/lib/open";
 
 export const GET = api(
   "Failed to get unread count:",

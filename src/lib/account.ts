@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import bcrypt from "bcryptjs";
+import { compare, hash as bcryptHash } from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 
 import { logAudit } from "./audit";
@@ -20,12 +20,12 @@ import { verifySecondFactor } from "./totp";
 
 export const checkPassword = async (
   password: string,
-  hash = "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe",
+  stored = "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe",
 ) =>
-  (isPepperConfigured() && (await bcrypt.compare(addPepper(password), hash))) ||
-  (await bcrypt.compare(password, hash));
+  (isPepperConfigured() && (await compare(addPepper(password), stored))) ||
+  (await compare(password, stored));
 export const hashPassword = (password: string) =>
-  bcrypt.hash(isPepperConfigured() ? addPepper(password) : password, 12);
+  bcryptHash(isPepperConfigured() ? addPepper(password) : password, 12);
 export const randomCode = (n: number) =>
   [...randomBytes(n)]
     .map((b) => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[b % 32])
@@ -33,7 +33,7 @@ export const randomCode = (n: number) =>
     .replace(/(.{4})(?=.)/g, "$1-");
 export const normalizeAccountNumber = (s: string) =>
   s
-    .replace(/[\s_\-]/g, "")
+    .replace(/[\s_-]/g, "")
     .toUpperCase()
     .replace(/O/g, "0")
     .replace(/[IL]/g, "1");

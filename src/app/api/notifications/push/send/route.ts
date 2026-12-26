@@ -1,7 +1,7 @@
 import webpush from "web-push";
 
 import { requireAdmin } from "@/lib/adminAuth";
-import { api, input, need, rows, run, saveDb, str, type Row } from "@/lib/human";
+import { api, input, need, rows, run, saveDb, str, type Row } from "@/lib/open";
 import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
 const PUBLIC = process.env.VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
@@ -47,18 +47,26 @@ export const POST = api(
         icon: icon || "/logo.png",
         actions: actions || [],
       });
-    let sent = 0;
-    for (const { endpoint, p256dh, auth } of list)
-      try {
-        await webpush.sendNotification({ endpoint, keys: { p256dh, auth } }, message);
-        sent++;
-      } catch (error) {
-        console.error("Push notification error:", error);
-        if ([404, 410].includes((error as Row)?.statusCode)) gone.push(endpoint);
-      }
+    const sent = await Promise.all(
+      list.map(async ({ endpoint, p256dh, auth }) => {
+        try {
+          await webpush.sendNotification({ endpoint, keys: { p256dh, auth } }, message);
+          return true;
+        } catch (error) {
+          console.error("Push notification error:", error);
+          if ([404, 410].includes((error as Row)?.statusCode)) gone.push(endpoint);
+          return false;
+        }
+      }),
+    );
     for (const e of gone) run("DELETE FROM push_subscriptions WHERE endpoint = ?", e);
     if (gone.length) saveDb();
-    return { success: true, sent, failed: gone.length, skipped: all.length - list.length };
+    return {
+      success: true,
+      sent: sent.filter(Boolean).length,
+      failed: gone.length,
+      skipped: all.length - list.length,
+    };
   },
   "Failed to send push notification",
 );

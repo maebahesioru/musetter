@@ -12,7 +12,7 @@ import {
   type Row,
 } from "@/lib/ai";
 import { react } from "@/lib/models/reaction";
-import { hasActiveBetOnPost } from "@/lib/models/wallet";
+import { betFreezes } from "@/lib/models/wallet";
 import { canInteractWithPost, visibleUserListSql } from "@/lib/privacy";
 
 export const reactionStatus = (table: string, field: string) =>
@@ -23,8 +23,10 @@ export const reaction = (action: string, field: string, message: string, ...colu
     postOf(post_id);
     const visible = check(u, post_id, add, message);
     need(
-      action !== "like" || !hasActiveBetOnPost(u, post_id),
-      add ? "ベット中の投稿にはいいねできません" : "ベット中の投稿のいいねは解除できません",
+      !betFreezes(action, u, post_id, add),
+      add && action === "like"
+        ? "ベット中の投稿にはいいねできません"
+        : "ベット中の投稿のいいねは解除できません",
       403,
     );
     const changed = react(action, u, post_id, add),
@@ -62,9 +64,9 @@ export const people = (
     },
     "投稿",
   );
-export const counted = (users: Row[], count: number) => ({
-  users,
+export const counted = (list: Row[], count: number) => ({
+  users: list,
   count,
   total_count: count,
-  page_count: users.length,
+  page_count: list.length,
 });

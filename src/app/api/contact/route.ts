@@ -1,5 +1,5 @@
 import { getClientIp } from "@/lib/auth";
-import { api, input, limit, need, run, saveDb } from "@/lib/human";
+import { api, input, limit, need, run, saveDb } from "@/lib/open";
 import { isValidEmail, sanitizeContent } from "@/lib/sanitize";
 
 export const POST = api(

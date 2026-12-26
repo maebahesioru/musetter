@@ -1,4 +1,4 @@
-import { api, rows, self } from "@/lib/human";
+import { api, rows, self } from "@/lib/open";
 
 export const restrictedUsers = (kind: string, table: string) =>
   api(

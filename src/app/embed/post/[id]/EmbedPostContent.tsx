@@ -92,12 +92,12 @@ export default function EmbedPostPage({ id }: { id: string }) {
         <div className="flex items-center gap-6 pt-3 border-t border-gray-100">
           {(
             [
-              [MessageCircle, post.comments_count],
-              [Repeat2, post.retweets_count],
-              [Heart, post.likes_count],
+              ["comments", MessageCircle, post.comments_count],
+              ["retweets", Repeat2, post.retweets_count],
+              ["likes", Heart, post.likes_count],
             ] as const
-          ).map(([Icon, n], i) => (
-            <div key={i} className="flex items-center gap-1 text-gray-500">
+          ).map(([key, Icon, n]) => (
+            <div key={key} className="flex items-center gap-1 text-gray-500">
               <Icon className="w-4 h-4" />
               <span className="text-sm">{n}</span>
             </div>

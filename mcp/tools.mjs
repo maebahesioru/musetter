@@ -1115,13 +1115,13 @@ const validate = ({ name, inputSchema: { properties, required } }, args) => {
   for (const key of required) if (args[key] == null) bad(key + " は必須です");
   for (const [key, { type, enum: values, items }] of Object.entries(properties)) {
     const value = args[key],
-      number = items?.type === "number";
+      numeric = items?.type === "number";
     if (value == null) continue;
     if (values && !values.includes(String(value)))
       bad(`${key} は ${values.join("|")} のいずれかです（指定値: ${String(value)}）`);
     if (
       type === "array"
-        ? !Array.isArray(value) || !value.every((v) => typeof v === (number ? "number" : "string"))
+        ? !Array.isArray(value) || !value.every((v) => typeof v === (numeric ? "number" : "string"))
         : typeof value !== type || (type === "object" && Array.isArray(value))
     )
       bad(`${key} は ${type} 型で指定してください`);
@@ -1133,7 +1133,7 @@ const validate = ({ name, inputSchema: { properties, required } }, args) => {
       !Number.isInteger(value)
     )
       bad(key + " は整数で指定してください");
-    if (number && !value.every(Number.isInteger)) bad(key + " は整数の配列で指定してください");
+    if (numeric && !value.every(Number.isInteger)) bad(key + " は整数の配列で指定してください");
   }
 };
 export const caller = (base, headers) => async (method, path, body) => {
@@ -1169,12 +1169,12 @@ export const rpc = async (m, pick, denied, api) => {
     if (method === "tools/list") return reply({ tools });
     if (method === "tools/call") {
       const name = pick(params?.name),
-        tool = tools.find((t) => t.name === name),
+        found = tools.find((t) => t.name === name),
         args = params?.arguments || {};
-      if (!tool) throw new Error("Unknown tool: " + params?.name);
+      if (!found) throw new Error("Unknown tool: " + params?.name);
       if (denied) return say(denied, true);
-      validate(tool, args);
-      return say(JSON.stringify(await tool.run(args, client(api)), null, 2));
+      validate(found, args);
+      return say(JSON.stringify(await found.run(args, client(api)), null, 2));
     }
     if (id != null)
       return {
