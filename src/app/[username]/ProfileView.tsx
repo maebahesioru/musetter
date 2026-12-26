@@ -55,6 +55,8 @@ const THEMES: Record<string, string> = {
     snow: "bg-gradient-to-r from-sky-100 via-cyan-200 to-blue-300",
     city: "bg-gradient-to-r from-slate-900 via-indigo-800 to-fuchsia-700",
     lavender: "bg-gradient-to-r from-violet-300 via-purple-300 to-fuchsia-300",
+    volcano: "bg-gradient-to-r from-red-700 via-orange-600 to-amber-500",
+    meadow: "bg-gradient-to-r from-lime-300 via-green-400 to-emerald-600",
   },
   REASONS: Record<string, string> = {
     1: "spam",

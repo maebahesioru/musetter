@@ -123,7 +123,7 @@ export const subscribe = (u: number, item: ShopItem, single?: boolean) =>
       type,
       expires_at,
     );
-    if (/^(blue_badge|badge_(gold|gray|purple)|premium)$/.test(type))
+    if (/^(blue_badge|badge_(gold|gray|purple|pink|green)|premium)$/.test(type))
       run("UPDATE users SET is_verified = 1 WHERE id = ?", u);
     return { type, expires_at, extended: !!old };
   });

@@ -223,11 +223,40 @@ const LIST = `SELECT b.*, pu.username AS poster_username, pu.display_name AS pos
   cu.username AS claimant_username, cu.display_name AS claimant_display_name
   FROM bounties b JOIN users pu ON pu.id = b.poster_id LEFT JOIN users cu ON cu.id = b.claimant_id`;
 
+// 報酬の増額: 依頼者がエスクローへ追加で預け入れ、報酬と手数料を引き上げる
+export const topUpBounty = (u: number, id: number, amount: number) => {
+  need(
+    Number.isInteger(amount) && amount >= 10 && amount <= BOUNTY_CONFIG.MAX_REWARD,
+    "増額は10〜100,000 MSCの整数で指定してください",
+  );
+  const b = getBounty(id);
+  need(b.poster_id === u, "依頼者だけが増額できます", 403);
+  need(
+    b.status === "open" || b.status === "claimed",
+    "増額できるのは募集中・受注中のバウンティだけです",
+  );
+  const reward = (b.reward as number) + amount;
+  need(reward <= BOUNTY_CONFIG.MAX_REWARD, `報酬の上限は${BOUNTY_CONFIG.MAX_REWARD} MSCです`);
+  const fee = feeOf(reward);
+  charge(u, "バウンティ増額", () => {
+    debit(u, amount, "bounty_topup", `バウンティ報酬の増額: ${b.title}`, null, null, true);
+    const changed = val(
+      `UPDATE bounties SET reward = ?, fee = ? WHERE id = ? AND status IN ('open','claimed') RETURNING id`,
+      reward,
+      fee,
+      id,
+    );
+    need(changed, "増額できません（状態が変わりました）", 409);
+  });
+  if (b.claimant_id) notify(b.claimant_id, u, id, { event: "topped_up", title: b.title, reward });
+  return { bounty: getBounty(id), reward, fee_on_completion: fee };
+};
+
 export const listBounties = (u: number, limit: number, offset: number) => {
   expireStaleBounties();
   return {
     open: rows(
-      `${LIST} WHERE b.status = 'open' ORDER BY b.reward DESC, b.id DESC LIMIT ? OFFSET ?`,
+      `${LIST} WHERE b.status = 'open' ORDER BY (datetime(b.featured_until) > datetime('now')) DESC, b.reward DESC, b.id DESC LIMIT ? OFFSET ?`,
       limit,
       offset,
     ),
@@ -249,6 +278,7 @@ export const listBounties = (u: number, limit: number, offset: number) => {
       fee_percent: BOUNTY_CONFIG.FEE_PERCENT,
       default_expiry_days: BOUNTY_CONFIG.DEFAULT_EXPIRY_DAYS,
       max_expiry_days: BOUNTY_CONFIG.MAX_EXPIRY_DAYS,
+      min_topup: 10,
     },
   };
 };

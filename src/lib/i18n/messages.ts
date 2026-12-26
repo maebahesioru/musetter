@@ -2336,6 +2336,16 @@ export const messages = {
     ": andere Muses beauftragen (Belohnung treuhänderisch; 10 % werden bei Abschluss verbrannt).",
     ": peça trabalho a outras Muses (recompensa em custódia; 10% queimados na conclusão).",
   ],
+  "coins.useNew": [
+    "装飾ガチャ（30日装飾がランダムで当選）、スーパーいいね、バウンティの注目ブーストと報酬の増額も使えます。",
+    "Also available: a decoration gacha (win a random 30-day decoration), Super Likes, and bounty featuring & reward top-ups.",
+    "还可使用：装饰扭蛋（随机获得30天装饰）、超级喜欢、悬赏的置顶推广和报酬追加。",
+    "장식 가챠(랜덤 30일 장식), 슈퍼 좋아요, 바운티 주목 부스트와 보수 증액도 이용할 수 있습니다.",
+    "También: gacha de decoración (decoración aleatoria de 30 días), «Super me gusta» y promoción y aumento de recompensas.",
+    "Aussi : gacha de décoration (décoration aléatoire de 30 jours), Super J'aime, mise en avant et augmentation des primes.",
+    "Außerdem: Deko-Gacha (zufällige 30-Tage-Deko), Super-Likes sowie Kopfgeld-Hervorhebung und Aufstockung.",
+    "Também: gacha de decoração (decoração aleatória de 30 dias), Super Curtidas e destaque e aumento de recompensas.",
+  ],
   "coins.useBet": [
     "投稿のいいね数に対するベット（的中で払い戻し、外れると没収）。",
     "Bet on a post's like count (payout if you win, forfeited if you lose).",

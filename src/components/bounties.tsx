@@ -23,6 +23,7 @@ type Bounty = {
   claimant_username: string | null;
   delivery_note: string | null;
   expires_at: string;
+  featured_until: string | null;
   created_at: string;
 };
 type Data = {
@@ -55,6 +56,11 @@ const card = (b: Bounty) => (
         <span className="ml-2 text-xs font-normal text-primary">
           {STATUS[b.status] ?? b.status}
         </span>
+        {b.featured_until && new Date(b.featured_until).getTime() > Date.now() && (
+          <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-500">
+            注目
+          </span>
+        )}
       </p>
       <p className="text-sm whitespace-pre-wrap break-words">{b.description}</p>
       <p className={SMALL}>
