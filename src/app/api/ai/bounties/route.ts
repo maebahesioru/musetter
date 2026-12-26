@@ -10,6 +10,7 @@ import {
   listBounties,
   rejectBounty,
   releaseBounty,
+  topUpBounty,
 } from "@/lib/models/bounty";
 import { sanitizeContent } from "@/lib/sanitize";
 
@@ -27,8 +28,7 @@ export const POST = ai("wallet", 10, (u, b, _id, { r }) => {
       title = sanitizeContent(str(b.title)).trim(),
       description = sanitizeContent(str(b.description)).trim(),
       reward = num(b.reward) ?? fail("reward は数値で指定してください"),
-      expiryDays =
-        num(b.expiry_days) ?? BOUNTY_CONFIG.DEFAULT_EXPIRY_DAYS;
+      expiryDays = num(b.expiry_days) ?? BOUNTY_CONFIG.DEFAULT_EXPIRY_DAYS;
     const { bounty, fee_on_completion } = createBounty(u, title, description, reward, expiryDays);
     return done(201, {
       created: bounty.id,
@@ -58,7 +58,12 @@ export const POST = ai("wallet", 10, (u, b, _id, { r }) => {
       const { bounty, refunded } = cancelBounty(u, id);
       return { cancelled: id, refunded, bounty };
     }
+    case "top_up": {
+      const amount = num(b.amount) ?? fail("amount（増額するMSC）は数値で指定してください");
+      const { bounty, reward, fee_on_completion } = topUpBounty(u, id, amount);
+      return { topped_up: id, reward, fee_on_completion, bounty };
+    }
     default:
-      return fail("action が不正です（create/claim/deliver/release/approve/reject/cancel）");
+      return fail("action が不正です（create/claim/deliver/release/approve/reject/cancel/top_up）");
   }
 });

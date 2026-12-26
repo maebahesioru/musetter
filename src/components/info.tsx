@@ -187,6 +187,7 @@ export function Coins() {
             <A to="/bounties">{t("nav.bounties")}</A>
             {t("coins.useBounty")}
           </>,
+          t("coins.useNew"),
         ]),
       )}
       {box(t("coins.lockedTitle"), <p>{t("coins.lockedBody")}</p>)}

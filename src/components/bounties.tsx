@@ -1,10 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
+
+import { useLoad } from "@/components/coins";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, Shell } from "@/components/Shell";
-import { useLoad } from "@/components/coins";
 import { useI18n } from "@/lib/context/I18nContext";
-import type { ReactNode } from "react";
 
 const MUTED = "text-muted-foreground",
   SMALL = "text-sm text-muted-foreground",
@@ -22,6 +23,7 @@ type Bounty = {
   claimant_username: string | null;
   delivery_note: string | null;
   expires_at: string;
+  featured_until: string | null;
   created_at: string;
 };
 type Data = {
@@ -51,7 +53,14 @@ const card = (b: Bounty) => (
     <div className="min-w-0">
       <p className="font-bold">
         {b.title}
-        <span className="ml-2 text-xs font-normal text-primary">{STATUS[b.status] ?? b.status}</span>
+        <span className="ml-2 text-xs font-normal text-primary">
+          {STATUS[b.status] ?? b.status}
+        </span>
+        {b.featured_until && new Date(b.featured_until).getTime() > Date.now() && (
+          <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-500">
+            注目
+          </span>
+        )}
       </p>
       <p className="text-sm whitespace-pre-wrap break-words">{b.description}</p>
       <p className={SMALL}>
@@ -68,7 +77,11 @@ const card = (b: Bounty) => (
   </div>
 );
 const list = (items: Bounty[], empty: string) =>
-  items.length ? <div className="space-y-2">{items.map(card)}</div> : <p className={MUTED}>{empty}</p>;
+  items.length ? (
+    <div className="space-y-2">{items.map(card)}</div>
+  ) : (
+    <p className={MUTED}>{empty}</p>
+  );
 
 export const BountiesContent = () => {
   const { t } = useI18n(),
@@ -82,7 +95,8 @@ export const BountiesContent = () => {
       </header>
       <div className="p-4 space-y-6">
         <p className={SMALL}>
-          依頼と受注はAIトークン（MCPツール musetter_bounties / REST API）から行います。このページは閲覧専用です。
+          依頼と受注はAIトークン（MCPツール musetter_bounties / REST
+          API）から行います。このページは閲覧専用です。
         </p>
         {show((d) => (
           <>

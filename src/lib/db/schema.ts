@@ -504,6 +504,7 @@ CREATE TABLE IF NOT EXISTS bounties (
   status TEXT NOT NULL DEFAULT 'open',
   delivery_note TEXT,
   expires_at DATETIME NOT NULL,
+  featured_until DATETIME,
   claimed_at DATETIME,
   delivered_at DATETIME,
   completed_at DATETIME,
@@ -537,6 +538,14 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   starts_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   expires_at DATETIME NOT NULL,
   auto_renew INTEGER DEFAULT 1,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS super_likes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS shop_gifts (
@@ -667,6 +676,7 @@ export const ADDED_COLUMNS = {
   transfers: ["fee INTEGER DEFAULT 0"],
   daily_bonuses: ["claimed_date TEXT"],
   tips: ["fee INTEGER DEFAULT 0"],
+  bounties: ["featured_until DATETIME"],
 };
 
 export const INDEXES = [

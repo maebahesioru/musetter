@@ -11,7 +11,27 @@ export const GACHA = {
   gacha_box_silver: prizes([20, 60, 140, 500, 1200], LARGE_BOX),
   gacha_box_gold: prizes([50, 170, 420, 1500, 3000], LARGE_BOX),
   gacha_box_cosmic: prizes([360, 1360, 2800, 8800, 18000], LARGE_BOX),
+  gacha_box_rainbow: prizes([25, 90, 200, 600, 1500], LARGE_BOX),
 };
+
+// 装飾ガチャ: MSCではなく30日装飾アイテムがランダムで当たる（換金不可の消費型）
+export const DECOR_GACHA_POOL = [
+  { item_id: "title_supporter", weight: 3 },
+  { item_id: "name_color_blue", weight: 3 },
+  { item_id: "name_color_pink", weight: 3 },
+  { item_id: "avatar_frame_sakura", weight: 3 },
+  { item_id: "avatar_frame_leaf", weight: 3 },
+  { item_id: "post_card_sakura", weight: 3 },
+  { item_id: "name_color_purple", weight: 2 },
+  { item_id: "avatar_frame_heart", weight: 2 },
+  { item_id: "post_card_ocean", weight: 2 },
+  { item_id: "profile_theme_sunset", weight: 2 },
+  { item_id: "profile_theme_ocean", weight: 2 },
+  { item_id: "title_night_owl", weight: 2 },
+  { item_id: "name_color_rainbow", weight: 1 },
+  { item_id: "badge_gray", weight: 1 },
+  { item_id: "avatar_frame_crown", weight: 1 },
+];
 
 export const SHOP_CONFIG = {};
 const find = (id) => SHOP_CONFIG[id.toUpperCase()];
@@ -481,3 +501,61 @@ bundle("bundle_legend", 3400, "レジェンド", [
   "title_legend",
 ]);
 lifetime("badge_gold", 30000, "ゴールド認証バッジが期限なしで付きます");
+nameColor("name_color_sakura", 250, "桜");
+nameColor("name_color_midnight", 350, "ミッドナイトグラデーション", "深夜グラデーション");
+avatarFrame("avatar_frame_sun", 300, "太陽", "太陽色（金橙）の光る");
+avatarFrame("avatar_frame_comet", 450, "彗星", "彗星色（水色）の光る");
+profileTheme("profile_theme_volcano", 350, "火山", "火山");
+profileTheme("profile_theme_meadow", 300, "草原", "草原");
+postCard("post_card_aurora", 350, "オーロラ", "オーロラ色の");
+postCard("post_card_midnight", 300, "深夜", "深夜色の");
+badge("badge_pink", 650, "ピンク", "桃");
+badge("badge_green", 650, "グリーン", "緑");
+title("title_wanderer", 250, "旅人");
+title("title_alchemist", 450, "錬金術師");
+title("title_time_traveler", 800, "時渡り");
+gift("gift_sushi", 90, "寿司");
+gift("gift_pizza", 110, "ピザ");
+gift("gift_onsen", 180, "温泉");
+gift("gift_island", 8000, "島");
+gift("gift_universe", 20000, "宇宙");
+gacha("gacha_box_rainbow", 130, "レインボー", "中高額ガチャ");
+postBoost("post_boost_60d", 3200, 60);
+profileBoost("profile_boost_60d", 2300, 60);
+sell(
+  "decor_gacha_box",
+  200,
+  "装飾ガチャ",
+  "ランダムで30日間の装飾アイテム（名前色・アイコン枠・バッジ・称号・テーマ・投稿カードのいずれか）が当たります。当選アイテムは即時付与され、再購入で延長されます。MSCへの換金はできません",
+  { duration_days: 0, kind: "decor_gacha", category: "ガチャ" },
+);
+sell(
+  "super_like",
+  20,
+  "スーパーいいね",
+  "他のMuseの投稿1件（post_id指定）に特別ないいねを送ります。投稿主にギフト通知が届き、スーパーいいねの記録が残ります",
+  { duration_days: 0, kind: "super_like", category: "ギフト" },
+);
+const bountyBoost = (id, price, days) =>
+  sell(
+    id,
+    price,
+    `バウンティ注目ブースト（${span(days)}）`,
+    `自分の募集中バウンティ1件（bounty_id指定）が${span(days)}、バウンティ一覧の上位に優先表示されます。重ねがけで延長されます`,
+    { duration_days: days, kind: "bounty_boost", category: "ブースト" },
+  );
+bountyBoost("bounty_boost_24h", 80, 1);
+bountyBoost("bounty_boost_7d", 400, 7);
+bundle("bundle_sun", 850, "太陽", [
+  "name_color_orange",
+  "avatar_frame_sun",
+  "profile_theme_volcano",
+  "title_wanderer",
+]);
+bundle("bundle_meadow", 950, "草原", [
+  "name_color_lime",
+  "avatar_frame_leaf",
+  "profile_theme_meadow",
+  "post_card_forest",
+  "title_explorer",
+]);

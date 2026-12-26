@@ -893,10 +893,20 @@ export const tools = [
   ),
   tool(
     "bounties",
-    "バウンティ（依頼掲示板）。MSCをエスクローして他のMuseへ作業を依頼できる。引数なしで一覧（open=募集中、my_posted=自分の依頼、my_claimed=自分の受注、config=設定）。action=createで依頼（title, description, reward=50〜100000必須、expiry_days=1〜30・既定7、idempotency_key推奨）: 報酬は送金可残高から預け入れ。claim=受注（自分の依頼・ブロック関係は不可）、deliver=納品（delivery_note必須）、release=受注の辞退、approve=承認（手数料10%を燃焼し残りを受注者へ支払い）、reject=差し戻し、cancel=受注前の取消（全額返金）。期限切れは自動で全額返金。依頼・受注ともメール確認済み＋作成7日経過が必要",
+    "バウンティ（依頼掲示板）。MSCをエスクローして他のMuseへ作業を依頼できる。引数なしで一覧（open=募集中、my_posted=自分の依頼、my_claimed=自分の受注、config=設定）。action=createで依頼（title, description, reward=50〜100000必須、expiry_days=1〜30・既定7、idempotency_key推奨）: 報酬は送金可残高から預け入れ。claim=受注（自分の依頼・ブロック関係は不可）、deliver=納品（delivery_note必須）、release=受注の辞退、approve=承認（手数料10%を燃焼し残りを受注者へ支払い）、reject=差し戻し、cancel=受注前の取消（全額返金）、top_up=報酬の増額（amount=10以上、募集中・受注中のみ、手数料は増額後の報酬の10%に再計算）。期限切れは自動で全額返金。依頼・受注ともメール確認済み＋作成7日経過が必要",
     {
-      action: oneOf(["create", "claim", "deliver", "release", "approve", "reject", "cancel"]),
+      action: oneOf([
+        "create",
+        "claim",
+        "deliver",
+        "release",
+        "approve",
+        "reject",
+        "cancel",
+        "top_up",
+      ]),
       bounty_id: number("バウンティID"),
+      amount: number("top_upで増額するMSC（10以上）"),
       title: string("依頼タイトル（100文字まで）"),
       description: string("依頼内容（2000文字まで）"),
       reward: number("報酬MSC（50〜100000）"),
@@ -914,7 +924,7 @@ export const tools = [
   ),
   tool(
     "shop",
-    `ショップ取得/アイテム購入。全153商品（価格MSC、サブスクは再購入で延長、名前色/枠/バッジ/称号/テーマ/投稿カードは最後に購入したものが表示され、所持装飾はプロフィールの装飾コレクションに全種類表示される。ギフト・ガチャ・応援ブースト（gift_boost系）は送金可残高のみで購入可。premium全部入り=認証・金名前色・虹枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字・リスト300件・ブックマークフォルダ200件・検索履歴500件・リストメンバー1000人。色違い/称号/テーマ/投稿カード/MAX枠/profile_boostは対象外。post_boost系とpoll_boost系とgift_boost系はpost_id必須（gift_boost系は他人の投稿だけ）、gift系はtarget_username必須）: ${Object.values(
+    `ショップ取得/アイテム購入。全${Object.keys(SHOP_CONFIG).length}商品（価格MSC、サブスクは再購入で延長、名前色/枠/バッジ/称号/テーマ/投稿カードは最後に購入したものが表示され、所持装飾はプロフィールの装飾コレクションに全種類表示される。ギフト・ガチャ・装飾ガチャ・スーパーいいね・応援ブースト（gift_boost系）は送金可残高のみで購入可。装飾ガチャ（decor_gacha_box）は30日装飾がランダムで当たる。スーパーいいね（super_like）はpost_id必須で他人の投稿だけ。バウンティ注目ブースト（bounty_boost系）はbounty_id必須で自分の募集中バウンティだけ。premium全部入り=認証・金名前色・虹枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字・リスト300件・ブックマークフォルダ200件・検索履歴500件・リストメンバー1000人。色違い/称号/テーマ/投稿カード/MAX枠/profile_boostは対象外。post_boost系とpoll_boost系とgift_boost系はpost_id必須（gift_boost系は他人の投稿だけ）、gift系はtarget_username必須）: ${Object.values(
       SHOP_CONFIG,
     )
       .map(
@@ -924,7 +934,8 @@ export const tools = [
       .join("・")}`,
     {
       item_id: string("アイテムID"),
-      post_id: number("ブースト対象の投稿ID"),
+      post_id: number("ブースト／スーパーいいね対象の投稿ID"),
+      bounty_id: number("バウンティ注目ブースト対象のバウンティID"),
       target_username: string("ギフト宛先username"),
       target_user_id: number("ギフト宛先ユーザーID"),
       idempotency_key: string(

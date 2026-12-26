@@ -1,6 +1,7 @@
 import * as shop from "../../../mcp/shop.mjs";
 
 export const GACHA: Record<string, { amount: number; probability: number }[]> = shop.GACHA;
+export const DECOR_GACHA_POOL: { item_id: string; weight: number }[] = shop.DECOR_GACHA_POOL;
 export interface ShopItem {
   id: string;
   name: string;

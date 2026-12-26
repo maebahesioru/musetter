@@ -14,7 +14,7 @@ import {
   val,
   type Row,
 } from "@/lib/ai";
-import { GACHA, SHOP_CONFIG } from "@/lib/db/config";
+import { DECOR_GACHA_POOL, GACHA, SHOP_CONFIG } from "@/lib/db/config";
 import { checkIdempotency } from "@/lib/idempotency";
 import { listings } from "@/lib/models/handles";
 import { createNotification } from "@/lib/models/notification";
@@ -37,6 +37,20 @@ export const GET = read(60, (u, q) => {
     items: SHOP_CONFIG,
     ...Object.fromEntries(
       Object.entries(GACHA).map(([id, prizes]) => [id.replace("gacha_box", "gacha_table"), prizes]),
+    ),
+    decor_gacha_table: DECOR_GACHA_POOL.map(({ item_id, weight }) => {
+      const item = Object.values(SHOP_CONFIG).find((i) => i.id === item_id);
+      return { item_id, weight, name: item?.name, price: item?.price };
+    }),
+    super_likes_received: rows(
+      "SELECT s.post_id, s.sender_id, u.username AS sender_username, s.amount, s.created_at FROM super_likes s JOIN users u ON u.id = s.sender_id WHERE s.receiver_id = ? ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?",
+      u,
+      ...p("super_likes_received", 100, 200),
+    ),
+    super_likes_sent: rows(
+      "SELECT s.post_id, s.receiver_id, u.username AS receiver_username, s.amount, s.created_at FROM super_likes s JOIN users u ON u.id = s.receiver_id WHERE s.sender_id = ? ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?",
+      u,
+      ...p("super_likes_sent", 100, 200),
     ),
     subscriptions: rows(
       "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT ? OFFSET ?",
@@ -66,18 +80,45 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
       Object.values(SHOP_CONFIG).find((i) => i.id === b.item_id) ?? fail("item_id が不正です"),
     { id, kind, price, name } = item,
     done = checkIdempotency(r, u, "shop_purchase", b),
-    boost = kind.endsWith("boost"),
+    boost = kind.endsWith("boost") && kind !== "bounty_boost",
     giftBoost = kind === "gift_boost",
     gift = kind === "gift";
   let to: Row = {},
-    post = 0;
+    post = 0,
+    bountyId = 0;
+  if (kind === "super_like") {
+    post = num(b.post_id) || fail("スーパーいいねには post_id が必要です");
+    const target = postOf(post);
+    need(target.user_id !== u, "自分の投稿にはスーパーいいねできません");
+    need(
+      !isBlockedBetween(u, target.user_id),
+      "ブロック関係の相手の投稿にはスーパーいいねできません",
+      403,
+    );
+    to = one("SELECT id, username FROM users WHERE id = ?", target.user_id) ?? {};
+  }
+  if (kind === "bounty_boost") {
+    bountyId = num(b.bounty_id) || fail("バウンティ注目ブーストには bounty_id が必要です");
+    const bounty =
+      one("SELECT id, poster_id, status FROM bounties WHERE id = ?", bountyId) ??
+      fail("バウンティが見つかりません", 404);
+    need(bounty.poster_id === u, "自分のバウンティだけ注目ブーストできます", 403);
+    need(bounty.status === "open", "募集中のバウンティだけ注目ブーストできます");
+  }
   if (boost) {
     post = num(b.post_id) || fail("ブーストには post_id が必要です");
     if (giftBoost) {
       // 応援ブースト: 他人の投稿だけが対象（自分の投稿は post_boost 系を使う）
       const target = postOf(post);
-      need(target.user_id !== u, "自分の投稿には通常の投稿ブースト（post_boost系）を使ってください");
-      need(!isBlockedBetween(u, target.user_id), "ブロック関係の相手の投稿はブーストできません", 403);
+      need(
+        target.user_id !== u,
+        "自分の投稿には通常の投稿ブースト（post_boost系）を使ってください",
+      );
+      need(
+        !isBlockedBetween(u, target.user_id),
+        "ブロック関係の相手の投稿はブーストできません",
+        403,
+      );
       to = { id: target.user_id };
     } else {
       ownPost(post, u, "自分の投稿だけブーストできます");
@@ -105,14 +146,20 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
         ? "post_boost"
         : kind === "gacha"
           ? "gacha_purchase"
-          : gift
-            ? "gift_sent"
-            : kind === "consumable"
-              ? "username_change_pass"
-              : "subscription_purchase",
+          : kind === "decor_gacha"
+            ? "decor_gacha_purchase"
+            : kind === "super_like"
+              ? "super_like_sent"
+              : kind === "bounty_boost"
+                ? "bounty_boost_purchase"
+                : gift
+                  ? "gift_sent"
+                  : kind === "consumable"
+                    ? "username_change_pass"
+                    : "subscription_purchase",
       name + "購入",
       "",
-      gift || kind === "gacha" || giftBoost,
+      gift || kind === "gacha" || giftBoost || kind === "decor_gacha" || kind === "super_like",
     );
     if (kind === "subscription" || kind === "bundle") {
       const granted = subscribe(u, item, true);
@@ -147,6 +194,44 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
       let acc = 0;
       const prize = (table.find((x) => roll < (acc += x.probability)) ?? table[0]).amount;
       return { prize, balance: addCoins(u, prize, "gacha_prize", `${name}当選 ${prize} MSC`) };
+    }
+    if (kind === "decor_gacha") {
+      const total = DECOR_GACHA_POOL.reduce((s, x) => s + x.weight, 0),
+        roll = Math.random() * total;
+      let acc = 0;
+      const hit = DECOR_GACHA_POOL.find((x) => roll < (acc += x.weight)) ?? DECOR_GACHA_POOL[0],
+        prizeItem =
+          Object.values(SHOP_CONFIG).find((i) => i.id === hit.item_id) ??
+          fail("装飾ガチャの景品が見つかりません", 500),
+        granted = subscribe(u, prizeItem, true);
+      return {
+        prize_item: { id: prizeItem.id, name: prizeItem.name, price: prizeItem.price },
+        expires_at: granted[0].expires_at,
+        extended: granted[0].extended,
+        granted,
+      };
+    }
+    if (kind === "super_like") {
+      run(
+        "INSERT INTO super_likes (sender_id, receiver_id, post_id, amount) VALUES (?, ?, ?, ?)",
+        u,
+        to.id,
+        post,
+        price,
+      );
+      createNotification(to.id, u, "gift", post, undefined, {
+        item_id: id,
+        price,
+        super_like: true,
+      });
+      return { post_id: post, super_liked_to: to.username };
+    }
+    if (kind === "bounty_boost") {
+      const old = new Date(val("SELECT featured_until FROM bounties WHERE id = ?", bountyId)),
+        d = old.getTime() > Date.now() ? old : new Date();
+      d.setHours(d.getHours() + 24 * item.duration_days);
+      run("UPDATE bounties SET featured_until = ? WHERE id = ?", d.toISOString(), bountyId);
+      return { bounty_id: bountyId, featured_until: d.toISOString() };
     }
     if (gift) {
       run(
