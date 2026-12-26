@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - name: typecheck
-            run: pnpm exec tsc --noEmit
+            run: pnpm typecheck
           - name: lint
             run: pnpm lint
           - name: format

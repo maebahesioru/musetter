@@ -17,6 +17,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
+    "typecheck": "tsrs --noEmit",
     "test": "vitest run",
     "cap:sync": "npx cap sync",
     "cap:open:android": "npx cap open android",
@@ -55,6 +56,7 @@
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "tailwindcss": "^4",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.2",
     "vitest": "^4.1.12"
   },
