@@ -5,7 +5,7 @@ const MINT = list(
   "signup_bonus,daily_bonus,weekly_streak_bonus,post_reward,first_post_bonus,like_reward,retweet_reward,comment_reward,follow_reward,following_reward,profile_complete,first_like_bonus,viral_post_bonus,viral_50_bonus,viral_100_bonus,poll_vote_reward,poll_created_reward,bookmark_reward,share_reward,invite_bonus,bet_won,gacha_prize,admin_grant",
 );
 const BURN = list(
-  "subscription_purchase,subscription_renew,post_boost,gacha_purchase,gift_sent,username_change_pass,ad_purchase,bet_placed,admin_confiscate",
+  "subscription_purchase,subscription_renew,post_boost,gacha_purchase,decor_gacha_purchase,super_like_sent,bounty_boost_purchase,gift_sent,username_change_pass,ad_purchase,bet_placed,admin_confiscate",
 );
 
 export const stats = () => {
