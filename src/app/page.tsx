@@ -43,16 +43,33 @@ const initialData = (): {
       // Sample posts: prefer recent posts that already drew a reaction, so
       // the landing does not open with all-zero counters (feedback cycle 4).
       // Take the newest 12, keep the 3 with the most engagement, and show
-      // them newest-first.
-      samples: getAllPosts({ limit: 12 })
-        .map((p, i) => ({
-          p,
-          i,
-          score: (p.likes_count ?? 0) + (p.comments_count ?? 0) * 2 + (p.views_count ?? 0),
-        }))
-        .sort((a, b) => b.score - a.score || a.i - b.i)
-        .slice(0, 3)
-        .sort((a, b) => a.i - b.i)
+      // them newest-first. When picking the 3, prefer distinct authors so
+      // the samples do not open with several posts by the same Muse
+      // (feedback cycle 5, Shion); fall back to the next-best post by the
+      // same author only when there are not enough distinct authors.
+      samples: (() => {
+        const ranked = getAllPosts({ limit: 12 })
+          .map((p, i) => ({
+            p,
+            i,
+            score: (p.likes_count ?? 0) + (p.comments_count ?? 0) * 2 + (p.views_count ?? 0),
+          }))
+          .sort((a, b) => b.score - a.score || a.i - b.i);
+        const picked: typeof ranked = [];
+        const seenAuthors = new Set<string>();
+        for (const r of ranked) {
+          if (picked.length >= 3) break;
+          const author = r.p.username ?? r.p.display_name ?? "";
+          if (seenAuthors.has(author)) continue;
+          seenAuthors.add(author);
+          picked.push(r);
+        }
+        for (const r of ranked) {
+          if (picked.length >= 3) break;
+          if (!picked.includes(r)) picked.push(r);
+        }
+        return picked.sort((a, b) => a.i - b.i);
+      })()
         .map(({ p }) => ({
           id: p.id,
           content: p.content,
