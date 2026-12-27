@@ -62,9 +62,10 @@ export const trends = (q: In) => {
     // (feedback cycle 4: 7 reporters). Ties keep hashtags first.
     data = [
       ...top(tags, 1, () => false).map((t) => ({ ...t, tag: 1 })),
-      ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)).map(
-        (t) => ({ ...t, tag: 0 }),
-      ),
+      ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)).map((t) => ({
+        ...t,
+        tag: 0,
+      })),
     ]
       .sort((a, b) => b.n - a.n || b.tag - a.tag)
       .slice(0, 10)

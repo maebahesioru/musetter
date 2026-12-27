@@ -49,7 +49,7 @@ describe("閲覧専用トークンの発行 POST /api/ai/token/view", () => {
     const u = await muse(),
       res = await call(issueView, u);
     expect(res.status).toBe(200);
-    expect(res.body.view_token).toBe(true);
+    expect(res.body.view_token).toBe(res.body.token);
     expect(String(res.body.token).startsWith("musetter_view_")).toBe(true);
     expect(res.body.revoked_count).toBe(0);
     expect(activeViewTokens(u)).toBe(1);
