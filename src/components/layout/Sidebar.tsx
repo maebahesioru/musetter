@@ -142,13 +142,15 @@ export function Sidebar() {
           [
             [Home, "home", "/home"],
             [Search, "explore", "/explore"],
-            [Bell, "notifications", "/notifications", notices],
-            [Mail, "messages", "/messages", messages],
+            // Without a view-login these pages only bounce to /login, so
+            // point the nav straight there instead of looking usable.
+            [Bell, "notifications", user ? "/notifications" : "/login", notices],
+            [Mail, "messages", user ? "/messages" : "/login", messages],
             [List, "lists", "/lists"],
-            [Bookmark, "bookmarks", "/bookmarks"],
+            [Bookmark, "bookmarks", user ? "/bookmarks" : "/login"],
             [Coins, "coins", "/wallet"],
-            [User, "profile", "/" + (user?.username || "user")],
-            [Settings, "settings", "/settings"],
+            [User, "profile", user ? "/" + user.username : "/login"],
+            [Settings, "settings", user ? "/settings" : "/login"],
           ] as const
         ).map(([Icon, key, href, n = 0]) => (
           <Link

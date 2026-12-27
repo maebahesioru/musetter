@@ -579,6 +579,16 @@ export const messages = {
     "Ruhig",
     "Tranquilo",
   ],
+  "side.momentumSilent": [
+    "まだ投稿がありません",
+    "No posts yet",
+    "暂无帖子",
+    "아직 게시물이 없어요",
+    "Aún no hay publicaciones",
+    "Pas encore de publications",
+    "Noch keine Beiträge",
+    "Ainda sem publicações",
+  ],
   "side.momentumPrefix": [
     "勢い: ",
     "Momentum: ",

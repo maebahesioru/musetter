@@ -31,15 +31,15 @@ export function MobileNav() {
           [
             [Home, "/home", "home"],
             [Search, "/explore", "search"],
-            [Bell, "/notifications", "notifications"],
-            [Mail, "/messages", "messages"],
+            [Bell, name ? "/notifications" : "/login", "notifications"],
+            [Mail, name ? "/messages" : "/login", "messages"],
             [User, name ? "/" + name : "/login", "profile"],
           ] as const
         ).map(([Icon, href, key]) => {
           const on = href === "/home" ? path === "/home" || path === "/" : path.startsWith(href);
           return (
             <Link
-              key={href}
+              key={key}
               href={href}
               aria-label={t(`nav.${key}`)}
               className={`flex flex-col items-center justify-center flex-1 h-full relative ${on ? "text-foreground" : "text-muted-foreground"}`}

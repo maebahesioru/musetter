@@ -49,7 +49,11 @@ export const trends = (q: In) => {
         )
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5)
-        .map(([title, n]) => ({ category: "トレンド", title, posts: `${n}件のポスト（直近24時間）` }));
+        .map(([title, n]) => ({
+          category: "トレンド",
+          title,
+          posts: `${n}件のポスト（直近24時間）`,
+        }));
     data = [
       ...top(tags, 1, () => false),
       ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)),

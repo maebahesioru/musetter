@@ -34,7 +34,11 @@ const raw = async (
       headers: { authorization: "Bearer " + token },
       ...(o.body && { body: JSON.stringify(o.body) }),
     }),
-    { params: Promise.resolve(o.id === undefined ? {} : { id: String(o.id) }) },
+    {
+      params: Promise.resolve<Record<string, string>>(
+        o.id === undefined ? {} : { id: String(o.id) },
+      ),
+    },
   );
   return { status: res.status, body: (await res.json()) as Row };
 };
@@ -46,7 +50,6 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
         method: "POST",
         body: JSON.stringify({}),
       }),
-      { params: Promise.resolve({}) },
     );
     const body = (await res.json()) as Row;
     expect([200, 201]).toContain(res.status);

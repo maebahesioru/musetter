@@ -23,7 +23,7 @@ function flush() {
   if (pending.length) timer = setTimeout(flush, 500);
 }
 
-export function reportPostView(id: number) {
+function reportPostView(id: number) {
   if (!id || reported.has(id)) return;
   reported.add(id);
   pending.push(id);

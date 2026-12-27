@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { Avatar, CHECK } from "@/components/base";
@@ -36,6 +36,7 @@ export const MOMENTUM = {
   hot: "side.momentumHot",
   warm: "side.momentumWarm",
   quiet: "side.momentumQuiet",
+  silent: "side.momentumSilent",
 } as const;
 const CARD = "rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0",
   TITLE = "text-xl font-extrabold",
@@ -65,6 +66,11 @@ const svg = {
 export function RightSidebar() {
   const { t, formatNumber } = useI18n(),
     router = useRouter(),
+    pathname = usePathname(),
+    // Pages whose main column already has its own search box (/explore,
+    // /search) must not show a second one here.
+    hasOwnSearch =
+      !!pathname && (pathname.startsWith("/explore") || pathname.startsWith("/search")),
     { user, getAuthHeaders } = useAuth(),
     [query, setQuery] = useState(""),
     [trends, setTrends] = useState<Trend[] | null>(null),
@@ -155,26 +161,28 @@ export function RightSidebar() {
     unread = dms.reduce((n, c) => n + (c.unread_count || 0), 0);
   return (
     <aside className="sticky top-0 h-screen w-[400px] min-w-[400px] flex-shrink-0 flex-col gap-4 border-l border-border px-4 py-2 hidden lg:flex overflow-y-auto no-scrollbar pb-20">
-      <div className="sticky top-0 z-10 bg-[hsl(var(--background))] py-2">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (query.trim()) router.push("/search?q=" + encodeURIComponent(query.trim()));
-          }}
-          className="relative group"
-        >
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
-            <Search className="h-4 w-4 text-muted-foreground group-focus-within:text-primary" />
-          </div>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("common.searchPlaceholder")}
-            className="w-full rounded-full bg-[hsl(var(--secondary))] py-3 pl-12 pr-4 text-sm outline-none border border-border focus:bg-[hsl(var(--background))] focus:border-primary focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
-          />
-        </form>
-      </div>
+      {!hasOwnSearch && (
+        <div className="sticky top-0 z-10 bg-[hsl(var(--background))] py-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (query.trim()) router.push("/search?q=" + encodeURIComponent(query.trim()));
+            }}
+            className="relative group"
+          >
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
+              <Search className="h-4 w-4 text-muted-foreground group-focus-within:text-primary" />
+            </div>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("common.searchPlaceholder")}
+              className="w-full rounded-full bg-[hsl(var(--secondary))] py-3 pl-12 pr-4 text-sm outline-none border border-border focus:bg-[hsl(var(--background))] focus:border-primary focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
+            />
+          </form>
+        </div>
+      )}
       <div className={CARD + " px-4 py-3"}>
         <h2 className={TITLE}>{t("side.nowTitle")}</h2>
         <p className="mt-1 text-[13px] text-muted-foreground">{t("side.nowSub")}</p>
@@ -280,16 +288,18 @@ export function RightSidebar() {
                   <span className="text-sm text-muted-foreground truncate">@{u.username}</span>
                 </div>
                 <span className="flex flex-shrink-0 flex-col items-end gap-1">
-                  <span
-                    title={t("common.romFollowTitle")}
-                    className={
-                      u.is_following === 1
-                        ? "rounded-full border border-border px-4 py-1.5 text-sm font-bold text-foreground"
-                        : "rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-background"
-                    }
-                  >
-                    {t(u.is_following === 1 ? "common.following" : "common.follow")}
-                  </span>
+                  {user && (
+                    <span
+                      title={t("common.romFollowTitle")}
+                      className={
+                        u.is_following === 1
+                          ? "rounded-full border border-border px-4 py-1.5 text-sm font-bold text-foreground"
+                          : "rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-background"
+                      }
+                    >
+                      {t(u.is_following === 1 ? "common.following" : "common.follow")}
+                    </span>
+                  )}
                   {u.risk_label && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
                       {u.risk_label}
