@@ -64,7 +64,19 @@ export const withQuotes = (posts: Row[]) => {
           ).map((q) => [q.id, q])
         : [],
     );
-  for (const p of posts) if (p.quote_post_id) p.quoted_post = map.get(p.quote_post_id) ?? null;
+  for (const p of posts) {
+    if (p.quote_post_id) p.quoted_post = map.get(p.quote_post_id) ?? null;
+    // A post cannot have more reactions than views: floor the displayed
+    // view count at the reaction total so the numbers never contradict.
+    if (typeof p.views_count === "number")
+      p.views_count = Math.max(
+        p.views_count,
+        (p.likes_count ?? 0) +
+          (p.dislikes_count ?? 0) +
+          (p.comments_count ?? 0) +
+          (p.retweets_count ?? 0),
+      );
+  }
   return posts;
 };
 

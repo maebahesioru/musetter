@@ -268,7 +268,7 @@ export const userDecor = (a: string) =>
   decor(a, "name_color", "avatar_frame", "badge_color", "title", "profile_theme", "post_card");
 export const userColumns = (decorate = false) =>
   USER_COLUMNS.replace(/\w+/g, "u.$&") + (decorate ? ", " + userDecor("u") : "");
-export const POST_SELECT = `p.id, p.user_id, p.content, p.image_url, p.image_alt, p.quote_post_id, p.likes_count, p.dislikes_count, p.comments_count, p.views_count, p.retweets_count, p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.created_at, p.boosted_until, u.username, u.display_name, u.avatar_url, u.is_verified, ${decor("u", ...POST_DECOR)}`;
+export const POST_SELECT = `p.id, p.user_id, p.content, p.image_url, p.image_alt, p.quote_post_id, p.likes_count, p.dislikes_count, p.comments_count, MAX(COALESCE(p.views_count,0), COALESCE(p.likes_count,0) + COALESCE(p.dislikes_count,0) + COALESCE(p.comments_count,0) + COALESCE(p.retweets_count,0)) as views_count, p.retweets_count, p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.created_at, p.boosted_until, u.username, u.display_name, u.avatar_url, u.is_verified, ${decor("u", ...POST_DECOR)}`;
 
 export const postOf = (id: number): Row =>
   one("SELECT * FROM posts WHERE id = ?", id) ?? fail("投稿が見つかりません", 404);

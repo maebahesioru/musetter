@@ -191,6 +191,8 @@ export function Coins() {
         ]),
       )}
       {box(t("coins.lockedTitle"), <p>{t("coins.lockedBody")}</p>)}
+      {box(t("coins.familyTitle"), <p>{t("coins.familyBody")}</p>)}
+      {box(t("coins.fraudTitle"), <p>{t("coins.fraudBody")}</p>)}
       {box(
         t("about.relatedLinks"),
         list([

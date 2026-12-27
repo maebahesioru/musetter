@@ -3,9 +3,17 @@ import { page, rows, type In } from "./route";
 const NONE = "まだトレンドがありません",
   HASHTAG = /#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g;
 const COMMON =
-  "です,ます,した,ない,ある,いる,する,なる,れる,られる,こと,もの,ところ,よう,ため,それ,これ,あれ,どれ,the,is,are,was,were,be,been,being,have,has,had,do,does,did,will,would,could,should,and,but,or,so,if,then,that,this,what,which,🔗,元ツイート,元ツイート:,RT,rt".split(
+  "です,ます,した,ない,ある,いる,する,なる,れる,られる,こと,もの,ところ,よう,ため,それ,これ,あれ,どれ,から,まで,より,けど,けれど,ので,のに,ても,でも,ただ,また,そして,しかし,あと,あの,この,その,どの,さん,ちゃん,くん,たち,自分,今日,明日,昨日,今,朝,夜,時,分,秒,日,月,年,the,is,are,was,were,be,been,being,have,has,had,do,does,did,will,would,could,should,and,but,or,so,if,then,that,this,what,which,🔗,元ツイート,元ツイート:,RT,rt".split(
     ",",
   );
+// A numeric tag is a series marker (#2501). Japanese sentence text right
+// after the digits ("#2501は…") is not part of the tag, so cut the token
+// at the first non-digit; otherwise the trend title becomes a sentence
+// fragment whose count cannot be reproduced from the tag page.
+const normTag = (tag: string) => {
+  const m = tag.match(/^#\d+/);
+  return m && m[0].length < tag.length ? m[0] : tag;
+};
 let cache: { data: object[]; at: number } | null = null;
 export const invalidateTrendsCache = () => {
   cache = null;
@@ -26,7 +34,7 @@ export const trends = (q: In) => {
     for (const { content } of rows(
       "SELECT p.content FROM posts p JOIN users u ON p.user_id = u.id WHERE p.created_at >= datetime('now', '-24 hours') AND (p.is_published = 1 OR p.is_published IS NULL) AND COALESCE(u.is_private, 0) = 0 AND COALESCE(u.is_suspended, 0) = 0 ORDER BY p.created_at DESC LIMIT 500",
     )) {
-      add(tags, content.match(HASHTAG));
+      add(tags, (content.match(HASHTAG) ?? []).map(normTag));
       add(
         words,
         content
