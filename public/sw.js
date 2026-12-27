@@ -63,8 +63,8 @@ self.addEventListener("fetch", (event) => {
           fetch(request)
             .then((response) => {
               if (response.status === 200) {
-                caches.open(CACHE_NAME).then((cache) => {
-                  cache.put(request, response);
+                void caches.open(CACHE_NAME).then((cache) => {
+                  void cache.put(request, response);
                 });
               }
             })
@@ -75,8 +75,8 @@ self.addEventListener("fetch", (event) => {
           const response = await fetch(request);
           if (response.status === 200) {
             const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseClone);
+            void caches.open(CACHE_NAME).then((cache) => {
+              void cache.put(request, responseClone);
             });
           }
           return response;

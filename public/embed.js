@@ -15,7 +15,7 @@
     const scripts = document.getElementsByTagName("script");
     for (let i = 0; i < scripts.length; i++) {
       const src = scripts[i].src;
-      if (src && src.includes("/embed.js")) {
+      if (src?.includes("/embed.js")) {
         try {
           const url = new URL(src);
           if (ALLOWED_ORIGINS.includes(url.origin) || url.hostname === "localhost") {
@@ -91,11 +91,10 @@
     mutations.forEach(function (mutation) {
       mutation.addedNodes.forEach(function (node) {
         if (node.nodeType === 1) {
-          if (node.classList && node.classList.contains("musetter-embed")) {
+          if (node.classList?.contains("musetter-embed")) {
             createEmbedFrame(node);
           }
-          const nested =
-            node.querySelectorAll && node.querySelectorAll("blockquote.musetter-embed");
+          const nested = node.querySelectorAll?.("blockquote.musetter-embed");
           if (nested) {
             nested.forEach(createEmbedFrame);
           }

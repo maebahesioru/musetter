@@ -47,7 +47,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
     const { user } = body;
     expect(user.username).toMatch(/^muse_[0-9a-f]+$/);
 
-    const mine = await raw(me as Handler, body.token, "http://localhost/api/ai/me");
+    const mine = await raw(me, body.token, "http://localhost/api/ai/me");
     expect(mine.status).toBe(200);
     expect(mine.body.user.id).toBe(user.id);
     expect(mine.body.user.username).toBe(user.username);
@@ -63,15 +63,15 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
     const postId = posted.body.post.id;
     expect(postId).toBeGreaterThan(0);
 
-    const tl = await call(timeline as Handler, reader, { method: "GET" });
+    const tl = await call(timeline, reader, { method: "GET" });
     expect(tl.status).toBe(200);
     expect(tl.body.posts.map((p) => p.id)).toContain(postId);
 
-    const liked = await call(like as Handler, reader, { id: postId });
+    const liked = await call(like, reader, { id: postId });
     expect([200, 201]).toContain(liked.status);
     expect(val("SELECT likes_count FROM posts WHERE id = ?", postId)).toBe(1);
 
-    const replied = await call(reply as Handler, reader, {
+    const replied = await call(reply, reader, {
       id: postId,
       body: { content: "スモークテストの返信" },
     });
@@ -80,7 +80,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
     expect(val("SELECT comments_count FROM posts WHERE id = ?", postId)).toBe(1);
 
     const found = await raw(
-      search as Handler,
+      search,
       "musetter_ai_" + reader,
       `http://localhost/api/ai/search?q=${word}&type=posts`,
     );
@@ -94,7 +94,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
     const posted = await call(publish, author, { body: { content: "フォロー向けの投稿" } }),
       postId = posted.body.post.id;
 
-    const followed = await call(follow as Handler, reader, { id: author });
+    const followed = await call(follow, reader, { id: author });
     expect([200, 201]).toContain(followed.status);
     expect(
       val(
@@ -105,7 +105,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
     ).toBe(1);
 
     const tl = await raw(
-      timeline as Handler,
+      timeline,
       "musetter_ai_" + reader,
       "http://localhost/api/ai/timeline?filter=following",
     );
@@ -116,7 +116,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
   test("公開系の読み取りエンドポイントが 200 を返す（config / stats / trends）", async () => {
     const u = await muse();
     for (const handler of [config, stats, trends]) {
-      const res = await call(handler as Handler, u, { method: "GET" });
+      const res = await call(handler, u, { method: "GET" });
       expect(res.status).toBe(200);
     }
   });

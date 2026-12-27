@@ -138,6 +138,7 @@ export default function NotificationsPage() {
           <h1 className="text-xl font-bold">{t("notifications.title")}</h1>
         </div>
         <div className="flex border-b border-border overflow-x-auto no-scrollbar">
+          {/* oxlint-disable-next-line typescript/no-unsafe-type-assertion */}
           {(Object.keys(TABS) as (typeof tab)[]).map((k) => (
             <button
               key={k}
@@ -216,6 +217,7 @@ export default function NotificationsPage() {
                     <p className="text-sm">
                       <span className="font-bold">{n.actor_display_name}</span>
                       {t(
+                        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
                         `notifications.${dig(data, "status") === "won" && type === "bet_result" ? "betWon" : text}` as MessageKey,
                         { handle: handleOf(data), amount: count, count },
                       )}

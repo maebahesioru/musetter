@@ -40,6 +40,7 @@ interface Reply {
 }
 
 const request = ({ body, method = "POST", headers }: Options, stream?: ReadableStream) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   new NextRequest("http://localhost/api/ai/test", {
     method,
     headers,
@@ -51,6 +52,7 @@ export const answer = async (handler: Handler, r: NextRequest, id?: number | str
   const res = await handler(r, {
     params: Promise.resolve<Record<string, string>>(id === undefined ? {} : { id: String(id) }),
   });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return { status: res.status, body: (await res.json()) as Reply };
 };
 export const call = (handler: Handler, u: number, o: Options = {}, stream?: ReadableStream) =>

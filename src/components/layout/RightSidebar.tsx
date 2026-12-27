@@ -47,9 +47,11 @@ const CARD = "rounded-2xl border border-border bg-background overflow-hidden fle
   TITLE = "text-xl font-extrabold",
   NOTE = "px-4 py-6 text-center text-muted-foreground text-sm",
   ROW = "p-4 hover:bg-secondary/30 cursor-pointer transition-colors block";
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 const cached = <T,>(key: string, ttl: number, set: (data: T) => void) => {
   try {
     const saved: unknown = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     if (Date.now() - Number(dig(saved, "timestamp")) < ttl) set(dig(saved, "data") as T);
   } catch {}
 };

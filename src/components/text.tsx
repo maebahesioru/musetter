@@ -149,6 +149,7 @@ export function PollDisplay({
                   "absolute inset-0 rounded-lg poll-result-bar " +
                   (own ? "bg-primary/20" : "bg-secondary")
                 }
+                // oxlint-disable-next-line typescript/no-unsafe-type-assertion
                 style={{ "--poll-width": rate } as React.CSSProperties}
               />
               <div className="relative flex items-center justify-between px-3 py-2">

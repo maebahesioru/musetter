@@ -155,6 +155,7 @@ export const ai =
             : parse?.(p),
         b: In = bucket === "upload" ? query(r) : await input(r),
         auth = identify(r);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       return f(auth.userId, b, id as I, { auth, r });
     }, aiError);
 export const read = <T, I = number>(max: number, f: Handler<I, T>, parse?: Parse<I>) =>

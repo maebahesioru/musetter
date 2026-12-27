@@ -51,6 +51,7 @@ export const assertPublicHttpUrl = async (
   return { ok: true, url, addresses: addresses.sort((a, b) => a.family - b.family) };
 };
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const toWeb = (s: Readable) => Readable.toWeb(s) as unknown as ReadableStream<Uint8Array>;
 const request = (
   url: URL,

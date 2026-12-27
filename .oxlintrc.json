@@ -9,6 +9,7 @@
     "pedantic": "off"
   },
   "options": {
+    "typeAware": true,
     "reportUnusedDisableDirectives": "warn"
   },
   "rules": {
@@ -47,11 +48,35 @@
     "react/rules-of-hooks": "error",
     "react/unsupported-syntax": "warn",
     "typescript/ban-ts-comment": "error",
+    "typescript/consistent-return": "off",
+    "typescript/no-deprecated": "error",
     "typescript/no-empty-object-type": "error",
     "typescript/no-explicit-any": "error",
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false
+        }
+      }
+    ],
     "typescript/no-namespace": "error",
+    "typescript/no-non-null-assertion": "error",
     "typescript/no-require-imports": "error",
-    "typescript/no-unsafe-function-type": "error"
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-optional-chain": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/require-await": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/return-await": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error"
   },
   "overrides": [
     {
@@ -63,7 +88,18 @@
           {
             "assertFunctionNames": ["expect", "clean", "pays"]
           }
-        ]
+        ],
+        "typescript/require-await": "off"
+      }
+    },
+    {
+      "files": ["mcp/**", "public/**"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off"
       }
     }
   ]

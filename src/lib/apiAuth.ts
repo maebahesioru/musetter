@@ -19,6 +19,7 @@ export const authHeaders = (headers: AuthHeaders = {}, token?: string | null) =>
   return headers;
 };
 export const jsonHeaders = () => authHeaders({ "Content-Type": "application/json" });
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const json = async <T>(r: Response) => (await r.json()) as T;
 export type Route = (...args: never[]) => Promise<Response>;
 type Body<R> = R extends NextResponse<infer T> | Answer<infer T> ? T : never;

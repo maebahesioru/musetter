@@ -115,6 +115,7 @@ export const useRom = <R extends Route>(url: string | null) => {
           </Link>
         </div>
       ) : data || soft ? (
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         view(data as T)
       ) : (
         <p className={NOTE}>{t("rom.loadError")}</p>

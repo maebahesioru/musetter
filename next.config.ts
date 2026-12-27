@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react", "date-fns"],
     proxyClientMaxBodySize: 60 * 1024 * 1024,
   },
+  // oxlint-disable-next-line typescript/require-await
   async headers() {
     return [
       {

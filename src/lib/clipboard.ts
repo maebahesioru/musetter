@@ -14,6 +14,7 @@ export const copyToClipboard = async (text: string) => {
     area.focus();
     area.select();
     area.setSelectionRange(0, area.value.length);
+    // oxlint-disable-next-line typescript/no-deprecated
     const ok = document.execCommand("copy");
     area.remove();
     return ok;

@@ -21,6 +21,7 @@ export const isId = (x: unknown): x is number =>
 export const oneOf = <T extends string>(x: unknown, ...list: readonly T[]): x is T =>
   list.some((v) => v === x);
 export const made = <T>(x: T) => NextResponse.json(x, { status: 201 });
+// oxlint-disable typescript/no-unsafe-type-assertion
 export const query = (r: NextRequest) => new URL(r.url).searchParams as In;
 export const page = (q: URLSearchParams, d: number, max: number, ...p: string[]) => {
   const g = (k: string) => (p.length ? p : [""]).map((x) => q.get(x + k)).find((v) => v !== null);
@@ -28,6 +29,7 @@ export const page = (q: URLSearchParams, d: number, max: number, ...p: string[])
 };
 export const input = async (r: NextRequest) =>
   (r.method === "GET" || r.method === "HEAD" ? query(r) : await readJsonSafe(r)) as In;
+// oxlint-enable typescript/no-unsafe-type-assertion
 type Data<T> = T extends NextResponse<infer B> ? B : T extends Response ? never : T;
 export type Answer<T> = Response & { readonly data?: T };
 const send = <T>(x: T): Answer<Data<T>> => (x instanceof Response ? x : NextResponse.json(x));

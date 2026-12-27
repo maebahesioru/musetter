@@ -12,10 +12,10 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
-const serve = (body: Buffer | string, type: string) =>
+const serve = (body: Buffer<ArrayBuffer> | string, type: string) =>
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(body as BodyInit, { headers: { "content-type": type } })),
+    vi.fn(async () => new Response(body, { headers: { "content-type": type } })),
   );
 const IMG = "https://8.8.8.8/ad.png";
 

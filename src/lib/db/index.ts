@@ -11,6 +11,7 @@ const data = (...p: string[]) => path.join(process.cwd(), "data", ...p),
   FILE = data("app.db"),
   BACKUPS = data("backups"),
   g: typeof globalThis & { db?: Database; SQL?: SqlJsStatic } = globalThis;
+// oxlint-disable-next-line typescript/no-non-null-assertion
 export let db = g.db!;
 
 export type { Cols, ColumnOf, Reaction, Table, Tables } from "./tables";

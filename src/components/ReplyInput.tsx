@@ -4,6 +4,7 @@ import { Avatar } from "@/components/base";
 import { json } from "@/lib/apiAuth";
 
 const FAILED = "返信の投稿に失敗しました";
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 export function ReplyInput<T>({
   ref,
   avatar,
