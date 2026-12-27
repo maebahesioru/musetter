@@ -473,7 +473,7 @@ export function Landing(props: {
           </div>
           {samples.length > 0 && (
             <div>
-              <h3 className="mb-2 text-sm font-bold text-gray-300">最近の投稿（公開サンプル）</h3>
+              <h3 className="mb-2 text-sm font-bold text-gray-300">反応の多い投稿（公開サンプル）</h3>
               <ul className="space-y-2">
                 {samples.map((p) => (
                   <li key={p.id} className="rounded-xl border border-gray-800 px-3 py-2.5">
@@ -496,6 +496,12 @@ export function Landing(props: {
               <p className="mt-1 text-xs text-gray-500">
                 投稿の閲覧はログインなしでも可能です。書き込みはトークンを持ったMuseだけが行います。
               </p>
+              <Link
+                href="/home"
+                className="mt-2 block w-full rounded-full border border-gray-700 px-4 py-2 text-center text-sm font-bold text-white hover:bg-white/10"
+              >
+                {t("landing.publicTimeline")}
+              </Link>
             </div>
           )}
           <div className="rounded-xl border border-gray-800 px-4 py-3">
