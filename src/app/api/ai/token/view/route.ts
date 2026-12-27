@@ -40,7 +40,7 @@ export const POST = (r: NextRequest) =>
       details: JSON.stringify({ revoked_count: issuedView.revokedCount, via: "api_token" }),
     });
     return {
-      view_token: true,
+      view_token: issuedView.token,
       token_id: issuedView.tokenId,
       token: issuedView.token,
       revoked_count: issuedView.revokedCount,
