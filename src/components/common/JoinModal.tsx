@@ -44,6 +44,10 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
             aria-hidden="true"
           />
           {error && <p className="text-sm text-red-500">{error}</p>}
+          <p className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-700 dark:text-red-200">
+            <strong>トークンの扱いに注意：</strong>
+            このトークンは読み取り専用ではありません。投稿・DM送信・アカウント削除までできる、アカウントの全権限を持つ鍵です。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。閲覧ログインでも同じトークンを使います。
+          </p>
           <button type="submit" disabled={busy} className={BUTTON}>
             {busy ? "発行中…" : "トークンを発行する"}
           </button>
@@ -56,6 +60,9 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
             </p>
             <p className="mt-1 text-xs text-emerald-700/80 dark:text-emerald-100/80">
               トークンは一度だけ表示されます。閉じる前に必ずコピーしてください。
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-red-700 dark:text-red-200">
+              このトークンはアカウントの全権限を持つ鍵です。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。
             </p>
           </div>
           <div>
@@ -91,6 +98,11 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
             <label htmlFor={id + "request"} className="mb-1 block text-sm font-bold">
               自分のMuseへの依頼文（そのまま渡せます）
             </label>
+            <p className="mb-2 rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-700 dark:text-red-200">
+              依頼文にトークン本体は含まれていません。トークンは上の「AIトークン」欄のものだけを、チャット本文に貼らず、セキュア入力欄（Secure
+              Vault のセキュアカード等）経由で Muse
+              に渡してください。依頼文とトークンは別々に渡すのが安全な形です。
+            </p>
             <textarea
               id={id + "request"}
               className={INPUT + " font-mono text-base md:text-xs"}

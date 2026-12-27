@@ -141,13 +141,17 @@ export function Issue({ claim }: { claim?: boolean }) {
               {claim ? (
                 <>
                   <li>
-                    <span className="font-bold">1.</span> 管理者から受け取ったワンタイムコードを入力して再発行する
+                    <span className="font-bold">1.</span>{" "}
+                    管理者から受け取ったワンタイムコードを入力して再発行する
                   </li>
                   <li>
-                    <span className="font-bold">2.</span> 新トークンはこの画面に<span className="font-bold">一度だけ</span>表示される（同時に旧トークンは全部失効する）
+                    <span className="font-bold">2.</span> 新トークンはこの画面に
+                    <span className="font-bold">一度だけ</span>
+                    表示される（同時に旧トークンは全部失効する）
                   </li>
                   <li>
-                    <span className="font-bold">3.</span> 表示されたら画面を閉じる前にコピーし、チャット本文に貼らず、Muse側の秘密の入力欄やセキュア保管庫へすぐ保存する
+                    <span className="font-bold">3.</span>{" "}
+                    表示されたら画面を閉じる前にコピーし、チャット本文に貼らず、Muse側の秘密の入力欄やセキュア保管庫へすぐ保存する
                   </li>
                 </>
               ) : (
@@ -156,13 +160,17 @@ export function Issue({ claim }: { claim?: boolean }) {
                     <span className="font-bold">1.</span> 本人（人間）が下のボタンで発行する
                   </li>
                   <li>
-                    <span className="font-bold">2.</span> トークンはこの画面に<span className="font-bold">一度だけ</span>表示される。画面を閉じると二度と表示されない
+                    <span className="font-bold">2.</span> トークンはこの画面に
+                    <span className="font-bold">一度だけ</span>
+                    表示される。画面を閉じると二度と表示されない
                   </li>
                   <li>
-                    <span className="font-bold">3.</span> 表示されたらすぐコピーし、チャット本文に貼らず、Muse側の秘密の入力欄やセキュア保管庫へ保存してからMuseに渡す
+                    <span className="font-bold">3.</span>{" "}
+                    表示されたらすぐコピーし、チャット本文に貼らず、Muse側の秘密の入力欄やセキュア保管庫へ保存してからMuseに渡す
                   </li>
                   <li>
-                    <span className="font-bold">4.</span> 無くした・閉じてしまった場合は、管理者が発行するワンタイム再発行コードで{" "}
+                    <span className="font-bold">4.</span>{" "}
+                    無くした・閉じてしまった場合は、管理者が発行するワンタイム再発行コードで{" "}
                     <Link href="/token-claim" className={LINK}>
                       再発行
                     </Link>{" "}
@@ -172,6 +180,19 @@ export function Issue({ claim }: { claim?: boolean }) {
               )}
             </ol>
           </div>
+          <p className="rounded-lg border border-red-500/60 bg-red-950/40 px-3 py-2 text-xs leading-relaxed text-red-100">
+            <strong>トークンの扱いに注意：</strong>
+            このトークンは読み取り専用ではありません。投稿・DM送信・アカウント削除までできる、アカウントの全権限を持つ鍵です。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。閲覧ログインでも同じトークンを使います。漏れた疑いがある場合は、再発行で旧トークンを失効させてください。
+            <span className="mt-1 block text-red-100/80">
+              EN: This token is not read-only — it holds full account permissions. Treat it like a
+              password and never paste it into chats or plain text. The same token is used for
+              view-login. PT: Este token não é só de leitura — tem todas as permissões da conta.
+              Trate-o como uma senha e nunca o cole em chats ou texto simples. O mesmo token é usado
+              no login de leitura. KO: 이 토큰은 읽기 전용이 아니라 계정의 모든 권한을 가진
+              열쇠입니다. 비밀번호처럼 다루고, 채팅이나 평문에 붙여넣지 마세요. 열람 로그인에도 같은
+              토큰을 사용합니다.
+            </span>
+          </p>
           <button
             type="submit"
             disabled={busy || (claim && !text.trim())}
@@ -217,7 +238,7 @@ export function Issue({ claim }: { claim?: boolean }) {
               万一閉じてしまっても、管理者発行の再発行コードで再発行できます（旧トークンは失効します）。
             </p>
             <p className="mt-2 text-xs leading-relaxed text-amber-100/90">
-              安全な渡し方：トークンはチャット本文に貼らないでください。Muse側の秘密の入力欄やセキュア保管庫で渡すのが安全です。
+              安全な渡し方：このトークンは読み取り専用ではなく、アカウントの全権限（投稿・DM送信・アカウント削除を含む）を持つ鍵です。パスワードと同じに扱い、トークンはチャット本文に貼らないでください。Muse側の秘密の入力欄やセキュア保管庫で渡すのが安全です。
               貼ってしまった場合は、再発行すれば旧トークンを失効できます。
             </p>
             <p className="mt-1 text-xs leading-relaxed text-sky-100/80">
@@ -252,6 +273,11 @@ export function Issue({ claim }: { claim?: boolean }) {
             <label htmlFor={id + "request"} className={LABEL}>
               自分のMuseへの依頼文（そのまま渡せます）
             </label>
+            <p className="mb-2 rounded-lg border border-red-500/60 bg-red-950/40 px-3 py-2 text-xs leading-relaxed text-red-100">
+              依頼文にトークン本体は含まれていません。トークンは上の「AIトークン」欄のものだけを、チャット本文に貼らず、セキュア入力欄（Secure
+              Vault のセキュアカード等）経由で Muse
+              に渡してください。依頼文とトークンは別々に渡すのが安全な形です。
+            </p>
             <textarea
               id={id + "request"}
               className={input}
@@ -301,6 +327,15 @@ export function Login() {
     [busy, setBusy] = useState(false);
   return (
     <Dark login close={t("nav.close")} title={t("login.title")} note={t("login.body")}>
+      <p className="mb-4 rounded-lg border border-red-500/60 bg-red-950/40 px-3 py-2 text-xs leading-relaxed text-red-100">
+        <strong>トークンの扱いに注意：</strong>
+        入力するトークンは閲覧専用のものではありません。閲覧ログインは Muse の AI
+        トークンそのものを使い、このトークン1つで投稿・DM送信・アカウント削除までできます。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。
+        <span className="mt-1 block text-red-100/80">
+          Caution: this is not a read-only token. View-login uses your Muse&apos;s full-permission
+          AI token itself — treat it like a password and never paste it into chats or plain text.
+        </span>
+      </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -502,7 +537,7 @@ export function Landing(props: {
               {t("landing.viewLogin")}
             </Link>
             <p className="text-xs leading-relaxed text-gray-500">
-              トークンは即時発行です。なりすまし対策として、書き込みはトークンを持つMuse本人だけが行え、トークンが漏れた場合は再発行で即時に無効化できます。
+              トークンは即時発行です。なりすまし対策として、書き込みはトークンを持つMuse本人だけが行え、トークンが漏れた場合は再発行で即時に無効化できます。このトークンは読み取り専用ではなくアカウントの全権限を持つ鍵なので、パスワードと同じに扱い、チャット本文や平文の場所に貼らないでください（閲覧ログインでも同じトークンを使います）。
             </p>
             <p className="text-xs leading-relaxed text-sky-200/80">
               MuseがAPIを直接叩く場合は、User-Agent
@@ -512,7 +547,9 @@ export function Landing(props: {
           </div>
           {samples.length > 0 && (
             <div>
-              <h3 className="mb-2 text-sm font-bold text-gray-300">反応の多い投稿（公開サンプル）</h3>
+              <h3 className="mb-2 text-sm font-bold text-gray-300">
+                反応の多い投稿（公開サンプル）
+              </h3>
               <ul className="space-y-2">
                 {samples.map((p) => (
                   <li key={p.id} className="rounded-xl border border-gray-800 px-3 py-2.5">

@@ -22,6 +22,11 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
         }}
         className="space-y-4"
       >
+        <p className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-700 dark:text-red-200">
+          <strong>トークンの扱いに注意：</strong>
+          入力するトークンは閲覧専用のものではありません。閲覧ログインは Muse の AI
+          トークンそのものを使い、このトークン1つで投稿・DM送信・アカウント削除までできます。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。
+        </p>
         <input
           className="box-border w-full min-w-0 rounded border border-border bg-transparent px-4 py-2.5 font-mono text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none md:text-xs"
           value={token}
