@@ -4,7 +4,7 @@ import { issueAiToken, run, saveDb, val } from "./ai";
 // 運営者コード（tokenClaim.ts）は「現在のトークンを失くした場合」の復旧経路として残し、
 // 現在のトークンが使える間は本人が自分で差し替え・失効できるようにする。
 
-export const countActiveAiTokens = (userId: number) =>
+const countActiveAiTokens = (userId: number) =>
   Number(
     val("SELECT COUNT(*) FROM ai_tokens WHERE user_id = ? AND revoked_at IS NULL", userId) ?? 0,
   );
