@@ -1,40 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { apiError } from "./apiResponse";
-import { readJsonSafe } from "./body";
-import { getDb, type Row } from "./db";
+import { readJsonSafe, type Body } from "./body";
+import { getDb, Halt } from "./db";
 import { parseBoundedInt } from "./queryParams";
 
 export * from "./db";
-export { apiError };
+export { apiError, type Body };
 
-export type In = URLSearchParams & Row;
+export type In<K extends string = string> = URLSearchParams & Body<K>;
 type Err = (message: string, status?: number, code?: string) => Response;
-export type Ctx = { params: Promise<Row> };
+export type Params = { id?: string; tag?: string; provider?: string; path?: string[] };
+export type Ctx = { params: Promise<Params> };
 
 export const str = (x: unknown, d = "") => (typeof x === "string" ? x : d);
 export const has = (x: unknown) => x != null && x !== "";
 export const num = (x: unknown) => (typeof x === "number" ? x : null);
-export const made = (x: unknown) => NextResponse.json(x, { status: 201 });
-const query = (r: NextRequest) => new URL(r.url).searchParams as In;
-export const page = (q: In, d: number, max: number, ...p: string[]) => {
+export const isId = (x: unknown): x is number =>
+  typeof x === "number" && Number.isInteger(x) && x > 0;
+export const oneOf = <T extends string>(x: unknown, ...list: readonly T[]): x is T =>
+  list.some((v) => v === x);
+export const made = <T>(x: T) => NextResponse.json(x, { status: 201 });
+export const query = (r: NextRequest) => new URL(r.url).searchParams as In;
+export const page = (q: URLSearchParams, d: number, max: number, ...p: string[]) => {
   const g = (k: string) => (p.length ? p : [""]).map((x) => q.get(x + k)).find((v) => v !== null);
   return [parseBoundedInt(g("limit"), d, 1, max), parseBoundedInt(g("offset"), 0, 0, 1e6)] as const;
 };
 export const input = async (r: NextRequest) =>
   (r.method === "GET" || r.method === "HEAD" ? query(r) : await readJsonSafe(r)) as In;
-const send = (x: unknown) => (x instanceof Response ? x : NextResponse.json(x));
-export const guard = async (
-  f: () => unknown,
+type Data<T> = T extends NextResponse<infer B> ? B : T extends Response ? never : T;
+export type Answer<T> = Response & { readonly data?: T };
+const send = <T>(x: T): Answer<Data<T>> => (x instanceof Response ? x : NextResponse.json(x));
+export const guard = async <T>(
+  f: () => T | Promise<T>,
   err: Err,
   other: (e: unknown) => Response = (e) => {
     throw e;
   },
-) => {
+): Promise<Answer<Data<T>>> => {
   try {
     return send(await f());
   } catch (e) {
-    return typeof e === "function" ? (e(err) as Response) : e instanceof Response ? e : other(e);
+    return e instanceof Halt ? e.reply(err) : other(e);
   }
 };
 export type Log = string | ((e: unknown) => void);
@@ -43,7 +50,11 @@ export const quiet = (label: string) => (e: unknown) =>
     ? console.error(label + " occurred")
     : console.error(label + ":", e);
 export const api =
-  (log: Log, f: (r: NextRequest, p: Row, q: In) => unknown, message = "Internal server error") =>
+  <T>(
+    log: Log,
+    f: (r: NextRequest, p: Params, q: In) => T | Promise<T>,
+    message = "Internal server error",
+  ) =>
   (r: NextRequest, c: Ctx) =>
     guard(
       async () => {

@@ -1,10 +1,10 @@
 import { pinPost } from "@/lib/models/post";
-import { claim, fail, run, saveDb, type Row } from "@/lib/open";
+import { claim, fail, run, saveDb, type Params } from "@/lib/open";
 import { parseStrictId } from "@/lib/queryParams";
 
 import { mine } from "../history";
 
-const idOf = (p: Row) => parseStrictId(p.id) ?? fail("Invalid post ID");
+const idOf = (p: Params) => parseStrictId(p.id) ?? fail("Invalid post ID");
 
 export const POST = claim(
   "Pin error:",

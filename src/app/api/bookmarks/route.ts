@@ -25,7 +25,9 @@ export const GET = api("Get bookmarks error:", async (r, _, q) => {
   ]
     .sort((a, b) => parseDbDate(b.bookmarked_at).getTime() - parseDbDate(a.bookmarked_at).getTime())
     .filter(
-      (i) => !isBlockedBetween(u, i.user_id) && canInteractWithPost(u, i.parent_post_id ?? i.id),
+      (i) =>
+        !isBlockedBetween(u, i.user_id) &&
+        canInteractWithPost(u, "parent_post_id" in i ? i.parent_post_id : i.id),
     )
     .slice((page - 1) * size, page * size)
     .map((i) => ({

@@ -1,14 +1,21 @@
-import { ai, page, read, run, saveDb } from "@/lib/ai";
+import { ai, page, read, run, saveDb, type In } from "@/lib/ai";
 import { deleteComment } from "@/lib/cleanup";
 import { notifyMentions } from "@/lib/models/notification";
 
 import { viewerState } from "../../viewerState";
-import { commentInput, getComment, ownComment, replies, seeComment } from "./comment";
+import {
+  commentInput,
+  getComment,
+  ownComment,
+  replies,
+  seeComment,
+  type CommentFields,
+} from "./comment";
 
 export const GET = read(
   120,
   (u, q, id) => ({
-    comment: seeComment(id, u),
+    comment: seeComment(id, u, getComment),
     replies: replies(id, u, page(q, 200, 500, "replies_")),
     viewer_state: viewerState("comment", u, id),
   }),
@@ -18,7 +25,7 @@ export const GET = read(
 export const PATCH = ai(
   "write",
   30,
-  (u, b, id) => {
+  (u, b: In<CommentFields>, id) => {
     const c = ownComment(id, u, "編集"),
       { content, image } = commentInput(b, u);
     run("UPDATE comments SET content = ? WHERE id = ?", content, id);

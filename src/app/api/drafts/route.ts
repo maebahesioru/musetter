@@ -1,6 +1,6 @@
 import { deleteUploadIfUnused } from "@/lib/cleanup";
 import { draftLimit } from "@/lib/models/shop";
-import { act, api, me, need, rows, run, saveDb, str, val } from "@/lib/open";
+import { act, api, me, need, rows, run, saveDb, str, val, must, isId } from "@/lib/open";
 import { parseStrictId } from "@/lib/queryParams";
 import { getMaxPostLength } from "@/lib/settings";
 
@@ -29,10 +29,10 @@ export const POST = act(
     need(image === null || image.length <= 2048, "画像URLが長すぎます");
     need(image === null || /^\/(api\/)?uploads\//.test(image), "画像URLが不正です");
     need(
-      val("SELECT COUNT(*) FROM drafts WHERE user_id = ?", u) < limit,
+      must("SELECT COUNT(*) FROM drafts WHERE user_id = ?", u) < limit,
       `下書きは${limit}件まで保存できます。不要な下書きを削除してください。`,
     );
-    const id = val(
+    const id = must(
       "INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?) RETURNING id",
       u,
       text,
@@ -48,7 +48,7 @@ export const DELETE = act(
   "Delete draft error:",
   (u, { userId, draftId }) => {
     need(Number(userId) === u, "Unauthorized", 403);
-    need(Number.isInteger(draftId) && draftId > 0, "draftId が不正です");
+    need(isId(draftId), "draftId が不正です");
     const image = val("SELECT image_url FROM drafts WHERE id = ? AND user_id = ?", draftId, u);
     run("DELETE FROM drafts WHERE id = ? AND user_id = ?", draftId, u);
     saveDb();

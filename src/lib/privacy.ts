@@ -1,11 +1,11 @@
 import type { NextRequest } from "next/server";
 
-import { getDb, need, one, rows, val, type Row } from "./db";
+import { getDb, need, one, rows, val } from "./db";
 import { VIEW_SESSION_COOKIE, resolveViewSession, resolveViewSessionValue } from "./viewSession";
 
 const viewer = async (
-  auth: (m: typeof import("./auth")) => Promise<Row | null>,
-  view: () => Row | null,
+  auth: (m: typeof import("./auth")) => Promise<{ userId: number } | null>,
+  view: () => { userId: number } | null,
 ): Promise<number | null> => {
   await getDb();
   try {
@@ -71,12 +71,13 @@ export const seeList = (id: number, u: number) => {
     404,
   );
 };
-export const stripInvisibleQuotedPosts = <T extends Row>(v: number | null, posts: T[]) => {
-  for (const p of posts as Row[])
+type Quoting = { id?: number; quoted_post?: { id: number } | null };
+export const stripInvisibleQuotedPosts = <T extends Quoting>(v: number | null, posts: T[]) => {
+  for (const p of posts as Quoting[])
     if (p.quoted_post && !canInteractWithPost(v, p.quoted_post.id)) p.quoted_post = null;
   return posts;
 };
-export const getBlockRelatedUserIds = (v: number): number[] =>
+export const getBlockRelatedUserIds = (v: number) =>
   rows(
     "SELECT CASE WHEN user_id = ?1 THEN blocked_user_id ELSE user_id END AS id FROM user_blocks WHERE user_id = ?1 OR blocked_user_id = ?1",
     v,
@@ -91,7 +92,7 @@ const MUTE =
 export const visibleUserListSql = visible(MUTE);
 export const visibleAuthorSql = visible(MUTE + OPEN);
 export const openSql = (u: string, v: number | null) =>
-  `(COALESCE(${u}.is_private, 0) = 0 OR ${u}.id = ${v ?? -1} OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${v ?? -1} AND f.following_id = ${u}.id)) AND ${u}.id NOT IN (${getBlockRelatedUserIds(v ?? 0)})`;
+  `(COALESCE(${u}.is_private, 0) = 0 OR ${u}.id = ${v ?? -1} OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${v ?? -1} AND f.following_id = ${u}.id)) AND ${u}.id NOT IN (${getBlockRelatedUserIds(v ?? 0).join()})`;
 export const visiblePostSql = (p: string, u: string, v: number) =>
   `((${p}.is_published = 1 OR ${p}.is_published IS NULL OR ${p}.user_id = ${v}) AND ${visibleAuthorSql(u, v)})`;
 

@@ -1,7 +1,22 @@
 import { checkPassword, hashPassword } from "@/lib/account";
 import { logAudit } from "@/lib/audit";
 import { endSessions, getClientIp } from "@/lib/auth";
-import { api, csrf, fail, input, limit, me, need, one, quiet, run, saveDb, val } from "@/lib/open";
+import {
+  api,
+  csrf,
+  fail,
+  input,
+  limit,
+  me,
+  need,
+  one,
+  quiet,
+  run,
+  saveDb,
+  val,
+  must,
+  str,
+} from "@/lib/open";
 import { passwordErrors } from "@/lib/passwordStrength";
 
 export const PATCH = api(
@@ -18,8 +33,8 @@ export const PATCH = api(
     const { userId, currentPassword, newPassword, isSettingNewPassword } = await input(r);
     need(userId && Number(userId) === u, "Unauthorized", 403);
     need(newPassword, "必須項目が不足しています");
-    const [weak] = passwordErrors(newPassword);
-    need(!weak, weak);
+    const [weak] = passwordErrors(str(newPassword));
+    need(!weak, weak ?? "");
     const { password } =
       one("SELECT password FROM users WHERE id = ?", u) ?? fail("ユーザーが見つかりません", 404);
     if (isSettingNewPassword) {
@@ -28,17 +43,17 @@ export const PATCH = api(
     } else {
       need(currentPassword, "現在のパスワードを入力してください");
       need(
-        await checkPassword(currentPassword, password || ""),
+        await checkPassword(str(currentPassword), password || ""),
         "現在のパスワードが正しくありません",
       );
     }
     run(
       "UPDATE users SET password = ?, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ?",
-      await hashPassword(newPassword),
+      await hashPassword(str(newPassword)),
       u,
     );
     saveDb();
-    const revokedSessions = val(
+    const revokedSessions = must(
       "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND id != ?",
       u,
       sid,

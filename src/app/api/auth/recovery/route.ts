@@ -5,7 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { endSessions, getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { isMailConfigured, sendRecoveryEmail } from "@/lib/email";
-import { api, fail, input, limit, need, one, run, saveDb, str } from "@/lib/open";
+import { api, fail, input, limit, need, one, run, saveDb, str, type In } from "@/lib/open";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
@@ -13,7 +13,7 @@ const MANY = "リクエストの上限に達しました。しばらく待って
   BAD = "メールアドレスまたはパスワードが正しくありません";
 
 export const POST = api("Recovery error:", async (r) => {
-  const b = await input(r),
+  const b: In<"email" | "password" | "action"> = await input(r),
     email = str(b.email),
     password = str(b.password);
   need(email && password, "メールアドレスとパスワードを入力してください");
@@ -23,9 +23,9 @@ export const POST = api("Recovery error:", async (r) => {
       hashEmail(email),
       email,
     ),
-    ok = await checkPassword(password, user?.password),
-    userId = user?.id;
+    ok = await checkPassword(password, user?.password);
   if (!user) return fail(BAD);
+  const userId = user.id;
   if (!ok) {
     logAudit("RECOVERY_FAILED", { userId, details: "Invalid password during recovery attempt" });
     limit(`recovery:${email.trim().toLowerCase()}`, 3, MANY, 3600000);
@@ -67,7 +67,8 @@ export const POST = api("Recovery error:", async (r) => {
 });
 
 export const PUT = api("Recovery completion error:", async (r) => {
-  const token = str((await input(r)).token);
+  const { token: given }: In<"token"> = await input(r),
+    token = str(given);
   need(token, "復旧トークンが必要です");
   const user =
       (token.startsWith("rcv_") &&
@@ -77,7 +78,10 @@ export const PUT = api("Recovery completion error:", async (r) => {
         )) ||
       fail("無効な復旧トークンです"),
     userId = user.id;
-  need(!(new Date(user.reset_token_expiry) < new Date()), "復旧トークンの有効期限が切れています");
+  need(
+    !(new Date(user.reset_token_expiry ?? 0) < new Date()),
+    "復旧トークンの有効期限が切れています",
+  );
   run(
     "UPDATE users SET totp_enabled = 0, totp_secret = NULL, backup_codes = NULL, totp_last_used_step = NULL, reset_token = NULL, reset_token_expiry = NULL, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ?",
     userId,

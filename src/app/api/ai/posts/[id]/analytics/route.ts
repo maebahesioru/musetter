@@ -1,4 +1,4 @@
-import { one, ownPost, read } from "@/lib/ai";
+import { one, ownPost, read, sure } from "@/lib/ai";
 
 export const GET = read(
   60,
@@ -7,21 +7,25 @@ export const GET = read(
     return {
       post_id,
       views_count: views_count ?? 0,
-      ...one(
-        "SELECT " +
-          [
-            "likes",
-            "dislikes",
-            "retweets AS reposts",
-            "comments AS replies",
-            "posts AS quotes",
-            "bookmarks",
-          ].map((x) => {
-            const [t, a = t] = x.split(" AS ");
-            return `(SELECT COUNT(*) FROM ${t} WHERE ${t === "posts" ? "quote_" : ""}post_id = ?1) AS ${a}`;
-          }),
-        post_id,
-      )!,
+      ...sure(
+        one(
+          "SELECT " +
+            [
+              "likes",
+              "dislikes",
+              "retweets AS reposts",
+              "comments AS replies",
+              "posts AS quotes",
+              "bookmarks",
+            ]
+              .map((x) => {
+                const [t, a = t] = x.split(" AS ");
+                return `(SELECT COUNT(*) FROM ${t} WHERE ${t === "posts" ? "quote_" : ""}post_id = ?1) AS ${a}`;
+              })
+              .join(),
+          post_id,
+        ),
+      ),
     };
   },
   "投稿",

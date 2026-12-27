@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { one, rows, run, saveDb, tx, val } from "./db";
+import { one, rows, run, saveDb, tx, val, type ColumnOf, type Table } from "./db";
 import { refundActiveBets } from "./models/wallet";
 import { safeDecodeURIComponent } from "./utils/decode";
 
@@ -14,7 +14,7 @@ const uploadRel = (url: string) => {
       return "";
     }
   const rel = safeDecodeURIComponent(
-      p.split(/[?#]/)[0].match(/^(?:\/api)?\/uploads\/([^]+)$/)?.[1] ?? "",
+      p.split(/[?#]/)[0]?.match(/^(?:\/api)?\/uploads\/([^]+)$/)?.[1] ?? "",
     ),
     parts = rel.split("/").filter((s) => s && s !== ".");
   return /[\\\0]/.test(rel) || parts.includes("..") ? "" : parts.join("/");
@@ -29,7 +29,7 @@ export const deleteUnusedUploads = (lists: Iterable<unknown>) => {
   const unused = new Set([...lists].flatMap(uploadRels));
   unused.delete("");
   if (!unused.size) return;
-  for (const [t, c] of COLUMNS)
+  for (const [t = "", c = ""] of COLUMNS)
     for (const { list } of rows(`SELECT ${c} list FROM ${t} WHERE ${c} LIKE '%uploads/%'`))
       for (const rel of uploadRels(list)) unused.delete(rel);
   let freed = false;
@@ -48,13 +48,13 @@ export const deleteUnusedUploads = (lists: Iterable<unknown>) => {
 };
 export const deleteUploadIfUnused = (list: unknown) => deleteUnusedUploads([list]);
 
-type Condition = [table: string, where: string];
+type Condition = [table: Table, where: string];
 const deleteRows = (id: number, ...conditions: Condition[]) => {
   for (const [table, where] of conditions) run(`DELETE FROM ${table} WHERE ${where}`, id);
 };
-const clearColumn = (id: number, table: string, column: string) =>
+const clearColumn = <T extends Table>(id: number, table: T, column: ColumnOf<T>) =>
   run(`UPDATE ${table} SET ${column} = NULL WHERE ${column} = ?`, id);
-const where = (condition: string, ...tables: string[]) =>
+const where = (condition: string, ...tables: Table[]) =>
   tables.map((t): Condition => [t, condition]);
 
 const OWN = "user_id = ?1",
@@ -69,7 +69,7 @@ const COMMENT_TABLES = [
   "comment_retweets",
   "comment_bookmarks",
   "comment_replies",
-];
+] as const;
 const RELATIONS: Condition[] = [
   ["reports", "reporter_id = ?1 OR reported_user_id = ?1"],
   ["follow_requests", "requester_id = ?1 OR target_id = ?1"],
@@ -101,7 +101,7 @@ const leaveCounts = (u: number) => {
     ["comments", "comment_id", "user_id", "comment_dislikes", "dislikes_count"],
     ["comments", "comment_id", "user_id", "comment_retweets", "retweets_count"],
     ["poll_options", "option_id", "user_id", "poll_votes", "votes_count"],
-  ])
+  ] as const)
     run(
       `UPDATE ${parent} SET ${count} = MAX(${count} - (SELECT COUNT(*) FROM ${table} t WHERE t.${key} = ${parent}.id AND t.${by} = ?1), 0) WHERE id IN (SELECT ${key} FROM ${table} WHERE ${by} = ?1)`,
       u,
@@ -123,10 +123,10 @@ const leaveViews = (u: number) => {
 
 export const uploadsOf = (u: number): Set<string> =>
   new Set(
-    rows(
+    rows<{ u: string | null }>(
       `SELECT image_url u FROM posts WHERE user_id = ?1 UNION ALL SELECT image_url FROM comments WHERE user_id = ?1 OR post_id IN ${POSTS} UNION ALL SELECT image_url FROM comment_replies WHERE user_id = ?1 OR comment_id IN ${COMMENTS} UNION ALL SELECT image_url FROM drafts WHERE user_id = ?1 UNION ALL SELECT image_url FROM messages WHERE sender_id = ?1 UNION ALL SELECT avatar_url FROM users WHERE id = ?1 UNION ALL SELECT header_url FROM users WHERE id = ?1 UNION ALL SELECT cover_image_url FROM lists WHERE user_id = ?1 UNION ALL SELECT image_url FROM ads WHERE user_id = ?1 UNION ALL SELECT group_avatar_url FROM conversations WHERE id IN (SELECT conversation_id FROM conversation_participants WHERE user_id = ?1) UNION ALL SELECT '/api/uploads/' || path FROM upload_files WHERE user_id = ?1`,
       u,
-    ).flatMap((r) => r.u?.split(",").map((s: string) => s.trim()) ?? []),
+    ).flatMap((r) => r.u?.split(",").map((s) => s.trim()) ?? []),
   );
 const unlinkPosts = (id: number, posts: string) => {
   for (const [table, column] of [
@@ -134,7 +134,7 @@ const unlinkPosts = (id: number, posts: string) => {
     ["transactions", "related_post_id"],
     ["reports", "reported_post_id"],
     ["posts", "quote_post_id"],
-  ])
+  ] as const)
     run(`UPDATE ${table} SET ${column} = NULL WHERE ${column} ${posts}`, id);
 };
 export const purgeConversations = (which: string) => {
@@ -205,7 +205,7 @@ export const deleteUserCascade = (u: number) => {
       ),
       ["users", "id = ?1"],
     );
-    for (const url of purgeConversations(ORPHANS)) urls.add(url);
+    for (const url of purgeConversations(ORPHANS)) if (url) urls.add(url);
     leaveViews(u);
   });
   saveDb();
@@ -242,7 +242,7 @@ const purgePostChildren = (id: number) => {
 const commentMedia = (comments: string) =>
   `SELECT image_url u FROM comments WHERE ${comments} UNION ALL SELECT image_url FROM comment_replies WHERE comment_id IN (SELECT id FROM comments WHERE ${comments})`;
 const erase = (id: number, media: string, remove: () => void) => {
-  const urls = rows(media, id);
+  const urls = rows<{ u: string | null }>(media, id);
   tx(remove);
   saveDb();
   deleteUnusedUploads(urls.map((r) => r.u));
@@ -320,7 +320,7 @@ export const purgeUserData = (u: number) => {
   leaveViews(u);
   const images = [
     ORPHANS,
-    `IN (SELECT c.id FROM conversations c WHERE c.id IN (${rooms}) AND (SELECT COUNT(*) FROM conversation_participants p WHERE p.conversation_id = c.id) < 2)`,
+    `IN (SELECT c.id FROM conversations c WHERE c.id IN (${rooms.join()}) AND (SELECT COUNT(*) FROM conversation_participants p WHERE p.conversation_id = c.id) < 2)`,
   ].flatMap(purgeConversations);
   for (const p of rows("SELECT id FROM posts WHERE user_id = ?", u)) purgePostChildren(p.id);
   deleteRows(

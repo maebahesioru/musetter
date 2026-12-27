@@ -1,5 +1,5 @@
 import { validateAdImage } from "@/lib/adImage";
-import { ai, fail, need, page, read, rows, text, type Row } from "@/lib/ai";
+import { ai, fail, need, page, read, rows, text, type In } from "@/lib/ai";
 import { AD_CONFIG as C } from "@/lib/db/config";
 import { checkIdempotency } from "@/lib/idempotency";
 import { placeAd } from "@/lib/models/ads";
@@ -8,8 +8,8 @@ import { getAdImageUrl } from "@/lib/utils/imageProxy";
 
 // Serve ad images through /api/proxy/image (also covers ads placed before
 // this change, since the stored URL itself is not rewritten).
-const show = (list: Row[]) =>
-  list.map((a) => ({ ...a, image_url: getAdImageUrl(a.image_url as string | null) }));
+const show = <T extends { image_url: string | null }>(list: T[]) =>
+  list.map((a) => ({ ...a, image_url: getAdImageUrl(a.image_url) }));
 
 export const GET = read(60, (u, q) => {
   const a = page(q, 20, 100, "ads_", ""),
@@ -47,23 +47,30 @@ const url = (v: unknown) => {
   }
   return fail("image_url / link_url は http(s) URLかアップロードURLです");
 };
-export const POST = ai("wallet", 10, async (u, b, _, { r }) => {
-  const idem = checkIdempotency(r, u, "ad_create", b),
-    content = text(b.content),
-    { days = 1 } = b;
-  need(
-    content && content.length <= C.MAX_CONTENT_LENGTH,
-    `content は1〜${C.MAX_CONTENT_LENGTH}文字です`,
-  );
-  need(
-    Number.isInteger(days) && days >= C.MIN_DAYS && days <= C.MAX_DAYS,
-    `days は${C.MIN_DAYS}〜${C.MAX_DAYS}の整数です`,
-  );
-  const image = url(b.image_url),
-    link = url(b.link_url);
-  // Same spam gate as posts (score >= 90 is rejected), applied before charging.
-  const spam = checkSpam(content);
-  need(spam.score < 90, "スパムと判定されました。広告内容を見直してください。");
-  if (image) await validateAdImage(image);
-  return idem(201, () => ({ ad: placeAd(u, content, image, link, days) }));
-});
+export const POST = ai(
+  "wallet",
+  10,
+  async (u, b: In<"content" | "days" | "image_url" | "link_url">, _, { r }) => {
+    const idem = checkIdempotency(r, u, "ad_create", b),
+      content = text(b.content),
+      { days = 1 } = b;
+    need(
+      content && content.length <= C.MAX_CONTENT_LENGTH,
+      `content は1〜${C.MAX_CONTENT_LENGTH}文字です`,
+    );
+    need(
+      typeof days === "number" &&
+        Number.isInteger(days) &&
+        days >= C.MIN_DAYS &&
+        days <= C.MAX_DAYS,
+      `days は${C.MIN_DAYS}〜${C.MAX_DAYS}の整数です`,
+    );
+    const image = url(b.image_url),
+      link = url(b.link_url);
+    // Same spam gate as posts (score >= 90 is rejected), applied before charging.
+    const spam = checkSpam(content);
+    need(spam.score < 90, "スパムと判定されました。広告内容を見直してください。");
+    if (image) await validateAdImage(image);
+    return idem(201, () => ({ ad: placeAd(u, content, image, link, days) }));
+  },
+);

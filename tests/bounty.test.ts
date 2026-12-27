@@ -14,7 +14,7 @@ import {
 
 import { balance, call, muse, onDisk } from "./api";
 
-const post = (u: number) => createBounty(u, "依頼", "説明", 100, 1).bounty.id as number;
+const post = (u: number) => createBounty(u, "依頼", "説明", 100, 1).bounty.id;
 const status = (id: number) => val("SELECT status FROM bounties WHERE id = ?", id);
 const quit = (u: number) => call(leave, u, { method: "DELETE", body: { confirm: true } });
 

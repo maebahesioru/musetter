@@ -1,4 +1,4 @@
-import { need, rows, run, saveDb, val, type Row } from "@/lib/ai";
+import { must, need, rows, run, saveDb, val } from "@/lib/ai";
 import { createNotification } from "@/lib/models/notification";
 import { isBlockedBetween } from "@/lib/privacy";
 
@@ -13,7 +13,7 @@ export const others = (id: number, u: number) =>
     "SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?",
     id,
     u,
-  ).map((o) => o.user_id as number);
+  ).map((o) => o.user_id);
 export const isGroup = (id: number) =>
   val("SELECT is_group FROM conversations WHERE id = ?", id) === 1;
 export const member = (id: number, u: number) =>
@@ -26,16 +26,15 @@ export const unblocked = (id: number, u: number, message: string) => {
   if (val("SELECT COALESCE(is_group,0) FROM conversations WHERE id = ?", id) === 0)
     for (const o of others(id, u)) need(!isBlockedBetween(u, o), message, 403);
 };
-export const history = (id: number, u: number, columns: string, p: readonly [number, number]) => {
-  const list = rows(
-    `SELECT m.id, m.sender_id, u.username AS sender_username, ${columns}, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?`,
-    id,
-    ...p,
-  );
-  if (list[0]) {
+export const MESSAGE = "m.id, m.sender_id, u.username AS sender_username",
+  LATEST =
+    "m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?";
+export const history = <T extends { id: number }>(id: number, u: number, list: T[]) => {
+  const [latest] = list;
+  if (latest) {
     run(
       "UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?",
-      list[0].id,
+      latest.id,
       id,
       u,
     );
@@ -43,7 +42,11 @@ export const history = (id: number, u: number, columns: string, p: readonly [num
   }
   return list.reverse();
 };
-export const notify = (to: number[], u: number, data: Row) => {
+export const notify = (
+  to: number[],
+  u: number,
+  data: { conversation_id: number; message_id?: number },
+) => {
   for (const o of to) createNotification(o, u, "dm", undefined, undefined, data);
 };
 export const post = (
@@ -51,8 +54,8 @@ export const post = (
   u: number,
   content: string,
   image: string | null = null,
-): number => {
-  const id = val(
+) => {
+  const id = must(
     "INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?) RETURNING id",
     conversation_id,
     u,

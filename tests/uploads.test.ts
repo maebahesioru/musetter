@@ -38,7 +38,7 @@ const add = async (handler: Handler, u: number, o: Parameters<typeof call>[2]) =
 const erase = async (handler: Handler, u: number, o: Parameters<typeof call>[2]) =>
   expect((await call(handler, u, { method: "DELETE", ...o })).status).toBe(200);
 const write = async (u: number, body: Record<string, unknown>) =>
-  (await add(publish, u, { body: { content: "本文", ...body } })).post.id as number;
+  (await add(publish, u, { body: { content: "本文", ...body } })).post.id;
 
 describe("使われなくなったファイルを消して容量を空ける", () => {
   test("画像が複数ある投稿", async () => {

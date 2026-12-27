@@ -1,4 +1,4 @@
-import { ai, fail, need, num, postOf, read, seePost } from "@/lib/ai";
+import { ai, fail, need, num, postOf, read, seePost, type In, isId } from "@/lib/ai";
 import { getPollByPostId, vote } from "@/lib/models/poll";
 
 import { check } from "../reactions";
@@ -17,14 +17,14 @@ export const GET = read(
 export const POST = ai(
   "engagement",
   60,
-  (u, b, id) => {
+  (u, b: In<"option_id" | "optionId">, id) => {
     postOf(id);
     check(u, id, true, "この投票には参加できません");
     const option = num(b.option_id) ?? num(b.optionId);
-    need(Number.isInteger(option) && option! > 0, "option_id が不正です");
+    need(isId(option), "option_id が不正です");
     return {
       voted: true,
-      poll: vote(u, id, option!, [
+      poll: vote(u, id, option, [
         NONE,
         "投票は終了しています",
         "選択肢が不正です",

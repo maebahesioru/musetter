@@ -1,14 +1,19 @@
 import { verifyAccessToken } from "@/lib/auth";
+import { entry } from "@/lib/json";
 import { restrict } from "@/lib/models/follow";
 import { invalidateUnreadCache } from "@/lib/models/notification";
-import { act, api, listOf, need, saveDb, val } from "@/lib/open";
+import { act, api, listOf, need, saveDb, val, type In } from "@/lib/open";
 
-export const restrictions = (kind: "block" | "mute", field: string, word: string) => {
+export const restrictions = <const F extends string>(
+  kind: "block" | "mute",
+  field: F,
+  word: string,
+) => {
   const update = (add: boolean) => {
     const action = add ? kind : "un" + kind;
     return act(
-      action[0].toUpperCase() + action.slice(1) + " user error:",
-      (u, b, { p }) => {
+      action.charAt(0).toUpperCase() + action.slice(1) + " user error:",
+      (u, b: In<"userId">, { p }) => {
         const id = listOf(p);
         need(b.userId && Number(b.userId) === u, "Unauthorized", 403);
         need(val("SELECT 1 FROM users WHERE id = ?", id), "ユーザーが見つかりません", 404);
@@ -22,21 +27,22 @@ export const restrictions = (kind: "block" | "mute", field: string, word: string
       `Failed to ${action} user`,
     );
   };
+  const column: string = field;
   return {
     GET: api(
       `Get ${kind} status error:`,
       async (r, p, q) => {
         const u = (await verifyAccessToken(r))?.userId;
-        return {
-          [field]:
-            !!u &&
+        return entry(
+          field,
+          !!u &&
             !!val(
-              `SELECT 1 FROM user_${kind}s WHERE ${field}_user_id = ? AND user_id = ?`,
+              `SELECT 1 FROM user_${kind}s WHERE ${column}_user_id = ? AND user_id = ?`,
               listOf(p),
               u,
             ) &&
-            parseInt(q.get("userId")!) === u,
-        };
+            parseInt(q.get("userId") ?? "") === u,
+        );
       },
       `Failed to get ${kind} status`,
     ),

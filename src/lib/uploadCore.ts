@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { readFormDataLimited } from "./body";
-import { cleanMedia } from "./media";
-import { apiError, fail, guard, need, run, saveDb, val } from "./route";
+import { cleanMedia, type MediaType } from "./media";
+import { apiError, fail, guard, must, need, run, saveDb, oneOf } from "./route";
 
-export const UPLOAD_TYPES = ["avatar", "header", "post", "message", "list", "ad"];
-const EXT: Record<string, string> = {
+export const UPLOAD_TYPES = ["avatar", "header", "post", "message", "list", "ad"] as const;
+const EXT = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/gif": "gif",
@@ -19,8 +19,8 @@ const EXT: Record<string, string> = {
   "audio/mpeg": "mp3",
   "audio/wav": "wav",
   "audio/ogg": "ogg",
-};
-const MAGIC: [RegExp, string][] = [
+} as const;
+const MAGIC: [RegExp, MediaType][] = [
   [/^\xff\xd8\xff/, "image/jpeg"],
   [/^\x89PNG\r\n\cZ\n/, "image/png"],
   [/^GIF8[79]a/, "image/gif"],
@@ -60,10 +60,10 @@ export const handleUpload = (r: Request, u: number, recheck?: () => unknown) =>
           (await readFormDataLimited(r, MAX_BODY).catch(() =>
             fail("multipart/form-data でファイルを送信してください"),
           )) ?? fail("File is too large", 413),
-        file = form.get("file") as File,
-        type = form.get("type") as string;
-      need(file, "No file provided");
-      need(UPLOAD_TYPES.includes(type), "Invalid upload type");
+        file = form.get("file"),
+        type = form.get("type");
+      need(file instanceof File, "No file provided");
+      need(oneOf(type, ...UPLOAD_TYPES), "Invalid upload type");
       const media = file.type.startsWith("video/") || file.type.startsWith("audio/"),
         size = media ? 50 : 5;
       need(file.size <= size * MB, `File size must be less than ${size}MB`);
@@ -71,16 +71,16 @@ export const handleUpload = (r: Request, u: number, recheck?: () => unknown) =>
       const buffer = Buffer.from(await file.arrayBuffer());
       recheck?.();
       const head = buffer.toString("latin1", 0, 13),
-        real = (head.length > 11 && MAGIC.find(([m]) => m.test(head))?.[1]) || "",
-        kind = real.slice(0, 5);
+        real = head.length > 11 ? MAGIC.find(([m]) => m.test(head))?.[1] : undefined;
       need(
-        media ? real : kind === "image",
+        real && (media || real.startsWith("image")),
         `Invalid file content. File must be a valid ${media ? "video or audio file" : "image"}.`,
       );
-      need(file.type.startsWith(kind), "Invalid file content. File type mismatch.");
+      need(file.type.startsWith(real.slice(0, 5)), "Invalid file content. File type mismatch.");
       const out = cleanMedia(buffer, real);
       need(
-        val("SELECT COALESCE(SUM(bytes), 0) FROM upload_files WHERE user_id = ?", u) + out.length <=
+        must("SELECT COALESCE(SUM(bytes), 0) FROM upload_files WHERE user_id = ?", u) +
+          out.length <=
           MAX_USER,
         `アップロードの保存容量が上限に達しました（上限: ${Math.floor(MAX_USER / MB)}MB）。不要なファイルを削除してから再試行してください。`,
         413,

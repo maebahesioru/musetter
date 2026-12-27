@@ -1,4 +1,4 @@
-import { ownPost, page, read, userColumns, users, val } from "@/lib/ai";
+import { ownPost, page, read, userColumns, users, must } from "@/lib/ai";
 
 import { counted } from "../reactions";
 
@@ -16,7 +16,7 @@ export const GET = read(
         u,
         ...page(q, 50, 200),
       ),
-      val("SELECT COUNT(DISTINCT pv.viewer_user_id) " + FROM, id, u),
+      must(`SELECT COUNT(DISTINCT pv.viewer_user_id) ${FROM}`, id, u),
     );
   },
   "投稿",

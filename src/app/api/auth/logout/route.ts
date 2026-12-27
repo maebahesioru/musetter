@@ -22,13 +22,17 @@ export const POST = api(
   "Logout error:",
   async (r) => {
     csrf(r);
-    let p = await refreshSession(r).catch(() => null);
-    if (p) endSessions("refresh_token = ?", hashOpaqueToken(p.token));
-    else {
-      p = await verifyAccessToken(r);
-      if (p) endSessions("id = ? AND user_id = ?", p.sid, p.userId);
-    }
-    return bye(r, "USER_LOGOUT", "User logged out", "ログアウトしました", p?.userId);
+    const refresh = await refreshSession(r).catch(() => null),
+      access = refresh ? null : await verifyAccessToken(r);
+    if (refresh) endSessions("refresh_token = ?", hashOpaqueToken(refresh.token));
+    if (access) endSessions("id = ? AND user_id = ?", access.sid, access.userId);
+    return bye(
+      r,
+      "USER_LOGOUT",
+      "User logged out",
+      "ログアウトしました",
+      (refresh ?? access)?.userId,
+    );
   },
   "ログアウトに失敗しました",
 );

@@ -3,23 +3,57 @@ import path from "node:path";
 
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 
-import type { readJsonSafe } from "../body";
 import { migrate } from "./migrate";
+import type { Claimed, Row, RowOf, Sql, ValueOf } from "./sql";
+import type { ColumnOf, Table } from "./tables";
 
 const data = (...p: string[]) => path.join(process.cwd(), "data", ...p),
   FILE = data("app.db"),
   BACKUPS = data("backups"),
-  g = globalThis as unknown as { db: Database; SQL?: SqlJsStatic };
-export let db = g.db;
+  g: typeof globalThis & { db?: Database; SQL?: SqlJsStatic } = globalThis;
+export let db = g.db!;
 
-export type Row = Awaited<ReturnType<typeof readJsonSafe>>;
-export const rows = <T = Row>(sql: string, ...p: SqlValue[]): T[] => {
+export type { Cols, ColumnOf, Reaction, Table, Tables } from "./tables";
+export type { Row, SqlValue };
+export function rows<T extends object = never>(sql: Claimed<T>, ...p: SqlValue[]): NoInfer<T>[];
+export function rows<const S extends string>(sql: S & Sql<S>, ...p: SqlValue[]): RowOf<S>[];
+export function rows(sql: string, ...p: SqlValue[]): Row[] {
   const r = db.exec(sql, p)[0];
-  return r ? r.values.map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i]])) as T) : [];
+  return r
+    ? r.values.map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i] ?? null])))
+    : [];
+}
+export function one<T extends object = never>(
+  sql: Claimed<T>,
+  ...p: SqlValue[]
+): NoInfer<T> | undefined;
+export function one<const S extends string>(
+  sql: S & Sql<S>,
+  ...p: SqlValue[]
+): RowOf<S> | undefined;
+export function one(sql: string, ...p: SqlValue[]): Row | undefined {
+  return rows(sql, ...p)[0];
+}
+export function val<T extends SqlValue = never>(
+  sql: Claimed<T>,
+  ...p: SqlValue[]
+): NoInfer<T> | undefined;
+export function val<const S extends string>(
+  sql: S & Sql<S>,
+  ...p: SqlValue[]
+): ValueOf<S> | undefined;
+export function val(sql: string, ...p: SqlValue[]): SqlValue | undefined {
+  return db.exec(sql, p)[0]?.values[0]?.[0];
+}
+export const sure = <T>(x: T | undefined): T => {
+  if (x === undefined) throw new Error("Expected a row");
+  return x;
 };
-export const one = <T = Row>(sql: string, ...p: SqlValue[]): T | undefined => rows<T>(sql, ...p)[0];
-export const val = (sql: string, ...p: SqlValue[]): Row[string] =>
-  db.exec(sql, p)[0]?.values[0]?.[0];
+export function must<T extends SqlValue = never>(sql: Claimed<T>, ...p: SqlValue[]): NoInfer<T>;
+export function must<const S extends string>(sql: S & Sql<S>, ...p: SqlValue[]): ValueOf<S>;
+export function must(sql: string, ...p: SqlValue[]): SqlValue {
+  return sure(val(sql, ...p));
+}
 export const marks = (a: unknown[]) => a.map(() => "?").join(",");
 export const run = (sql: string, ...p: SqlValue[]) => {
   db.run(sql, p);
@@ -41,8 +75,15 @@ export const tx = <T>(f: () => T): T => {
   }
 };
 type Err = (message: string, status?: number, code?: string) => Response;
+export class Halt extends Error {
+  readonly reply: (f: Err) => Response;
+  constructor(reply: (f: Err) => Response, message = "") {
+    super(message);
+    this.reply = reply;
+  }
+}
 export const fail = (m: string, s = 400, c?: string): never => {
-  throw (f: Err) => f(m, s, c);
+  throw new Halt((f) => f(m, s, c), m);
 };
 export function need(x: unknown, m: string, s?: number, c?: string): asserts x {
   if (!x) fail(m, s, c);
@@ -56,14 +97,14 @@ export const attempt = (label: string, f: () => unknown) => {
     return false;
   }
 };
-export const toggle = (
-  table: string,
-  column: string,
+export const toggle = <T extends Table>(
+  table: T,
+  column: ColumnOf<T>,
   u: number,
   id: number | string,
   add: boolean,
-  count?: string,
-  owner = "user_id",
+  count?: "posts" | "comments",
+  owner: ColumnOf<T> | "user_id" = "user_id",
 ) => {
   const where = `FROM ${table} WHERE ${owner} = ? AND ${column} = ?`,
     c = table.replace("comment_", "") + "_count";
@@ -93,7 +134,7 @@ export const getDb = async () => {
   const SQL = (g.SQL ??= await initSqlJs({
     wasmBinary: fs.readFileSync(
       path.join(process.cwd(), "node_modules", "sql.js", "dist", "sql-wasm.wasm"),
-    ).buffer as ArrayBuffer,
+    ).buffer,
   }));
   fs.mkdirSync(data(), { recursive: true });
   const old = fs.existsSync(FILE);

@@ -1,6 +1,6 @@
 import { follow, requestFollow } from "@/lib/models/follow";
 import { createNotification } from "@/lib/models/notification";
-import { act, api, busy, fail, limit, need, one, rows, run, saveDb, val } from "@/lib/open";
+import { act, api, busy, fail, limit, need, one, rows, run, saveDb, val, isId } from "@/lib/open";
 import { isBlockedBetween, isPrivateUser, isSuspendedUser } from "@/lib/privacy";
 
 import { idOf, own } from "../profile";
@@ -46,7 +46,7 @@ export const PATCH = act(
   (u, { requesterId: by, action }, { p }) => {
     need(u === idOf(p), "Unauthorized", 403);
     need(by && action, "Requester ID and action are required");
-    need(by > 0 && typeof by === "number", "Invalid requester ID");
+    need(isId(by), "Invalid requester ID");
     if (action === "reject") {
       requestFollow(by, u, false);
       return { success: true, action: "rejected" };

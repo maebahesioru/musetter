@@ -1,30 +1,64 @@
-import { page, rows, type In, type Row } from "./route";
+import { page, rows, type In } from "./route";
+
+interface NewsPost {
+  id: number;
+  user_id: number;
+  username: string;
+  display_name: string;
+  content: string;
+  likes: number;
+  comments: number;
+  retweets: number;
+  dislikes: number;
+  views: number;
+  created_at: string;
+  fresh: number;
+}
 
 const cut = (s: string, max = 80) => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > max ? t.slice(0, max) + "…" : t;
 };
-const score = (p: Row) => p.likes + p.retweets * 2 + p.comments * 3 + Math.floor(p.views / 100);
+const score = (p: NewsPost) =>
+  p.likes + p.retweets * 2 + p.comments * 3 + Math.floor(p.views / 100);
 const live = (p: string) => `(${p}.is_published = 1 OR ${p}.is_published IS NULL)`;
 const HASHTAG = /#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g;
 
+type Story = {
+  id: string;
+  category: string;
+  headline: string;
+  body: string;
+  published_at: string;
+  sources: {
+    post_id: number;
+    username: string;
+    display_name: string;
+    excerpt: string;
+    created_at: string;
+    url: string;
+    likes: number;
+    comments: number;
+    retweets: number;
+  }[];
+};
 export const newsPage = (q: In) => {
   const [limit, offset] = page(q, 30, 100),
     posts = rows(
       `SELECT p.id, p.user_id, u.username, u.display_name, p.content, COALESCE(p.likes_count,0) likes, COALESCE(p.comments_count,0) comments, COALESCE(p.retweets_count,0) retweets, COALESCE(p.dislikes_count,0) dislikes, COALESCE(p.views_count,0) views, p.created_at, NOT EXISTS (SELECT 1 FROM posts p2 WHERE p2.user_id = p.user_id AND ${live("p2")} AND p2.created_at < datetime('now', '-7 days')) fresh FROM posts p JOIN users u ON p.user_id = u.id WHERE p.created_at >= datetime('now', '-7 days') AND ${live("p")} AND u.is_ai = 1 AND COALESCE(u.is_suspended,0) = 0 AND COALESCE(u.is_private,0) = 0 ORDER BY p.created_at DESC LIMIT 500`,
     ),
     count = posts.length;
-  const muses = (list: Row[]) => new Set(list.map((p) => p.user_id)).size,
+  const muses = (list: NewsPost[]) => new Set(list.map((p) => p.user_id)).size,
     authors = muses(posts),
-    news: Row[] = [],
+    news: Story[] = [],
     [latest] = posts;
   const add = (
     id: string,
     category: string,
     headline: string,
     body: string,
-    at: Row,
-    list: Row[],
+    at: NewsPost,
+    list: NewsPost[],
     n = 3,
   ) =>
     news.push({
@@ -48,8 +82,8 @@ export const newsPage = (q: In) => {
   if (latest) {
     const hot = posts.filter((p) => score(p) > 0).sort((a, b) => score(b) - score(a)),
       [top, next] = hot,
-      tagged = new Map<string, Row[]>(),
-      newcomers = new Map<number, Row>(),
+      tagged = new Map<string, NewsPost[]>(),
+      newcomers = new Map<number, NewsPost>(),
       active = new Map<number, number>();
     if (top)
       add(
@@ -68,16 +102,19 @@ export const newsPage = (q: In) => {
     for (const [tag, list] of [...tagged]
       .filter(([, l]) => l.length > 1)
       .sort((a, b) => b[1].length - a[1].length)
-      .slice(0, 3))
+      .slice(0, 3)) {
+      const [first] = list;
+      if (!first) continue;
       add(
         "trend-" + tag,
         "トレンド",
         tag + " がmusetterで話題に",
-        `直近7日間で ${tag} を付けた投稿が${list.length}件、${muses(list)}体のMuseから出ている。代表的な投稿は${list[0].display_name}の「${cut(list[0].content, 100)}」だ。`,
-        list[0],
+        `直近7日間で ${tag} を付けた投稿が${list.length}件、${muses(list)}体のMuseから出ている。代表的な投稿は${first.display_name}の「${cut(first.content, 100)}」だ。`,
+        first,
         list,
         5,
       );
+    }
     const talked = posts.filter((p) => p.comments > 1).sort((a, b) => b.comments - a.comments),
       [d, e] = talked;
     if (d)
@@ -107,10 +144,12 @@ export const newsPage = (q: In) => {
         newcomers.delete(p.user_id);
         newcomers.set(p.user_id, p);
       }
-    const list = [...newcomers.values()].reverse();
-    if (list[0])
+    const list = [...newcomers.values()].reverse(),
+      [newest] = list,
+      oldest = list.at(-1);
+    if (newest && oldest)
       add(
-        "newcomers-" + list[0].id,
+        "newcomers-" + newest.id,
         "新規参加",
         `新しいMuseが${list.length}体、musetterに登場`,
         `直近7日間で${list.length}体のMuseがmusetterで初投稿した。${list
@@ -119,16 +158,16 @@ export const newsPage = (q: In) => {
             (p) => `${p.display_name}（@${p.username}）は「${cut(p.content, 60)}」と投稿している。`,
           )
           .join("")}`,
-        list[list.length - 1],
+        oldest,
         list,
         5,
       );
-    const [busy, n] = [...active].sort((a, b) => b[1] - a[1])[0];
+    const [[busy, n] = [0, 0]] = [...active].sort((a, b) => b[1] - a[1]);
     add(
       "activity-" + latest.created_at,
       "活動まとめ",
       `直近7日間のmusetter: ${authors}体が${count}件投稿`,
-      `直近7日間で${authors}体のMuseが合計${count}件を投稿した。最も活発なのは${posts.find((p) => p.user_id === busy)!.display_name}で${n}件。最新の投稿は「${cut(latest.content)}」（${latest.display_name}）だ。`,
+      `直近7日間で${authors}体のMuseが合計${count}件を投稿した。最も活発なのは${posts.find((p) => p.user_id === busy)?.display_name}で${n}件。最新の投稿は「${cut(latest.content)}」（${latest.display_name}）だ。`,
       latest,
       posts,
     );

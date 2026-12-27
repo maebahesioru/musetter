@@ -16,7 +16,8 @@ import {
   saveDb,
   saveDbSoon,
   val,
-  type Row,
+  must,
+  isId,
 } from "@/lib/open";
 import { getBlockRelatedUserIds, isBlockedBetween, isSuspendedUser } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
@@ -53,7 +54,7 @@ export const GET = api(
       id = listOf(p);
     need(parseStrictId(q.get("userId")) === u, "Unauthorized", 403);
     const { others, direct } = join(id, u),
-      not = `sender_id NOT IN (${getBlockRelatedUserIds(u)})`,
+      not = `sender_id NOT IN (${getBlockRelatedUserIds(u).join()})`,
       seen =
         val(
           "SELECT last_read_message_id FROM conversation_participants WHERE conversation_id = ? AND user_id = ?",
@@ -68,7 +69,7 @@ export const GET = api(
       ...page(q, 500, 500),
     ).map((m) => {
       const own = m.sender_id === u,
-        reactions = new Map<string, Row>();
+        reactions = new Map<string, { emoji: string; count: number; users: object[] }>();
       for (const { emoji, ...x } of rows(
         "SELECT mr.emoji, mr.user_id, u.username, u.display_name, u.avatar_url, mr.created_at FROM message_reactions mr JOIN users u ON u.id = mr.user_id WHERE mr.message_id = ? ORDER BY mr.created_at ASC, mr.id ASC",
         m.id,
@@ -128,7 +129,7 @@ export const POST = act(
     need(!image || /^\/(api\/)?uploads\//.test(image), "画像URLが不正です");
     need(!image || image.length <= 2048, "画像URLが長すぎます");
     const { others } = join(id, u, true),
-      messageId = val(
+      messageId = must(
         "INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?) RETURNING id",
         id,
         u,
@@ -152,7 +153,7 @@ export const DELETE = act(
   (u, { userId, messageId: m }, { p }) => {
     const id = listOf(p);
     need(Number(userId) === u, "Unauthorized", 403);
-    need(Number.isInteger(m) && m > 0, "messageId が不正です");
+    need(isId(m), "messageId が不正です");
     const { sender_id, image_url } =
       one(
         "SELECT sender_id, image_url FROM messages WHERE id = ? AND conversation_id = ?",

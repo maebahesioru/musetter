@@ -21,7 +21,11 @@ export const POST = api(
       typeof subject === "string" && typeof message === "string",
       "件名と本文は文字列で入力してください",
     );
-    need(["bug", "feature", "account", "abuse", "other"].includes(category), "無効なカテゴリです");
+    need(
+      typeof category === "string" &&
+        ["bug", "feature", "account", "abuse", "other"].includes(category),
+      "無効なカテゴリです",
+    );
     run(
       "INSERT INTO contacts (email, category, subject, message) VALUES (?, ?, ?, ?)",
       email,

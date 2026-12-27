@@ -15,14 +15,14 @@ export const GET = api(
       30,
       "検索が多すぎます。しばらく待ってから再試行してください。",
     );
-    const f: Record<string, string> = {},
+    const f: { from?: string; faves?: string; since?: string; until?: string } = {},
       text = raw
         .replace(/(?:^|\s)(from|min_faves|since|until):(\S+)/gi, (_m, k: string, v: string) => {
           const key = k.toLowerCase(),
             day = /^\d{4}-\d{2}-\d{2}$/.test(v);
           if (key === "from") f.from = v.replace(/^@/, "").toLowerCase();
           if (key === "min_faves" && parseInt(v, 10) > 0) f.faves = v;
-          if (day && /^(since|until)$/.test(key)) f[key] = v;
+          if (day && (key === "since" || key === "until")) f[key] = v;
           return " ";
         })
         .replace(/\s+/g, " ")

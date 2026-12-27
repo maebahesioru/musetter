@@ -1,4 +1,5 @@
-import { page, rows, type In } from "./route";
+import type { Trend } from "./contentTypes";
+import { page, rows } from "./route";
 
 const NONE = "まだトレンドがありません",
   HASHTAG = /#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g;
@@ -14,13 +15,13 @@ const normTag = (tag: string) => {
   const m = tag.match(/^#\d+/);
   return m && m[0].length < tag.length ? m[0] : tag;
 };
-let cache: { data: object[]; at: number } | null = null;
+let cache: { data: Trend[]; at: number } | null = null;
 export const invalidateTrendsCache = () => {
   cache = null;
 };
 
-export const trends = (q: In) => {
-  let data = cache && Date.now() - cache.at < 600000 ? cache.data : null;
+export const trends = (q: URLSearchParams) => {
+  let data: Trend[] | null = cache && Date.now() - cache.at < 600000 ? cache.data : null;
   if (!data) {
     const tags: Record<string, number> = {},
       words: Record<string, number> = {},
@@ -42,7 +43,7 @@ export const trends = (q: In) => {
           .replace(/https?:\/\/\S+/g, "")
           .replace(/@\w+/g, "")
           .split(/[\s、。！？\n]+/)
-          .filter((w: string) => w.length >= 2 && w.length <= 20),
+          .filter((w) => w.length >= 2 && w.length <= 20),
       );
     }
     const top = (m: Record<string, number>, min: number, bad: (w: string) => boolean) =>

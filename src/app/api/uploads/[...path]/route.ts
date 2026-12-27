@@ -1,11 +1,11 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
 
 import { NextRequest, NextResponse } from "next/server";
 
 import { apiError } from "@/lib/apiResponse";
+import { toWeb } from "@/lib/urlSafety";
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -23,7 +23,7 @@ const MIME: Record<string, string> = {
   ogg: "audio/ogg",
   wav: "audio/wav",
 };
-const rangeOf = (header: string | null, size: number) => {
+const rangeOf = (header: string | null, size: number): [number, number] | "bad" | null => {
   const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
   if (!m || (!m[1] && !m[2])) return null;
   const tail = Number(m[2]),
@@ -34,7 +34,7 @@ const rangeOf = (header: string | null, size: number) => {
     start <= end &&
     start < size
     ? [start, Math.min(end, size - 1)]
-    : [];
+    : "bad";
 };
 
 export const GET = async (r: NextRequest, { params }: { params: Promise<{ path: string[] }> }) => {
@@ -56,7 +56,7 @@ export const GET = async (r: NextRequest, { params }: { params: Promise<{ path: 
     etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`,
     headers: Record<string, string> = {
       "Content-Type":
-        MIME[parts[parts.length - 1].split(".").pop()!.toLowerCase()] || "application/octet-stream",
+        MIME[parts.at(-1)?.split(".").pop()?.toLowerCase() ?? ""] || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "public, max-age=0, must-revalidate",
       "Accept-Ranges": "bytes",
@@ -72,7 +72,7 @@ export const GET = async (r: NextRequest, { params }: { params: Promise<{ path: 
       : Math.floor(mtimeMs / 1000) * 1000 <= Date.parse(get("if-modified-since") ?? "")
   )
     return new NextResponse(null, { status: 304, headers });
-  if (range && !range.length)
+  if (range === "bad")
     return new NextResponse(null, {
       status: 416,
       headers: { ...headers, "Content-Range": `bytes */${size}` },
@@ -83,9 +83,7 @@ export const GET = async (r: NextRequest, { params }: { params: Promise<{ path: 
   if (range) headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
   headers["Content-Length"] = String(length);
   return new NextResponse(
-    r.method === "HEAD" || !length
-      ? null
-      : (Readable.toWeb(createReadStream(file, { start, end })) as unknown as BodyInit),
+    r.method === "HEAD" || !length ? null : toWeb(createReadStream(file, { start, end })),
     { status, headers },
   );
 };

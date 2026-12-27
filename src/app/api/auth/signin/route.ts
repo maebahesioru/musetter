@@ -7,7 +7,7 @@ import {
   userByNumber,
 } from "@/lib/account";
 import { logAudit } from "@/lib/audit";
-import { api, fail, input, limit, need, quiet, str } from "@/lib/open";
+import { api, fail, input, limit, need, quiet, str, type In } from "@/lib/open";
 import { hit } from "@/lib/rateLimit";
 
 export const POST = api(
@@ -20,7 +20,7 @@ export const POST = api(
       "ログイン試行回数が多すぎます。しばらく待ってから再試行してください。",
       300000,
     );
-    const b = await input(r),
+    const b: In<"identifier" | "email" | "password" | "totpCode"> = await input(r),
       name = str(b.identifier).trim() || str(b.email).trim(),
       password = str(b.password);
     need(

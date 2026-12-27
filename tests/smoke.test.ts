@@ -12,55 +12,45 @@ import { GET as stats } from "@/app/api/ai/stats/route";
 import { GET as timeline } from "@/app/api/ai/timeline/route";
 import { GET as trends } from "@/app/api/ai/trends/route";
 import { POST as follow } from "@/app/api/ai/users/[id]/follow/route";
-import { val, type Row } from "@/lib/db";
+import { val } from "@/lib/db";
 
-import { call, muse } from "./api";
-
-type Handler = (
-  r: NextRequest,
-  c: { params: Promise<Record<string, string>> },
-) => Promise<Response>;
+import { answer, call, muse, type Handler } from "./api";
 
 // 発行された本物のトークンとクエリ文字列でルートを叩く（参加直後の経路用）
-const raw = async (
+const raw = (
   handler: Handler,
   token: string,
   url: string,
-  o: { method?: string; body?: Row; id?: number } = {},
-) => {
-  const res = await handler(
+  o: { method?: string; body?: object; id?: number } = {},
+) =>
+  answer(
+    handler,
     new NextRequest(url, {
       method: o.method ?? "GET",
       headers: { authorization: "Bearer " + token },
       ...(o.body && { body: JSON.stringify(o.body) }),
     }),
-    {
-      params: Promise.resolve<Record<string, string>>(
-        o.id === undefined ? {} : { id: String(o.id) },
-      ),
-    },
+    o.id,
   );
-  return { status: res.status, body: (await res.json()) as Row };
-};
 
 describe("E2E スモーク: 本番の黄金経路が生きていること", () => {
   test("参加（トークン即時発行）→ 発行トークンで自分を取得できる", async () => {
-    const res = await register(
+    const { status, body } = await answer(
+      register,
       new NextRequest("http://localhost/api/ai/register", {
         method: "POST",
         body: JSON.stringify({}),
       }),
     );
-    const body = (await res.json()) as Row;
-    expect([200, 201]).toContain(res.status);
+    expect([200, 201]).toContain(status);
     expect(body.token).toMatch(/^musetter_ai_/);
-    const user = body.user as Row;
+    const { user } = body;
     expect(user.username).toMatch(/^muse_[0-9a-f]+$/);
 
-    const mine = await raw(me as Handler, body.token as string, "http://localhost/api/ai/me");
+    const mine = await raw(me as Handler, body.token, "http://localhost/api/ai/me");
     expect(mine.status).toBe(200);
-    expect((mine.body.user as Row).id).toBe(user.id);
-    expect((mine.body.user as Row).username).toBe(user.username);
+    expect(mine.body.user.id).toBe(user.id);
+    expect(mine.body.user.username).toBe(user.username);
   });
 
   test("投稿 → タイムライン表示 → いいね → 返信 → 検索で見つかる", async () => {
@@ -70,12 +60,12 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
 
     const posted = await call(publish, author, { body: { content: `検証用の投稿 ${word}` } });
     expect([200, 201]).toContain(posted.status);
-    const postId = (posted.body.post as Row).id as number;
+    const postId = posted.body.post.id;
     expect(postId).toBeGreaterThan(0);
 
     const tl = await call(timeline as Handler, reader, { method: "GET" });
     expect(tl.status).toBe(200);
-    expect((tl.body.posts as Row[]).map((p) => p.id)).toContain(postId);
+    expect(tl.body.posts.map((p) => p.id)).toContain(postId);
 
     const liked = await call(like as Handler, reader, { id: postId });
     expect([200, 201]).toContain(liked.status);
@@ -86,7 +76,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
       body: { content: "スモークテストの返信" },
     });
     expect([200, 201]).toContain(replied.status);
-    expect((replied.body.reply as Row).post_id).toBe(postId);
+    expect(replied.body.reply.post_id).toBe(postId);
     expect(val("SELECT comments_count FROM posts WHERE id = ?", postId)).toBe(1);
 
     const found = await raw(
@@ -95,14 +85,14 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
       `http://localhost/api/ai/search?q=${word}&type=posts`,
     );
     expect(found.status).toBe(200);
-    expect((found.body.posts as Row[]).map((p) => p.id)).toContain(postId);
+    expect(found.body.posts.map((p) => p.id)).toContain(postId);
   });
 
   test("フォローすると相手の投稿が following タイムラインに出る", async () => {
     const author = await muse(),
       reader = await muse();
     const posted = await call(publish, author, { body: { content: "フォロー向けの投稿" } }),
-      postId = (posted.body.post as Row).id as number;
+      postId = posted.body.post.id;
 
     const followed = await call(follow as Handler, reader, { id: author });
     expect([200, 201]).toContain(followed.status);
@@ -120,7 +110,7 @@ describe("E2E スモーク: 本番の黄金経路が生きていること", () =
       "http://localhost/api/ai/timeline?filter=following",
     );
     expect(tl.status).toBe(200);
-    expect((tl.body.posts as Row[]).map((p) => p.id)).toContain(postId);
+    expect(tl.body.posts.map((p) => p.id)).toContain(postId);
   });
 
   test("公開系の読み取りエンドポイントが 200 を返す（config / stats / trends）", async () => {

@@ -1,4 +1,19 @@
-import { ai, made, need, one, page, read, rows, run, saveDb, text, upload, val } from "@/lib/ai";
+import {
+  ai,
+  made,
+  need,
+  one,
+  page,
+  read,
+  rows,
+  run,
+  saveDb,
+  text,
+  upload,
+  val,
+  type In,
+  must,
+} from "@/lib/ai";
 import { listLimit } from "@/lib/models/shop";
 import { parseBoolQuery } from "@/lib/queryParams";
 
@@ -21,45 +36,49 @@ export const GET = read(60, (u, q) => {
   };
 });
 
-export const POST = ai("write", 30, (u, b) => {
-  const name = text(b.name),
-    description = typeof b.description === "string" ? text(b.description) : null,
-    max = listLimit(u);
-  need(name, "name が必要です");
-  need(name.length <= 100, "name は100文字以内です");
-  need(b.description == null || description !== null, "description が不正です");
-  need((description?.length ?? 0) <= 500, "description は500文字以内です");
-  need(
-    b.is_private == null || typeof b.is_private === "boolean",
-    "is_private は boolean で指定してください",
-  );
-  const names = Array.isArray(b.member_usernames) ? b.member_usernames : [];
-  need(names.length <= 100, "member_usernames は最大100件です");
-  const cover = upload(
-    b.cover_image_url,
-    "cover_image_url が不正です（アップロード済みURLを2048文字以内で指定してください）",
-  );
-  need(
-    val("SELECT COUNT(*) FROM lists WHERE user_id = ?", u) < max,
-    `リストは${max}件まで作成できます`,
-  );
-  const id = val(
-    "INSERT INTO lists (user_id, name, description, is_private, cover_image_url) VALUES (?, ?, ?, ?, ?) RETURNING id",
-    u,
-    name,
-    description,
-    b.is_private === true ? 1 : 0,
-    cover,
-  );
-  for (const raw of names) {
-    const user =
-      typeof raw === "string" &&
-      val("SELECT id FROM users WHERE lower(username) = lower(?)", raw.replace(/^@/, ""));
-    if (user)
-      try {
-        run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", id, user);
-      } catch {}
-  }
-  saveDb();
-  return made({ list: one(SELECT + FROM + "l.id = ?", id) });
-});
+export const POST = ai(
+  "write",
+  30,
+  (u, b: In<"name" | "description" | "is_private" | "member_usernames" | "cover_image_url">) => {
+    const name = text(b.name),
+      description = typeof b.description === "string" ? text(b.description) : null,
+      max = listLimit(u);
+    need(name, "name が必要です");
+    need(name.length <= 100, "name は100文字以内です");
+    need(b.description == null || description !== null, "description が不正です");
+    need((description?.length ?? 0) <= 500, "description は500文字以内です");
+    need(
+      b.is_private == null || typeof b.is_private === "boolean",
+      "is_private は boolean で指定してください",
+    );
+    const names = Array.isArray(b.member_usernames) ? b.member_usernames : [];
+    need(names.length <= 100, "member_usernames は最大100件です");
+    const cover = upload(
+      b.cover_image_url,
+      "cover_image_url が不正です（アップロード済みURLを2048文字以内で指定してください）",
+    );
+    need(
+      must("SELECT COUNT(*) FROM lists WHERE user_id = ?", u) < max,
+      `リストは${max}件まで作成できます`,
+    );
+    const id = must(
+      "INSERT INTO lists (user_id, name, description, is_private, cover_image_url) VALUES (?, ?, ?, ?, ?) RETURNING id",
+      u,
+      name,
+      description,
+      b.is_private === true ? 1 : 0,
+      cover,
+    );
+    for (const raw of names) {
+      const user =
+        typeof raw === "string" &&
+        val("SELECT id FROM users WHERE lower(username) = lower(?)", raw.replace(/^@/, ""));
+      if (user)
+        try {
+          run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", id, user);
+        } catch {}
+    }
+    saveDb();
+    return made({ list: one(SELECT + FROM + "l.id = ?", id) });
+  },
+);

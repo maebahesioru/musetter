@@ -1,7 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 
 import { decrypt, encrypt, isEncryptionConfigured } from "./crypto";
-import { one, run, saveDb, val } from "./db";
+import { one, run, saveDb, val, type Cols } from "./db";
+import { strings } from "./json";
 import { forget, hit } from "./rateLimit";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -9,10 +10,13 @@ export const generateSecret = () =>
   [...randomBytes(20)]
     .map((b) => b.toString(2).padStart(8, "0"))
     .join("")
-    .replace(/.{5}/g, (b) => BASE32[parseInt(b, 2)]);
+    .replace(/.{5}/g, (b) => BASE32.charAt(parseInt(b, 2)));
 export const generateBackupCodes = () =>
   Array.from({ length: 10 }, () =>
-    randomBytes(10).toString("hex").toUpperCase().match(/.{4}/g)!.join("-"),
+    randomBytes(10)
+      .toString("hex")
+      .toUpperCase()
+      .replace(/.{4}(?=.)/g, "$&-"),
   );
 export const sealed = (text: string) => (isEncryptionConfigured() ? encrypt(text) : text);
 export const unsealed = (text: string) => (isEncryptionConfigured() ? decrypt(text) : text);
@@ -22,7 +26,7 @@ export const totpStep = (stored: string, code: string) => {
   if (stored.startsWith("enc:") && !isEncryptionConfigured())
     throw new Error("ENCRYPTION_KEY is required to decrypt TOTP secret");
   const secret = stored.startsWith("enc:") ? decrypt(stored.slice(4)) : stored,
-    bits = [...secret.toUpperCase()]
+    bits = Array.from(secret.toUpperCase())
       .filter((c) => BASE32.includes(c))
       .map((c) => BASE32.indexOf(c).toString(2).padStart(5, "0"))
       .join(""),
@@ -33,7 +37,10 @@ export const totpStep = (stored: string, code: string) => {
       const time = Buffer.alloc(8);
       time.writeBigUInt64BE(BigInt(step));
       const h = createHmac("sha1", key).update(time).digest();
-      return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1000000).padStart(6, "0") === code;
+      return (
+        String((h.readUInt32BE(h.readUInt8(19) & 15) & 0x7fffffff) % 1000000).padStart(6, "0") ===
+        code
+      );
     }) ?? null
   );
 };
@@ -41,7 +48,8 @@ export const verifySecondFactor = (u: number, input: string) => {
   const code = input.replace(/\s+/g, "").toUpperCase(),
     key = "2fa-attempt:" + u;
   if (!code || hit(key, 10, 900000)) return false;
-  const { totp_secret, backup_codes } =
+  type Factors = Cols<"users", "totp_secret" | "backup_codes">;
+  const { totp_secret, backup_codes }: Partial<Factors> =
       one("SELECT totp_secret, backup_codes FROM users WHERE id = ?", u) ?? {},
     ok = () => {
       saveDb();
@@ -59,8 +67,9 @@ export const verifySecondFactor = (u: number, input: string) => {
         ) && ok()
       );
   } catch {}
+  if (!backup_codes) return false;
   try {
-    const codes: string[] = JSON.parse(unsealed(backup_codes)),
+    const codes = strings(JSON.parse(unsealed(backup_codes))),
       i = codes.findIndex((c) => c.replace(/-/g, "").toUpperCase() === code.replace(/-/g, ""));
     if (i < 0) return false;
     codes.splice(i, 1);

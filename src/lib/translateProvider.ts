@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n";
+import { dig } from "@/lib/json";
 
 const NAMES = {
   ja: "Japanese",
@@ -17,6 +18,7 @@ const post = (headers: Record<string, string>, body: unknown) => ({
   headers: { "Content-Type": "application/json", ...headers },
   body: JSON.stringify(body),
 });
+const word = (x: unknown) => (typeof x === "string" ? x : undefined);
 const get = async (url: string, init: RequestInit = {}, ms = 10000) => {
   const stop = new AbortController(),
     timer = setTimeout(() => stop.abort(), ms);
@@ -26,7 +28,8 @@ const get = async (url: string, init: RequestInit = {}, ms = 10000) => {
   } finally {
     clearTimeout(timer);
   }
-  return res.ok ? res.json() : null;
+  const body: unknown = res.ok ? await res.json() : null;
+  return body;
 };
 type Provider = (
   text: string,
@@ -37,13 +40,13 @@ const PROVIDERS: Record<string, Provider> = {
   azure: async (text, target, source) => {
     const { AZURE_TRANSLATOR_KEY: key, AZURE_TRANSLATOR_REGION: region } = env;
     if (!key) return;
-    const [r] = await get(
+    const r = await get(
       "https://api.cognitive.microsofttranslator.com/translate?" +
         new URLSearchParams({
           "api-version": "3.0",
           to: tag(target, "zh-Hans"),
           ...(source && { from: tag(source, "zh-Hans") }),
-        }),
+        }).toString(),
       post(
         {
           "Ocp-Apim-Subscription-Key": key,
@@ -52,7 +55,10 @@ const PROVIDERS: Record<string, Provider> = {
         [{ text }],
       ),
     );
-    return [r.translations[0].text, r.detectedLanguage?.language ?? source];
+    return [
+      word(dig(r, 0, "translations", 0, "text")),
+      word(dig(r, 0, "detectedLanguage", "language")) ?? source,
+    ];
   },
   "google-gtx": async (q, target, source) => {
     const r = await get(
@@ -63,7 +69,7 @@ const PROVIDERS: Record<string, Provider> = {
           tl: tag(target),
           dt: "t",
           q,
-        }),
+        }).toString(),
       { headers: { "User-Agent": "Mozilla/5.0" } },
     );
     return Array.isArray(r) && Array.isArray(r[0])
@@ -94,7 +100,7 @@ const PROVIDERS: Record<string, Provider> = {
       ),
       20000,
     );
-    return [r.choices[0].message.content.trim(), source];
+    return [word(dig(r, "choices", 0, "message", "content"))?.trim(), source];
   },
   mymemory: async (text, target, source) => {
     if (!source || source === target) return;
@@ -104,10 +110,12 @@ const PROVIDERS: Record<string, Provider> = {
             q: text.slice(0, 500),
             langpair: `${tag(source)}|${tag(target)}`,
             ...(env.MYMEMORY_EMAIL && { de: env.MYMEMORY_EMAIL }),
-          }),
+          }).toString(),
       ),
-      t = r.responseData.translatedText;
-    return r.responseStatus === 200 && !t.startsWith("MYMEMORY WARNING") ? [t, source] : undefined;
+      t = word(dig(r, "responseData", "translatedText"));
+    return dig(r, "responseStatus") === 200 && t && !t.startsWith("MYMEMORY WARNING")
+      ? [t, source]
+      : undefined;
   },
 };
 

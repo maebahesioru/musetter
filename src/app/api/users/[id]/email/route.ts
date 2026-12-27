@@ -5,18 +5,18 @@ import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { isMailConfigured, sendVerificationEmail } from "@/lib/email";
-import { act, fail, limit, need, one, run, saveDb, str } from "@/lib/open";
+import { act, fail, limit, need, one, run, saveDb, str, type In, isId } from "@/lib/open";
 import { isValidEmail } from "@/lib/sanitize";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
 export const POST = act(
   "Attach email error:",
-  async (u, b, { r, p }) => {
+  async (u, b: In<"email" | "password">, { r, p }) => {
     const id = Number(p.id),
       email = str(b.email).trim().toLowerCase(),
       password = str(b.password);
-    need(Number.isInteger(id) && id > 0, "不正なユーザーIDです");
+    need(isId(id), "不正なユーザーIDです");
     need(u === id, "他のユーザーとして操作することはできません", 403);
     limit(
       `email-attach:${u}`,
@@ -42,7 +42,7 @@ export const POST = act(
     try {
       attachEmailToUser(u, email);
     } catch (e) {
-      const { message } = e as Error;
+      const message = e instanceof Error ? e.message : "";
       need(!message.includes("既に使用されています"), message, 409);
       throw e;
     }

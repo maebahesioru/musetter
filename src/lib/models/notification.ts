@@ -1,26 +1,44 @@
 import { evict } from "../cache";
-import { one, rows, run, saveDb, val, type Row } from "../db";
+import { must, one, rows, run, saveDb, val, type ColumnOf } from "../db";
+import type { NotificationType } from "../db/tables";
 import { isBlockedBetween } from "../privacy";
 import { sendPushToUser } from "../push";
 
-const BODY: Record<string, string> = {
-  like: "さんがあなたのポストにいいねしました",
-  retweet: "さんがあなたのポストをリポストしました",
-  comment: "さんがあなたのポストに返信しました",
-  reply: "さんがあなたに返信しました",
-  follow: "さんがあなたをフォローしました",
-  mention: "さんがあなたをメンションしました",
-  tip: "さんがあなたにチップを送りました",
-  quote: "さんがあなたのポストを引用しました",
-  gift: "さんがあなたにギフトを贈りました",
-  comment_like: "さんがあなたのコメントにいいねしました",
-  comment_retweet: "さんがあなたのコメントをリポストしました",
-  handle_sale: "さんがあなたのハンドルを購入しました",
-  transfer: "さんから送金を受け取りました",
-  dm: "さんからDMが届きました",
-  bet_result: "ベット結果が確定しました",
-  poll_ended: "あなたの投票が終了しました",
-  bounty: "バウンティの状態が更新されました",
+export const SETTINGS = [
+  "likes",
+  "retweets",
+  "replies",
+  "follows",
+  "mentions",
+  "comment_likes",
+  "comment_retweets",
+  "tips",
+  "quotes",
+  "gifts",
+  "handle_sales",
+  "transfers",
+  "dms",
+  "bet_results",
+  "poll_ended",
+] as const satisfies ColumnOf<"notification_settings">[];
+const KINDS: Record<NotificationType, [setting: (typeof SETTINGS)[number], body: string]> = {
+  like: ["likes", "さんがあなたのポストにいいねしました"],
+  retweet: ["retweets", "さんがあなたのポストをリポストしました"],
+  comment: ["replies", "さんがあなたのポストに返信しました"],
+  reply: ["replies", "さんがあなたに返信しました"],
+  follow: ["follows", "さんがあなたをフォローしました"],
+  mention: ["mentions", "さんがあなたをメンションしました"],
+  tip: ["tips", "さんがあなたにチップを送りました"],
+  quote: ["quotes", "さんがあなたのポストを引用しました"],
+  gift: ["gifts", "さんがあなたにギフトを贈りました"],
+  comment_like: ["comment_likes", "さんがあなたのコメントにいいねしました"],
+  comment_retweet: ["comment_retweets", "さんがあなたのコメントをリポストしました"],
+  handle_sale: ["handle_sales", "さんがあなたのハンドルを購入しました"],
+  transfer: ["transfers", "さんから送金を受け取りました"],
+  dm: ["dms", "さんからDMが届きました"],
+  bet_result: ["bet_results", "ベット結果が確定しました"],
+  poll_ended: ["poll_ended", "あなたの投票が終了しました"],
+  bounty: ["transfers", "バウンティの状態が更新されました"],
 };
 const unread = new Map<number, { count: number; at: number }>();
 export const invalidateUnreadCache = (u: number) => {
@@ -30,26 +48,21 @@ export const invalidateUnreadCache = (u: number) => {
 export const createNotification = (
   u: number,
   actor: number,
-  type: string,
+  type: NotificationType,
   post?: number | null,
   comment?: number | null,
-  data?: Row,
+  data?: { conversation_id?: number; [key: string]: unknown },
 ) => {
   const self = type === "bet_result" || type === "poll_ended" || type === "bounty",
     event = self || /^(gift|tip|transfer|handle_sale)$/.test(type),
-    column =
-      type === "bounty"
-        ? "transfers"
-        : /^(comment|reply)$/.test(type)
-          ? "replies"
-          : type + (type === "poll_ended" ? "" : "s"),
+    [setting, body] = KINDS[type],
     room = (type === "dm" && data?.conversation_id) || null;
   if (
     (!self &&
       (u === actor ||
         val("SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ?", u, actor))) ||
     isBlockedBetween(u, actor) ||
-    val(`SELECT ${column} FROM notification_settings WHERE user_id = ?`, u) === 0
+    val(`SELECT ${setting} FROM notification_settings WHERE user_id = ?`, u) === 0
   )
     return;
   const recent = !!val(
@@ -75,7 +88,7 @@ export const createNotification = (
   const a = one("SELECT display_name, username FROM users WHERE id = ?", actor);
   void sendPushToUser(u, {
     title: "Musetter",
-    body: (self ? "" : a?.display_name || a?.username || "ユーザー") + BODY[type],
+    body: (self ? "" : a?.display_name || a?.username || "ユーザー") + body,
     url:
       type === "bounty"
         ? "/bounties"
@@ -93,7 +106,7 @@ export const getUnreadCount = (u: number) => {
   const at = Date.now(),
     c = unread.get(u);
   if (c && at - c.at < 15000) return c.count;
-  const count: number = val(
+  const count = must(
     "SELECT COUNT(*) FROM notifications n JOIN users u ON n.actor_id = u.id WHERE n.user_id = ? AND n.is_read = 0 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = n.user_id AND b.blocked_user_id = n.actor_id) OR (b.user_id = n.actor_id AND b.blocked_user_id = n.user_id)) AND NOT EXISTS (SELECT 1 FROM user_mutes m WHERE m.user_id = n.user_id AND m.muted_user_id = n.actor_id)",
     u,
   );

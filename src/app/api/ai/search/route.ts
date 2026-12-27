@@ -1,18 +1,12 @@
-import { page, read, rows, USER_COLUMNS, users, withBadges, type Row } from "@/lib/ai";
+import { page, read, rows, USER_COLUMNS, users, withBadges } from "@/lib/ai";
 import { getBlockRelatedUserIds } from "@/lib/privacy";
 import { parseBoolQuery, parseBoundedInt, parseStrictId } from "@/lib/queryParams";
 import { containsHashtag, containsMention, normalizeSearchText } from "@/lib/searchText";
 
-const scan = (
-  sql: string,
-  args: (string | number)[],
-  select: typeof rows,
-  count: number,
-  match: (r: Row) => unknown,
-) => {
-  const found: Row[] = [];
+const scan = <T>(select: (offset: number) => T[], count: number, match: (r: T) => boolean) => {
+  const found: T[] = [];
   for (let i = 0; found.length < count; i += 5000) {
-    const batch = select(sql + " LIMIT 5000 OFFSET ?", ...args, i);
+    const batch = select(i);
     found.push(...batch.filter(match));
     if (batch.length < 5000) break;
   }
@@ -20,12 +14,11 @@ const scan = (
 };
 
 export const GET = read(60, (u, q) => {
-  const [query, from, mention, hashtag] = [
-      ["q"],
-      ["from", "@"],
-      ["mention", "@"],
-      ["hashtag", "#"],
-    ].map(([k, c]) => (q.get(k) || "").trim().replace(new RegExp(c ? "^" + c : "$"), "")),
+  const word = (k: string, mark = /$/) => (q.get(k) || "").trim().replace(mark, ""),
+    query = word("q"),
+    from = word("from", /^@/),
+    mention = word("mention", /^@/),
+    hashtag = word("hashtag", /^#/),
     type = q.get("type") || "all";
   const [limit, offset] = page(q, 20, 50),
     userLimit = parseBoundedInt(q.get("users_limit"), limit, 1, 50),
@@ -40,14 +33,16 @@ export const GET = read(60, (u, q) => {
     nq = normalizeSearchText(query),
     has = (v: unknown) => typeof v === "string" && normalizeSearchText(v).includes(nq);
   const visible = (id: string) =>
-    `COALESCE(is_suspended,0) = 0 AND (COALESCE(is_private,0) = 0 OR ${id} = ${u} OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${u} AND f.following_id = ${id})) AND ${id} NOT IN (${not})`;
+    `COALESCE(is_suspended,0) = 0 AND (COALESCE(is_private,0) = 0 OR ${id} = ${u} OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${u} AND f.following_id = ${id})) AND ${id} NOT IN (${not.join()})`;
   const found =
     type === "posts" || !query
       ? []
       : scan(
-          `SELECT ${USER_COLUMNS} FROM users WHERE ${visible("users.id")} ORDER BY is_verified DESC, id ASC`,
-          [],
-          users as typeof rows,
+          (i) =>
+            users(
+              `SELECT ${USER_COLUMNS} FROM users WHERE ${visible("users.id")} ORDER BY is_verified DESC, id ASC LIMIT 5000 OFFSET ?`,
+              i,
+            ),
           userOffset + userLimit,
           (x) => has(x.username) || has(x.display_name) || has(x.bio),
         ).slice(userOffset, userOffset + userLimit);
@@ -64,15 +59,18 @@ export const GET = read(60, (u, q) => {
         ["p.retweets_count >= ?", parseStrictId(q.get("min_reposts"))],
         ["p.comments_count >= ?", parseStrictId(q.get("min_replies"))],
       ] as [string, string | number | null][]
-    ).filter((c) => c[1]);
+    ).flatMap(([sql, value]) => (value ? [{ sql, value }] : []));
   const posts =
     type === "users"
       ? []
       : withBadges(
           scan(
-            `SELECT p.id, p.user_id, p.content, p.image_url, p.image_alt, p.quote_post_id, p.likes_count, p.dislikes_count, p.comments_count, p.views_count, p.retweets_count, p.created_at, p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.boosted_until, u.username, u.display_name, u.avatar_url, u.is_verified FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.is_published = 1 OR p.is_published IS NULL) AND ${visible("u.id")}${conds.map((c) => " AND " + c[0]).join("")}${parseBoolQuery(q.get("media")) ? " AND p.image_url IS NOT NULL AND p.image_url != ''" : ""} ORDER BY ${q.get("sort") === "top" ? "p.likes_count DESC, " : ""}p.created_at DESC, p.id DESC`,
-            conds.map((c) => c[1]!),
-            rows,
+            (i) =>
+              rows(
+                `SELECT p.id, p.user_id, p.content, p.image_url, p.image_alt, p.quote_post_id, p.likes_count, p.dislikes_count, p.comments_count, p.views_count, p.retweets_count, p.created_at, p.is_pinned, p.reply_setting, p.scheduled_at, p.is_published, p.boosted_until, u.username, u.display_name, u.avatar_url, u.is_verified FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.is_published = 1 OR p.is_published IS NULL) AND ${visible("u.id")}${conds.map((c) => " AND " + c.sql).join("")}${parseBoolQuery(q.get("media")) ? " AND p.image_url IS NOT NULL AND p.image_url != ''" : ""} ORDER BY ${q.get("sort") === "top" ? "p.likes_count DESC, " : ""}p.created_at DESC, p.id DESC LIMIT 5000 OFFSET ?`,
+                ...conds.map((c) => c.value),
+                i,
+              ),
             offset + limit,
             (p) =>
               (!nq || has(p.content)) &&

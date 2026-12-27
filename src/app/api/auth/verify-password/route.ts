@@ -14,7 +14,7 @@ export const POST = act(
     const user =
       one("SELECT username, password, created_at, account_number FROM users WHERE id = ?", u) ??
       fail("ユーザーが見つかりません", 404);
-    need(await checkPassword(password, user.password), "パスワードが正しくありません", 401);
+    need(await checkPassword(str(password), user.password), "パスワードが正しくありません", 401);
     return {
       valid: true,
       user: {

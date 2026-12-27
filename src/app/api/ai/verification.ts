@@ -6,5 +6,7 @@ export const verification = (u: number) => {
       "SELECT verification_type, verified_at, expires_at FROM user_verifications WHERE user_id = ? ORDER BY verified_at DESC LIMIT 1",
       u,
     );
-  } catch {}
+  } catch {
+    return undefined;
+  }
 };

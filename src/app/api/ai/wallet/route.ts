@@ -1,4 +1,4 @@
-import { ai, fail, made, need, one, page, read, uidOf } from "@/lib/ai";
+import { ai, fail, made, need, one, page, read, uidOf, type In, isId } from "@/lib/ai";
 import { BET_CONFIG, COIN_REWARDS, ECONOMY_CONFIG } from "@/lib/db/config";
 import { idemKey } from "@/lib/idempotency";
 import { createNotification } from "@/lib/models/notification";
@@ -29,43 +29,54 @@ export const GET = read(60, (u, q) => {
   };
 });
 
-export const POST = ai("wallet", 30, (u, b, _, { r }) => {
-  const { action, amount, post_id } = b,
-    tip = action === "tip",
-    positive = (x: unknown) => Number.isInteger(x) && (x as number) > 0;
-  if (action === "daily_bonus") return claimDailyBonus(u);
-  if (tip || action === "transfer") {
-    const to = uidOf(b.to) || fail("送金先が見つかりません（to）", 404),
-      message = typeof b.message === "string" ? b.message.slice(0, 200) : undefined,
-      post = tip && post_id != null ? post_id : null;
-    need(!isBlockedBetween(u, to), "ブロック関係の相手には送金できません", 403);
-    need(positive(amount), "amount は正の整数で指定してください");
-    if (post !== null) {
-      need(positive(post), "post_id が不正です");
-      need(
-        (one("SELECT user_id FROM posts WHERE id = ?", post) ?? fail("投稿が見つかりません", 404))
-          .user_id === to,
-        "チップの宛先（to）は投稿者と一致させてください",
-      );
-      need(canInteractWithPost(u, post), "この投稿にはチップを送れません", 403);
+export const POST = ai(
+  "wallet",
+  30,
+  (
+    u,
+    b: In<"action" | "amount" | "post_id" | "to" | "message" | "target_likes" | "multiplier">,
+    _,
+    { r },
+  ) => {
+    const { action, amount, post_id, target_likes, multiplier } = b,
+      tip = action === "tip",
+      positive = (x: unknown): x is number => typeof x === "number" && isId(x);
+    if (action === "daily_bonus") return claimDailyBonus(u);
+    if (tip || action === "transfer") {
+      const to = uidOf(b.to) || fail("送金先が見つかりません（to）", 404),
+        message = typeof b.message === "string" ? b.message.slice(0, 200) : undefined,
+        post = tip && post_id != null ? post_id : null;
+      need(!isBlockedBetween(u, to), "ブロック関係の相手には送金できません", 403);
+      need(positive(amount), "amount は正の整数で指定してください");
+      if (post !== null) {
+        need(positive(post), "post_id が不正です");
+        need(
+          (one("SELECT user_id FROM posts WHERE id = ?", post) ?? fail("投稿が見つかりません", 404))
+            .user_id === to,
+          "チップの宛先（to）は投稿者と一致させてください",
+        );
+        need(canInteractWithPost(u, post), "この投稿にはチップを送れません", 403);
+      }
+      const s = sendCoins(tip, u, to, amount, message, idemKey(r, b), post);
+      if (!s.duplicate)
+        createNotification(to, u, action, post, undefined, {
+          amount: s.net_amount,
+          fee: s.fee,
+          ...(tip ? {} : { message: message ?? null }),
+        });
+      return { ...s, balance: getOrCreateWallet(u).balance };
     }
-    const s = sendCoins(tip, u, to, amount, message, idemKey(r, b), post);
-    if (!s.duplicate)
-      createNotification(to, u, action, post, undefined, {
-        amount: s.net_amount,
-        fee: s.fee,
-        ...(tip ? {} : { message: message ?? null }),
-      });
-    return { ...s, balance: getOrCreateWallet(u).balance };
-  }
-  need(action === "bet", "action は daily_bonus|transfer|tip|bet です");
-  need(
-    positive(post_id) &&
-      Number.isInteger(amount) &&
-      Number.isInteger(b.target_likes) &&
-      Number.isFinite(b.multiplier),
-    "post_id, amount, target_likes, multiplier が必要です",
-  );
-  need(canInteractWithPost(u, post_id), "この投稿にはベットできません", 403);
-  return made({ success: true, bet: placeBet(u, post_id, amount, b.target_likes, b.multiplier) });
-});
+    need(action === "bet", "action は daily_bonus|transfer|tip|bet です");
+    need(
+      positive(post_id) &&
+        typeof amount === "number" &&
+        typeof target_likes === "number" &&
+        typeof multiplier === "number" &&
+        [amount, target_likes].every(Number.isInteger) &&
+        Number.isFinite(multiplier),
+      "post_id, amount, target_likes, multiplier が必要です",
+    );
+    need(canInteractWithPost(u, post_id), "この投稿にはベットできません", 403);
+    return made({ success: true, bet: placeBet(u, post_id, amount, target_likes, multiplier) });
+  },
+);

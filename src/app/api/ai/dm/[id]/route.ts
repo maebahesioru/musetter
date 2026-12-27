@@ -15,6 +15,7 @@ import {
   upload,
   val,
 } from "@/lib/ai";
+import { must, type In } from "@/lib/ai";
 import { deleteUnusedUploads, deleteUploadIfUnused, purgeConversations } from "@/lib/cleanup";
 import { groupDmLimit } from "@/lib/models/shop";
 import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
@@ -29,6 +30,8 @@ import {
   post,
   short,
   unblocked,
+  LATEST,
+  MESSAGE,
 } from "../shared";
 
 const COUNT = "SELECT COUNT(*) FROM conversation_participants WHERE conversation_id = ?";
@@ -41,8 +44,11 @@ export const GET = read(
     const messages = history(
       id,
       u,
-      "u.username, u.display_name, u.avatar_url, m.content, m.image_url, m.is_read",
-      page(q, 50, 500),
+      rows(
+        `SELECT ${MESSAGE}, u.username, u.display_name, u.avatar_url, m.content, m.image_url, m.is_read, ${LATEST}`,
+        id,
+        ...page(q, 50, 500),
+      ),
     );
     return {
       conversation_id: id,
@@ -62,7 +68,7 @@ export const GET = read(
 export const POST = ai(
   "dm",
   30,
-  (u, b, conversation_id) => {
+  (u, b: In<"content" | "image_url">, conversation_id) => {
     member(conversation_id, u);
     const content = text(b.content),
       image_url = upload(b.image_url),
@@ -87,7 +93,7 @@ export const POST = ai(
 export const DELETE = ai(
   "write",
   30,
-  (u, b, conversation_id) => {
+  (u, b: In<"leave" | "message_id">, conversation_id) => {
     member(conversation_id, u);
     if (b.leave === true) {
       need(isGroup(conversation_id), "1対1の会話からは退出できません（グループDMのみ）");
@@ -127,7 +133,7 @@ export const DELETE = ai(
 export const PATCH = ai(
   "write",
   30,
-  (u, b, conversation_id) => {
+  (u, b: In<"group_name" | "add_members">, conversation_id) => {
     member(conversation_id, u);
     need(isGroup(conversation_id), "グループDMではありません");
     const named = typeof b.group_name === "string",
@@ -136,7 +142,7 @@ export const PATCH = ai(
     need((group_name?.length ?? 0) <= 100, "group_name は100文字以内です");
     if (Array.isArray(b.add_members)) {
       const max = groupDmLimit(u),
-        left = Math.max(0, max - val(COUNT, conversation_id)),
+        left = Math.max(0, max - must<number>(COUNT, conversation_id)),
         current = others(conversation_id, 0);
       need(left, `グループDMの参加上限（${max}人）に達しています`);
       need(b.add_members.length <= left, `追加できるのはあと${left}人までです（上限${max}人）`);
@@ -146,7 +152,7 @@ export const PATCH = ai(
         need(id, `ユーザーが見つかりません: ${String(raw)}`, 404);
         if (id === u || current.includes(id) || add.includes(id)) continue;
         const reason = dmBlockReason(u, id);
-        need(!reason, reason!, 403);
+        need(!reason, reason ?? "", 403);
         for (const other of [...current, ...add])
           need(
             !isBlockedBetween(id, other),

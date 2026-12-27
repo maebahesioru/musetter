@@ -1,9 +1,9 @@
-import { ai, fail, made, need, num, one, page, read, saveDb, val } from "@/lib/ai";
+import { ai, fail, made, must, need, num, one, page, read, saveDb, type In } from "@/lib/ai";
 import { deleteUploadIfUnused } from "@/lib/cleanup";
 import { createNotification, notifyMentions } from "@/lib/models/notification";
 import { canInteractWithComment } from "@/lib/privacy";
 
-import { commentInput, rawComment, replies, seeComment } from "../comment";
+import { commentInput, rawComment, replies, seeComment, type CommentFields } from "../comment";
 
 export const GET = read(
   120,
@@ -17,11 +17,11 @@ export const GET = read(
 export const POST = ai(
   "post",
   20,
-  (user_id, b, comment_id, { auth: { username } }) => {
+  (user_id, b: In<CommentFields>, comment_id, { auth: { username } }) => {
     const c = rawComment(comment_id);
     need(canInteractWithComment(user_id, comment_id), "このコメントには返信できません", 403);
     const { content, image: image_url } = commentInput(b, user_id);
-    const id = val(
+    const id = must(
       "INSERT INTO comment_replies (comment_id, user_id, content, image_url) VALUES (?, ?, ?, ?) RETURNING id",
       comment_id,
       user_id,
@@ -40,7 +40,7 @@ export const POST = ai(
 export const DELETE = ai(
   "write",
   30,
-  (u, b, id) => {
+  (u, b: In<"reply_id">, id) => {
     const reply_id = num(b.reply_id);
     need(reply_id, "reply_id が必要です");
     const { image_url } =

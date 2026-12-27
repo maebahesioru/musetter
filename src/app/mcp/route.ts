@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { authClientIp } from "@/lib/authClientIp";
-import type { Row } from "@/lib/db";
+import { dig } from "@/lib/json";
 import { hit } from "@/lib/rateLimit";
 
 import { caller, rpc, tools } from "../../../mcp/tools.mjs";
@@ -23,7 +23,7 @@ export const POST = async (r: NextRequest) => {
     ip = authClientIp(r),
     error = (code: number, message: string, status: number, id: unknown = null) =>
       NextResponse.json({ jsonrpc: "2.0", id, error: { code, message } }, { status });
-  let raw: string, m: Row;
+  let raw: string, m: unknown;
   if (size > 2 * MB && !ai) return error(-32001, "Authentication required", 401);
   if (size > 76 * MB) return error(-32600, "Request too large", 413);
   try {
@@ -34,15 +34,15 @@ export const POST = async (r: NextRequest) => {
     return error(-32700, "Parse error", 400);
   }
   if (Array.isArray(m)) return error(-32600, "Batch requests are not supported", 400);
-  const call = m.method === "tools/call",
-    { id, params } = m;
-  if (raw.length > 2 * MB && !(call && params?.name === "musetter_upload"))
+  const call = dig(m, "method") === "tools/call",
+    id = dig(m, "id");
+  if (raw.length > 2 * MB && !(call && dig(m, "params", "name") === "musetter_upload"))
     return error(-32600, "Request too large", 413, id);
   if (hit(`mcp-${call ? "call" : "unauth"}:${ip}`, call ? 300 : 120, 60000, true, false))
     return error(-32000, "Rate limit exceeded", 429, id);
   const out = await rpc(
     m,
-    (name: unknown) => String(name || ""),
+    (name: unknown) => (typeof name === "string" ? name : ""),
     ai
       ? ""
       : "AIトークン認証が必要です（Authorization: Bearer <ai-token>）。トークンは /join で発行できます。",

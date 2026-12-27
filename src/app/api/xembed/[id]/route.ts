@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/lib/apiResponse";
 import { evict } from "@/lib/cache";
-import type { Row } from "@/lib/db";
+import { isRecord } from "@/lib/json";
+import { type Body } from "@/lib/open";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,11 +43,52 @@ export interface XTweet {
   communityNote: string | null;
 }
 
-const rec = (v: unknown): Row => (v && typeof v === "object" ? v : {});
+type Field =
+  | "all"
+  | "alt"
+  | "altText"
+  | "author"
+  | "avatar_url"
+  | "bitrate"
+  | "choices"
+  | "code"
+  | "community_note"
+  | "content_type"
+  | "count"
+  | "created_at"
+  | "duration"
+  | "ends_at"
+  | "height"
+  | "id"
+  | "label"
+  | "lang"
+  | "media"
+  | "message"
+  | "name"
+  | "percentage"
+  | "poll"
+  | "quote"
+  | "replying_to"
+  | "screen_name"
+  | "text"
+  | "thumbnail_url"
+  | "total_votes"
+  | "tweet"
+  | "type"
+  | "url"
+  | "variants"
+  | "verification"
+  | "verified"
+  | "width"
+  | "photos"
+  | "videos"
+  | Metric;
+type Metric = "replies" | "retweets" | "likes" | "quotes" | "bookmarks" | "views";
+const rec = (v: unknown): Body<Field> => (isRecord(v) ? v : {});
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const cache = new Map<string, { data?: XTweet; at: number }>(),
+const cache = new Map<string, { data?: XTweet | undefined; at: number }>(),
   missing: typeof cache = new Map();
 
 const mediaOf = (raw: unknown) => {
@@ -64,10 +106,11 @@ const mediaOf = (raw: unknown) => {
                 .map(rec)
                 .filter(
                   (v) =>
-                    str(v.url) && (v.content_type === "video/mp4" || /\.mp4(\?|$)/i.test(v.url)),
+                    str(v.url) &&
+                    (v.content_type === "video/mp4" || /\.mp4(\?|$)/i.test(str(v.url) ?? "")),
                 )
                 .sort((a, b) => (num(b.bitrate) ?? 0) - (num(a.bitrate) ?? 0)),
-        url = best?.url ?? str(m.url);
+        url = str(best?.url) ?? str(m.url);
       return url
         ? [
             {
@@ -90,7 +133,7 @@ const tweetOf = (raw: unknown, nested?: boolean): XTweet | null => {
     screenName = str(a.screen_name),
     p = rec(t.poll),
     choices = arr(p.choices).map(rec),
-    n = (k: string) => num(t[k]) ?? 0;
+    n = (k: Metric) => num(t[k]) ?? 0;
   return id
     ? {
         id,
@@ -136,7 +179,7 @@ const tweetOf = (raw: unknown, nested?: boolean): XTweet | null => {
 
 export const GET = async (_: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params,
-    send = (data: unknown, age: number) =>
+    send = <T>(data: T, age: number) =>
       NextResponse.json(data, { headers: { "Cache-Control": "public, max-age=" + age } }),
     none = (error = "tweet not found") => send({ notFound: true, error }, 600),
     hit = cache.get(id),
@@ -148,7 +191,7 @@ export const GET = async (_: Request, { params }: { params: Promise<{ id: string
   if (!/^\d{5,25}$/.test(id)) return apiError("Invalid tweet ID");
   if (hit && Date.now() - hit.at < 600000) return send(hit.data, 300);
   if (miss && Date.now() - miss.at < 3600000) return none();
-  let payload: Row;
+  let payload: Body<Field>;
   try {
     const res = await fetch("https://api.fxtwitter.com/i/status/" + id, {
       headers: {

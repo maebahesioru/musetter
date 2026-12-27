@@ -1,7 +1,8 @@
 import webpush from "web-push";
 
 import { requireAdmin } from "@/lib/adminAuth";
-import { api, input, need, rows, run, saveDb, str, type Row } from "@/lib/open";
+import { dig, isRecord } from "@/lib/json";
+import { api, input, need, rows, run, saveDb, str, isId, type In } from "@/lib/open";
 import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
 const PUBLIC = process.env.VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
@@ -28,10 +29,10 @@ export const POST = api(
   async (r) => {
     await requireAdmin(r);
     const { INTERNAL_API_KEY: key } = process.env,
-      { userId, payload } = await input(r),
+      { userId, payload }: In<"userId" | "payload"> = await input(r),
       gone: string[] = [];
     need(!key || r.headers.get("x-internal-api-key") === key, "Unauthorized", 401);
-    need(userId && payload, "userId and payload are required");
+    need(isId(userId) && isRecord(payload), "userId and payload are required");
     need(PUBLIC && PRIVATE, "Push notifications are not configured", 501);
     const all = rows(
         "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
@@ -54,7 +55,8 @@ export const POST = api(
           return true;
         } catch (error) {
           console.error("Push notification error:", error);
-          if ([404, 410].includes((error as Row)?.statusCode)) gone.push(endpoint);
+          const status = dig(error, "statusCode");
+          if (status === 404 || status === 410) gone.push(endpoint);
           return false;
         }
       }),

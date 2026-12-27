@@ -13,6 +13,9 @@ import {
   text,
   val,
   withBadges,
+  type In,
+  sure,
+  type Cols,
 } from "@/lib/ai";
 import { logAudit } from "@/lib/audit";
 import { authClientIp } from "@/lib/authClientIp";
@@ -46,7 +49,7 @@ export const GET = read(
     return {
       post: withBadges(stripInvisibleQuotedPosts(u, [post]))[0],
       replies: rows(
-        `SELECT c.id, c.content, c.image_url, c.created_at, c.user_id, c.likes_count, c.dislikes_count, c.retweets_count, c.views_count, u.username, u.display_name, u.avatar_url, u.is_verified, ${mine} FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ?2 AND ${visibleAuthorSql("u", u)} ORDER BY c.created_at ASC, c.id ASC LIMIT ?3 OFFSET ?4`,
+        `SELECT c.id, c.content, c.image_url, c.created_at, c.user_id, c.likes_count, c.dislikes_count, c.retweets_count, c.views_count, u.username, u.display_name, u.avatar_url, u.is_verified, ${mine.join()} FROM comments c JOIN users u ON c.user_id = u.id WHERE c.post_id = ?2 AND ${visibleAuthorSql("u", u)} ORDER BY c.created_at ASC, c.id ASC LIMIT ?3 OFFSET ?4`,
         u,
         id,
         limit,
@@ -64,9 +67,9 @@ export const GET = read(
 export const PATCH = ai(
   "write",
   30,
-  (u, b, id) => {
+  (u, b: In<"content" | "image_url" | "image_urls" | "image_alt">, id) => {
     const post = ownPost(id, u, "自分の投稿だけ編集できます"),
-      set: Record<string, string | null> = {},
+      set: Partial<Cols<"posts", "content" | "image_url" | "image_alt">> = {},
       edited = typeof b.content === "string",
       content = text(b.content);
     if (edited) {
@@ -91,7 +94,7 @@ export const PATCH = ai(
     if (edited && post.is_published !== 0)
       notifyMentions(content, u, id, undefined, [], post.content);
     invalidateTrendsCache();
-    return { post: withBadges([getPostById(id)!])[0] };
+    return { post: withBadges([sure(getPostById(id))])[0] };
   },
   "投稿",
 );

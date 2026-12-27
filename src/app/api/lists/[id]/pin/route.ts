@@ -1,4 +1,17 @@
-import { api, claim, fail, listOf, need, one, run, saveDb, self, toggle, val } from "@/lib/open";
+import {
+  api,
+  claim,
+  fail,
+  listOf,
+  need,
+  one,
+  run,
+  saveDb,
+  self,
+  toggle,
+  val,
+  must,
+} from "@/lib/open";
 import { canViewUserContent } from "@/lib/privacy";
 
 const PIN = " FROM list_pins WHERE list_id = ? AND user_id = ?";
@@ -17,7 +30,7 @@ export const POST = claim(
     );
     need(!val("SELECT 1" + PIN, id, u), "Already pinned");
     need(
-      val("SELECT COUNT(*) FROM list_pins WHERE user_id = ?", u) < 5,
+      must("SELECT COUNT(*) FROM list_pins WHERE user_id = ?", u) < 5,
       "Maximum 5 lists can be pinned",
     );
     toggle("list_pins", "list_id", u, id, true);

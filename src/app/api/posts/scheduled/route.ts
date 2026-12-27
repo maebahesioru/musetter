@@ -1,5 +1,5 @@
 import { deletePost } from "@/lib/cleanup";
-import { api, claim, fail, need, ok, one, rows, run, self } from "@/lib/open";
+import { api, claim, fail, need, ok, one, rows, run, self, isId, type In } from "@/lib/open";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseClientDateTime } from "@/lib/utils/date";
@@ -14,19 +14,19 @@ export const GET = api(
   "Failed to fetch scheduled posts",
 );
 
-const mine = (u: number, id: number) => {
-  need(Number.isInteger(id) && id > 0, "postId が不正です");
+const mine = (u: number, id: unknown) => {
+  need(isId(id), "postId が不正です");
   const p =
     one("SELECT user_id FROM posts WHERE id = ? AND is_published = 0", id) ??
     fail("Post not found", 404);
   need(p.user_id === u, "Unauthorized", 403);
+  return id;
 };
 
 export const DELETE = claim(
   "Failed to delete scheduled post:",
-  (u, { postId: id }) => {
-    mine(u, id);
-    deletePost(id);
+  (u, { postId }: In<"postId">) => {
+    deletePost(mine(u, postId));
     return { success: true };
   },
   "Failed to delete scheduled post",
@@ -34,11 +34,11 @@ export const DELETE = claim(
 
 export const PUT = claim(
   "Failed to update scheduled post:",
-  (u, { postId: id, content, scheduledAt }) => {
-    const set: Record<string, string> = {},
+  (u, { postId, content, scheduledAt }: In<"postId" | "content" | "scheduledAt">) => {
+    const set: { content?: string; scheduled_at?: string } = {},
       max = getMaxPostLength(),
-      last = new Date();
-    mine(u, id);
+      last = new Date(),
+      id = mine(u, postId);
     if (content !== undefined) {
       need(typeof content === "string", "本文は文字列で指定してください");
       set.content = sanitizeContent(content);

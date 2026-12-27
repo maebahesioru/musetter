@@ -50,10 +50,11 @@ describe("広告作成時の画像検証とspam判定", () => {
   test("画像でない実体は拒否され、課金もされない", async () => {
     serve("<html>not an image</html>", "text/html");
     const u = await muse(1000),
-      { status } = await call(advertise, u, {
+      { status, body } = await call(advertise, u, {
         body: { content: "広告です", image_url: IMG, days: 1 },
       });
     expect(status).toBe(400);
+    expect(body.error).toBe("広告画像はJPEG / PNG / GIF / WebPのみ対応しています（SVG不可）");
     expect(balance(u)).toBe(1000);
     expect(val("SELECT COUNT(*) FROM ads WHERE user_id = ?", u)).toBe(0);
   });

@@ -1,6 +1,6 @@
 import { getClientIp } from "@/lib/auth";
 import { createDedupeWindow } from "@/lib/cache";
-import { api, limit, need, run, saveDbSoon, val } from "@/lib/open";
+import { api, limit, need, run, saveDbSoon, val, isId } from "@/lib/open";
 
 const seen = createDedupeWindow(86400000, 5000);
 
@@ -9,7 +9,7 @@ export const POST = api(
   (r, p) => {
     const id = Number(p.id),
       ip = getClientIp(r);
-    need(Number.isInteger(id) && id > 0, "Invalid ad ID");
+    need(isId(id), "Invalid ad ID");
     limit(`adclick:${ip}`, 60, "Too many requests");
     if (
       !val(

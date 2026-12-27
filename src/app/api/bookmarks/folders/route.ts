@@ -1,5 +1,19 @@
 import { bookmarkFolderLimit } from "@/lib/models/shop";
-import { api, claim, need, ok, rows, run, saveDb, self, str, val } from "@/lib/open";
+import {
+  api,
+  claim,
+  need,
+  ok,
+  rows,
+  run,
+  saveDb,
+  self,
+  str,
+  val,
+  type In,
+  must,
+  num,
+} from "@/lib/open";
 
 const short = (name: string) => need(name.length <= 50, "フォルダ名は50文字以内で入力してください");
 const unique = (u: number, name: string, id = 0) =>
@@ -21,17 +35,17 @@ export const GET = api("Get bookmark folders error:", async (r, _, q) =>
   ),
 );
 
-export const POST = claim("Create bookmark folder error:", (u, b) => {
+export const POST = claim("Create bookmark folder error:", (u, b: In<"name">) => {
   const name = str(b.name).trim(),
     max = bookmarkFolderLimit(u);
   need(name, "userId and name are required");
   short(name);
   need(
-    val("SELECT COUNT(*) FROM bookmark_folders WHERE user_id = ?", u) < max,
+    must("SELECT COUNT(*) FROM bookmark_folders WHERE user_id = ?", u) < max,
     `ブックマークフォルダは${max}件まで作成できます`,
   );
   unique(u, name);
-  const id = val(
+  const id = must(
     "INSERT INTO bookmark_folders (user_id, name) VALUES (?, ?) RETURNING id",
     u,
     name,
@@ -40,7 +54,8 @@ export const POST = claim("Create bookmark folder error:", (u, b) => {
   return { id, name, bookmark_count: 0 };
 });
 
-export const DELETE = claim("Delete bookmark folder error:", (u, { folderId: id }) => {
+export const DELETE = claim("Delete bookmark folder error:", (u, { folderId }: In<"folderId">) => {
+  const id = num(folderId);
   need(id, "userId and folderId are required");
   own(u, id);
   run("UPDATE bookmarks SET folder_id = NULL WHERE folder_id = ?", id);
@@ -48,12 +63,16 @@ export const DELETE = claim("Delete bookmark folder error:", (u, { folderId: id 
   return ok();
 });
 
-export const PATCH = claim("Update bookmark folder error:", (u, { folderId: id, name: raw }) => {
-  const name = str(raw).trim();
-  need(id && name, "userId, folderId and name are required");
-  short(name);
-  own(u, id);
-  unique(u, name, id);
-  run("UPDATE bookmark_folders SET name = ? WHERE id = ?", name, id);
-  return ok();
-});
+export const PATCH = claim(
+  "Update bookmark folder error:",
+  (u, { folderId, name: raw }: In<"folderId" | "name">) => {
+    const id = num(folderId),
+      name = str(raw).trim();
+    need(id && name, "userId, folderId and name are required");
+    short(name);
+    own(u, id);
+    unique(u, name, id);
+    run("UPDATE bookmark_folders SET name = ? WHERE id = ?", name, id);
+    return ok();
+  },
+);

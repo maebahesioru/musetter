@@ -5,7 +5,7 @@ export type OGPData = { url: string } & Record<
   "title" | "description" | "image" | "siteName" | "favicon",
   string | null
 >;
-export type Trend = { id: number; category: string; title: string; posts: string | null };
+export type Trend = { id?: number; category: string; title: string; posts: string | null };
 export type Author = { username: string; display_name: string; avatar_url: string | null };
 export type Post = Author &
   Record<"id" | "likes_count" | "comments_count" | "views_count" | "retweets_count", number> & {

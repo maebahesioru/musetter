@@ -1,4 +1,4 @@
-import { api, one, page, rows, self } from "@/lib/open";
+import { api, page, rows, self, sure, one } from "@/lib/open";
 import { toDbFormat } from "@/lib/utils/date";
 
 export const GET = api(
@@ -10,12 +10,15 @@ export const GET = api(
     start.setDate(start.getDate() - (period === "7d" ? 7 : period === "90d" ? 90 : 28));
     const since = toDbFormat(start),
       from = "FROM posts WHERE user_id = ? AND created_at >= ?",
-      follows = (c: string) => `(SELECT COUNT(*) FROM follows WHERE ${c} = ${u})`;
-    const { totalFollowers, totalFollowing, ...t } = one(
-        `SELECT COUNT(*) totalPosts, ${["views Impressions", "likes Likes", "retweets Retweets", "comments Replies"].map((x) => `COALESCE(SUM(${x.replace(" ", "_count), 0) total")}`)}, ${follows("following_id")} totalFollowers, ${follows("follower_id")} totalFollowing ${from}`,
-        u,
-        since,
-      )!,
+      follows = (c: "following_id" | "follower_id") =>
+        `(SELECT COUNT(*) FROM follows WHERE ${c} = ${u})` as const;
+    const { totalFollowers, totalFollowing, ...t } = sure(
+        one(
+          `SELECT COUNT(*) totalPosts, COALESCE(SUM(views_count), 0) totalImpressions, COALESCE(SUM(likes_count), 0) totalLikes, COALESCE(SUM(retweets_count), 0) totalRetweets, COALESCE(SUM(comments_count), 0) totalReplies, ${follows("following_id")} totalFollowers, ${follows("follower_id")} totalFollowing ${from}`,
+          u,
+          since,
+        ),
+      ),
       engaged = t.totalLikes + t.totalRetweets + t.totalReplies;
     return {
       ...t,

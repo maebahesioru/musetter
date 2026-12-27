@@ -14,14 +14,14 @@ export const POST = api(
         "リフレッシュトークンがありません",
         bad,
       ),
-      { userId: id } = p;
+      { userId: id, session = fail(bad, 401) } = p;
     need(
       !isSuspendedUser(id),
       "このアカウントは停止されています。管理者にお問い合わせください。",
       403,
     );
     const username = val("SELECT username FROM users WHERE id = ?", id) ?? p.username,
-      t = (await rotateSession(p.session.id, id, username, p.token)) ?? fail(bad, 401);
+      t = (await rotateSession(session.id, id, username, p.token)) ?? fail(bad, 401);
     return setAuth(NextResponse.json({ accessToken: t.accessToken, user: { id, username } }), t);
   },
   "トークンの更新に失敗しました",

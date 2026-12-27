@@ -13,7 +13,7 @@ const page = (
   Content: ComponentType<any>,
 ) =>
   async function Page({ params }: { params: Promise<Record<string, string>> }) {
-    const value = parse((await params)[name]) ?? notFound();
+    const value = parse((await params)[name] ?? "") ?? notFound();
     let exists;
     try {
       await getDb();

@@ -1,7 +1,7 @@
 import { idemKey } from "@/lib/idempotency";
 import { createNotification } from "@/lib/models/notification";
 import { sendCoins } from "@/lib/models/wallet";
-import { act, limit, need, type In } from "@/lib/open";
+import { act, limit, need, type In, fail } from "@/lib/open";
 import { isBlockedBetween } from "@/lib/privacy";
 
 export const send = (
@@ -11,11 +11,14 @@ export const send = (
   missing: string,
   whole: string,
   blocked: string,
-  target: (b: In, u: number) => [to: () => number, post?: number],
+  target: (
+    b: In<"postId" | "receiverUsername">,
+    u: number,
+  ) => [to: () => number | undefined, post?: number],
 ) =>
   act(
     log,
-    (u, b, { r }) => {
+    (u, b: In<"amount" | "message" | "postId" | "receiverUsername">, { r }) => {
       const kind = tip ? "tip" : "transfer",
         { amount: raw, message } = b,
         amount = Number(raw);
@@ -27,7 +30,7 @@ export const send = (
       const [find, post] = target(b, u);
       need(message == null || typeof message === "string", "メッセージは文字列で指定してください");
       const text = message?.trim().slice(0, 200),
-        to = find();
+        to = find() ?? fail("ユーザーが見つかりません", 404);
       need(!isBlockedBetween(u, to), blocked, 403);
       const { duplicate = false } = sendCoins(tip, u, to, amount, text, key, post);
       if (!duplicate)

@@ -4,7 +4,8 @@ import { ai, need, num, page, read, rows, run, saveDb, str, val, type In } from 
 
 import { member, unblocked } from "../../shared";
 
-const target = (b: In, id: number, u: number) => {
+type Fields = "message_id" | "emoji";
+const target = (b: In<Fields>, id: number, u: number) => {
   const message_id = num(b.message_id),
     emoji = str(b.emoji).trim().slice(0, 16);
   need(message_id && emoji, "message_id と emoji が必要です");
@@ -40,7 +41,7 @@ export const GET = read(
 export const POST = ai(
   "engagement",
   60,
-  (u, b, id) => {
+  (u, b: In<Fields>, id) => {
     const t = target(b, id, u);
     unblocked(id, u, "ブロック関係のためリアクションできません");
     let changed = true;
@@ -63,7 +64,7 @@ export const POST = ai(
 export const DELETE = ai(
   "engagement",
   60,
-  (u, b, id) => {
+  (u, b: In<Fields>, id) => {
     const t = target(b, id, u),
       removed = !!val(
         "DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ? RETURNING id",

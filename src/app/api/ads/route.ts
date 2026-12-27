@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { validateAdImage } from "@/lib/adImage";
+import type { RowOf } from "@/lib/db/sql";
 import { checkIdempotency } from "@/lib/idempotency";
 import { placeAd } from "@/lib/models/ads";
-import { act, api, fail, need, page, rows, self, str, val, type Row } from "@/lib/open";
+import { act, api, fail, need, page, rows, self, str, val, type In } from "@/lib/open";
 import { getViewerId } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 import { checkSpam } from "@/lib/spam";
@@ -11,10 +12,12 @@ import { getAdImageUrl } from "@/lib/utils/imageProxy";
 
 // Serve ad images through /api/proxy/image (also covers ads placed before
 // this change, since the stored URL itself is not rewritten).
-const show = (list: Row[]) =>
-  list.map((a) => ({ ...a, image_url: getAdImageUrl(a.image_url as string | null) }));
+const show = <T extends { image_url: string | null }>(list: T[]) =>
+  list.map((a) => ({ ...a, image_url: getAdImageUrl(a.image_url) }));
 
-let cache: { data: Row[]; until: number } | null = null;
+const ACTIVE =
+  "SELECT ads.id, ads.user_id, ads.content, ads.image_url, ads.link_url, ads.status, ads.starts_at, ads.ends_at, ads.created_at, users.username, users.display_name, users.avatar_url FROM ads JOIN users ON ads.user_id = users.id WHERE ads.status = 'active' AND datetime(ads.starts_at) <= datetime('now') AND datetime(ads.ends_at) > datetime('now') ORDER BY RANDOM() LIMIT 5";
+let cache: { data: RowOf<typeof ACTIVE>[]; until: number } | null = null;
 
 export const GET = api(
   "Error fetching ads:",
@@ -37,9 +40,7 @@ export const GET = api(
       return NextResponse.json(show(cache.data.slice(0, n)), {
         headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" },
       });
-    const data = rows(
-      "SELECT ads.id, ads.user_id, ads.content, ads.image_url, ads.link_url, ads.status, ads.starts_at, ads.ends_at, ads.created_at, users.username, users.display_name, users.avatar_url FROM ads JOIN users ON ads.user_id = users.id WHERE ads.status = 'active' AND datetime(ads.starts_at) <= datetime('now') AND datetime(ads.ends_at) > datetime('now') ORDER BY RANDOM() LIMIT 5",
-    );
+    const data = rows(ACTIVE);
     if (data.length)
       cache = {
         data,
@@ -65,7 +66,7 @@ const url = (v: unknown, name: string) => {
 
 export const POST = act(
   "Error creating ad:",
-  async (u, b, { r }) => {
+  async (u, b: In<"content" | "days" | "imageUrl" | "linkUrl">, { r }) => {
     const content = str(b.content).trim(),
       days = b.days == null ? 1 : Number(b.days);
     need(content, "必須項目が不足しています");

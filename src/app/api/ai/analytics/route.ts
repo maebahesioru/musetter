@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { fail, one, page, read, rows, val } from "@/lib/ai";
+import { fail, must, one, page, read, rows, sure } from "@/lib/ai";
 import { hasActiveSubscription } from "@/lib/models/shop";
 import { toDbFormat } from "@/lib/utils/date";
 
 const WHERE =
   "FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?";
-const sums = (views: string) =>
-  `COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS ${views}, COALESCE(SUM(likes_count),0) AS likes`;
+const sums = <V extends string>(views: V) =>
+  `COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS ${views}, COALESCE(SUM(likes_count),0) AS likes` as const;
 const MORE =
   ", COALESCE(SUM(retweets_count),0) AS reposts, COALESCE(SUM(comments_count),0) AS replies ";
 
@@ -17,14 +17,16 @@ export const GET = read(60, (u, q) => {
   const analytics_pro = hasActiveSubscription(u, "analytics_pro");
   if (csv && !analytics_pro) fail("CSV出力はアナリティクスPro（ショップ）が必要です", 403);
   const since = new Date(Date.now() - days * 86400000),
-    p = [u, toDbFormat(since)];
-  const { views, ...a } = one("SELECT " + sums("views") + MORE + WHERE, ...p)!,
-    count = (w: string, ...x: typeof p) => val(`SELECT COUNT(*) FROM follows WHERE ${w} = ?`, ...x);
+    from = toDbFormat(since),
+    p = [u, from];
+  const { views, ...a } = sure(one(`SELECT ${sums("views")}${MORE}${WHERE}`, ...p)),
+    count = (w: string, ...x: typeof p) =>
+      must(`SELECT COUNT(*) FROM follows WHERE ${w} = ?`, ...x);
   const followers = count("following_id", u),
     total_following = count("follower_id", u);
   let new_followers = 0;
   try {
-    new_followers = count("created_at >= ? AND following_id", p[1], u);
+    new_followers = count("created_at >= ? AND following_id", from, u);
   } catch {}
   const cap = analytics_pro ? 50 : 10,
     [limit, offset] = page(q, cap, cap, "top_", ""),

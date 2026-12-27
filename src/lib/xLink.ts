@@ -9,10 +9,9 @@ const X_STATUS_RE =
 
 export function extractXStatus(text: string | null | undefined): XStatusRef | null {
   if (!text) return null;
-  const m = text.match(X_STATUS_RE);
-  if (!m) return null;
-  const raw = m[0].replace(/[.,;:!?、。)\]]+$/, "");
-  const id = m[1];
+  const [url, id] = text.match(X_STATUS_RE) ?? [];
+  if (!url || !id) return null;
+  const raw = url.replace(/[.,;:!?、。)\]]+$/, "");
   return { id, url: "https://x.com/i/status/" + id, raw };
 }
 

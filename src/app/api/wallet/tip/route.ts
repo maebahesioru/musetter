@@ -1,4 +1,4 @@
-import { fail, need, val } from "@/lib/open";
+import { fail, need, val, isId, type In } from "@/lib/open";
 import { canInteractWithPost } from "@/lib/privacy";
 
 import { send } from "../send";
@@ -10,9 +10,9 @@ export const POST = send(
   "投稿IDと金額は必須です",
   "チップは整数で指定してください",
   "このユーザーにはチップを送れません",
-  ({ postId }, u) => {
+  ({ postId }: In<"postId">, u) => {
     const post = Number(postId);
-    need(Number.isInteger(post) && post > 0, "投稿IDが不正です");
+    need(isId(post), "投稿IDが不正です");
     return [
       () =>
         canInteractWithPost(u, post)

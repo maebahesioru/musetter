@@ -1,6 +1,14 @@
-import { attempt, run, saveDb, type Row } from "./db";
+import { attempt, run, saveDb } from "./db";
 
-export const logAudit = (action: string, o: Row = {}) =>
+interface Audit {
+  userId?: number | null | undefined;
+  targetUserId?: number;
+  ipAddress?: string;
+  userAgent?: string | null;
+  details?: string;
+}
+
+export const logAudit = (action: string, o: Audit = {}) =>
   attempt("Failed to write audit log:", () => {
     run(
       "INSERT INTO audit_logs (action, user_id, target_user_id, ip_address, user_agent, details) VALUES (?, ?, ?, ?, ?, ?)",

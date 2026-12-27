@@ -12,7 +12,7 @@ import { call } from "./api";
 
 test("username_changes 列のないデータベースを開いても、列が足されてそのまま動く", async () => {
   const SQL = await initSqlJs({
-      wasmBinary: fs.readFileSync("node_modules/sql.js/dist/sql-wasm.wasm").buffer as ArrayBuffer,
+      wasmBinary: fs.readFileSync("node_modules/sql.js/dist/sql-wasm.wasm").buffer,
     }),
     old = new SQL.Database();
   migrate(old);

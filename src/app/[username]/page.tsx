@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { getDb, one, type Row } from "@/lib/db";
+import { getDb, one, type Cols } from "@/lib/db";
 import { isReservedPath } from "@/lib/reservedRoutes";
 
 import ProfileView from "./ProfileView";
@@ -9,9 +9,10 @@ import ProfileView from "./ProfileView";
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ username: string }> };
-const find = async ({ params }: Props): Promise<Row> => {
+type Profile = Cols<"users", "display_name" | "is_suspended" | "bio" | "avatar_url" | "is_private">;
+const find = async ({ params }: Props) => {
   const { username } = await params;
-  let user: Row | undefined;
+  let user: Partial<Profile> | undefined;
   if (isReservedPath(username)) notFound();
   try {
     await getDb();
@@ -45,7 +46,7 @@ export const generateMetadata = async (props: Props): Promise<Metadata> => {
     title,
     description,
     alternates: { canonical: url },
-    robots: is_private === 1 ? robots : undefined,
+    robots: is_private === 1 ? robots : null,
     openGraph: {
       title,
       description,

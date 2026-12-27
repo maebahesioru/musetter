@@ -1,6 +1,6 @@
 import { verifyAccessToken } from "@/lib/auth";
 import { deleteUploadIfUnused } from "@/lib/cleanup";
-import { act, api, fail, listOf, need, ok, one, run, val } from "@/lib/open";
+import { act, api, fail, listOf, need, ok, one, run, val, type Tables } from "@/lib/open";
 import { canViewUserContent } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 
@@ -31,7 +31,7 @@ export const PATCH = act(
   "Update list error:",
   (u, { userId, name, description, isPrivate, coverImageUrl: cover }, { p }) => {
     const id = listOf(p),
-      set: Record<string, string | number | null> = {};
+      set: Partial<Tables["lists"]> = {};
     need(Number(userId) === u, "Unauthorized", 403);
     mine(u, id);
     if (name !== undefined) {

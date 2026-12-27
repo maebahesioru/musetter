@@ -1,9 +1,33 @@
 import { invalidateUnreadCache } from "@/lib/models/notification";
-import { act, api, me, need, ok, rows, run, val, type Row } from "@/lib/open";
+import {
+  act,
+  api,
+  me,
+  need,
+  ok,
+  rows,
+  run,
+  val,
+  type Cols,
+  type Tables,
+  num,
+  type In,
+} from "@/lib/open";
 import { canInteractWithPost, canViewUserContent } from "@/lib/privacy";
 import { parseBoundedInt } from "@/lib/queryParams";
 import { parseDbDate } from "@/lib/utils/date";
 
+type Actor = Cols<"users", "id" | "username" | "display_name" | "avatar_url">;
+type Item = Tables["notifications"] & {
+  actor_username: string;
+  actor_display_name: string;
+  actor_avatar_url: string | null;
+  post_content: string | null;
+  comment_content: string | null;
+  comment_user_id: number | null;
+  grouped_actors?: Actor[];
+  grouped_count?: number;
+};
 export const GET = api(
   "Failed to fetch notifications:",
   async (r, _, q) => {
@@ -16,22 +40,21 @@ export const GET = api(
         limit,
         (parseBoundedInt(q.get("page"), 1, 1, 100000) - 1) * limit,
       ),
-      out: Row[] = [],
-      groups = new Map<string, Row>();
+      out: Item[] = [],
+      groups = new Map<string, Item>();
     for (const n of list) {
-      if (n.post_id > 0 && !canInteractWithPost(u, n.post_id))
+      if (n.post_id && !canInteractWithPost(u, n.post_id))
         n.post_content = n.comment_content = null;
-      if (n.comment_user_id > 0 && !canViewUserContent(u, n.comment_user_id))
-        n.comment_content = null;
+      if (n.comment_user_id && !canViewUserContent(u, n.comment_user_id)) n.comment_content = null;
     }
     if (q.get("grouped") !== "true") return list;
-    const actor = (n: Row) => ({
+    const actor = (n: Item): Actor => ({
         id: n.actor_id,
         username: n.actor_username,
         display_name: n.actor_display_name,
         avatar_url: n.actor_avatar_url,
       }),
-      time = (n: Row) => parseDbDate(n.created_at).getTime();
+      time = (n: Item) => parseDbDate(n.created_at).getTime();
     for (const n of list) {
       const key = `${n.type}-${n.post_id}`,
         g = n.type === "follow" ? undefined : groups.get(key);
@@ -42,7 +65,7 @@ export const GET = api(
       }
       g.grouped_actors ??= [actor(g)];
       g.grouped_count ??= 1;
-      if (!g.grouped_actors.some((a: Row) => a.id === n.actor_id)) {
+      if (!g.grouped_actors.some((a) => a.id === n.actor_id)) {
         g.grouped_actors.push(actor(n));
         g.grouped_count++;
       }
@@ -56,8 +79,9 @@ export const GET = api(
 
 export const PATCH = act(
   "Failed to mark notifications as read:",
-  (u, { notificationId: id }) => {
-    need(!id || (typeof id === "number" && id > 0), "Invalid notification ID");
+  (u, { notificationId: given }: In<"notificationId">) => {
+    const id = num(given) || null;
+    need(!given || (id && id > 0), "Invalid notification ID");
     need(
       !id || val("SELECT 1 FROM notifications WHERE id = ? AND user_id = ?", id, u),
       "Notification not found",

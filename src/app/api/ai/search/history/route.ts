@@ -1,16 +1,17 @@
-import { ai, made, need, rows, run, saveDb, str } from "@/lib/ai";
+import { ai, made, need, rows, run, saveDb, str, type In, isId } from "@/lib/ai";
 import { searchHistoryLimit } from "@/lib/models/shop";
 
 import { listOwned } from "../../owned";
 
-export const GET = listOwned(
-  "history",
-  50,
-  200,
-  "SELECT id, query, created_at FROM search_history WHERE user_id = ? ORDER BY created_at DESC, id DESC",
+export const GET = listOwned("history", 50, 200, (u, ...page) =>
+  rows(
+    "SELECT id, query, created_at FROM search_history WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    u,
+    ...page,
+  ),
 );
 
-export const POST = ai("write", 60, (u, b) => {
+export const POST = ai("write", 60, (u, b: In<"query">) => {
   const query = str(b.query).trim().slice(0, 200);
   need(query, "query が必要です");
   run("DELETE FROM search_history WHERE user_id = ? AND query = ?", u, query);
@@ -24,15 +25,18 @@ export const POST = ai("write", 60, (u, b) => {
   return made({ saved: true, query });
 });
 
-export const DELETE = ai("write", 60, (u, b) => {
-  const keys = ["id", "query", "all"].filter((k) => b[k] !== undefined),
+export const DELETE = ai("write", 60, (u, b: In<"id" | "query" | "all">) => {
+  const keys = (["id", "query", "all"] as const).filter((k) => b[k] !== undefined),
     [k] = keys,
-    v = b[k],
     all = k === "all";
   need(Object.keys(b).length, "JSONボディが必要です（{ id } / { query } / { all: true }）");
-  need(keys.length === 1, "{ id } / { query } / { all: true } のいずれか1つだけ指定してください");
+  need(
+    k && keys.length === 1,
+    "{ id } / { query } / { all: true } のいずれか1つだけ指定してください",
+  );
+  const v = b[k];
   need(!all || v === true, "全削除は { all: true } で指定してください");
-  need(k !== "id" || (Number.isInteger(v) && v > 0), "id は正の整数で指定してください");
+  need(k !== "id" || (typeof v === "number" && isId(v)), "id は正の整数で指定してください");
   need(
     k !== "query" || (typeof v === "string" && v.trim()),
     "query は空でない文字列で指定してください",
@@ -40,7 +44,7 @@ export const DELETE = ai("write", 60, (u, b) => {
   const deleted_count = rows(
     `DELETE FROM search_history WHERE user_id = ?${all ? "" : ` AND ${k} = ?`} RETURNING id`,
     u,
-    ...(all ? [] : [v]),
+    ...(typeof v === "string" || typeof v === "number" ? [v] : []),
   ).length;
   need(all || deleted_count, "検索履歴が見つかりません", 404);
   saveDb();

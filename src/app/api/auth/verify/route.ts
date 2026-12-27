@@ -57,13 +57,14 @@ export const GET = (r: NextRequest) => {
 export const POST = async (r: NextRequest) => {
   try {
     const form = await readFormDataLimited(r, 16 * 1024),
-      token = form?.get("token"),
-      bad = form ? problem(token) : "invalid";
+      given = form?.get("token"),
+      token = typeof given === "string" ? given : "",
+      bad = form ? problem(given) : "invalid";
     await getDb();
     if (bad) return to(r, `verify_error=${bad}_token`, 303);
     const userId = val(
       "UPDATE users SET email_verified = 1, verification_token = NULL, verification_token_expiry = NULL WHERE verification_token = ? AND verification_token_expiry > datetime('now') RETURNING id",
-      hashOpaqueToken(token as string),
+      hashOpaqueToken(token),
     );
     if (!userId) return to(r, "verify_error=expired_token", 303);
     saveDb();

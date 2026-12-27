@@ -2,14 +2,14 @@ import { randomBytes } from "node:crypto";
 
 import { hash } from "bcryptjs";
 
-import { fail, marks, need, saveDb, val, type Row } from "./db";
+import { fail, marks, must, need, saveDb, val, type Tables } from "./db";
 
 const TAKEN = "その username は既に使われています";
 
 export const createMuse = async (
   username: string,
   display_name: string,
-  extra: Row = {},
+  extra: Partial<Tables["users"]> = {},
 ): Promise<number> => {
   const free = () =>
     need(!val("SELECT 1 FROM users WHERE lower(username) = lower(?)", username), TAKEN, 409);
@@ -27,8 +27,8 @@ export const createMuse = async (
   free();
   let id: number;
   try {
-    id = val(
-      `INSERT INTO users (${keys}) VALUES (${marks(keys)}) RETURNING id`,
+    id = must(
+      `INSERT INTO users (${keys.join()}) VALUES (${marks(keys)}) RETURNING id`,
       ...Object.values(user),
     );
   } catch (e) {

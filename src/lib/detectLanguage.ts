@@ -1,13 +1,14 @@
 import type { Locale } from "@/lib/i18n";
 
-const STOPWORDS: Record<string, string> = {
+const STOPWORDS = {
   en: "the is are and you this that with for have not but what when your just like from",
   es: "el la los las una uno que con por para esto pero como más muy también gracias hola",
   fr: "le la les une des que avec pour dans est pas plus merci bonjour mais vous nous",
   de: "der die das und ist ein eine mit für nicht auch aber ich du danke hallo sehr",
   pt: "o a os as um uma que com para não mais muito obrigado olá mas você também",
 };
-const HINTS: [RegExp, Record<string, number>][] = [
+type Latin = keyof typeof STOPWORDS;
+const HINTS: [RegExp, Partial<Record<Latin, number>>][] = [
   [/[ñ¡¿]/, { es: 3 }],
   [/ß/, { de: 3 }],
   [/[ãõ]/, { pt: 3 }],
@@ -35,12 +36,12 @@ export const detectTextLanguage = (raw: string): Locale | null => {
   if (hangul && hangul >= han) return "ko";
   if (han && han >= latin) return "zh";
   if (!latin) return null;
-  const [[lang, score]] = Object.entries(STOPWORDS)
-    .map(([l, stops]): [string, number] => [
-      l,
-      HINTS.reduce((n, [re, add]) => n + (re.test(lower) ? (add[l] ?? 0) : 0), 0) +
-        2 * words.filter((w) => stops.split(" ").includes(w)).length,
-    ])
-    .sort((a, b) => b[1] - a[1]);
-  return score ? (lang as Locale) : words.length <= 3 ? null : "en";
+  const LATIN: Latin[] = ["en", "es", "fr", "de", "pt"],
+    [best] = LATIN.map((lang) => ({
+      lang,
+      score:
+        HINTS.reduce((n, [re, add]) => n + (re.test(lower) ? (add[lang] ?? 0) : 0), 0) +
+        2 * words.filter((w) => STOPWORDS[lang].split(" ").includes(w)).length,
+    })).sort((a, b) => b.score - a.score);
+  return best?.score ? best.lang : words.length <= 3 ? null : "en";
 };

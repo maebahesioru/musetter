@@ -7,7 +7,7 @@ const u32 = (n: number) => {
   return b;
 };
 type Size = [number, number];
-type Audio = { seconds: number; out?: Buffer } | undefined;
+type Audio = { seconds: number; out?: Buffer | undefined } | undefined;
 const rateOk = (n: number) => n >= 8000 && n <= 192000,
   channelsOk = (n: number) => n > 0 && n < 9;
 
@@ -20,16 +20,16 @@ const frame = (b: Buffer, o: number) => {
     i = ((h >>> 12) & 15) - 1,
     s = (h >>> 10) & 3;
   if (h >>> 21 !== 2047 || v === 1 || !l || i < 0 || i > 13 || s > 2) return;
-  const rate = [44100, 48000, 32000][s] >> (v === 3 ? 0 : v ? 1 : 2),
+  const rate = ([44100, 48000, 32000][s] ?? 0) >> (v === 3 ? 0 : v ? 1 : 2),
     n = l === 3 ? 384 : l === 2 || v === 3 ? 1152 : 576;
   return {
     size:
       Math.floor(
         ((n / 8) *
-          (v === 3
+          ((v === 3
             ? [L3, [32, ...L3.slice(2), 384], L3.map((_, k) => k * 32 + 32)]
             : [V2, V2, [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256]]
-          )[l - 1][i] *
+          )[l - 1]?.[i] ?? 0) *
           1000) /
           rate,
       ) +
@@ -44,7 +44,7 @@ const mp3 = (b: Buffer): Audio => {
     samples = 0;
   while (p + 10 <= end && at(b, p, 3) === "ID3") {
     const size = b.subarray(p + 6, p + 10).reduce((s, x) => (s << 7) | (x & 127), 0);
-    p += size + (b[p + 5] & 16 ? 20 : 10);
+    p += size + (b.readUInt8(p + 5) & 16 ? 20 : 10);
     if (!size || p > end) return;
   }
   const last = Math.min(end - 4, p + 1048576);
@@ -62,8 +62,9 @@ const mp3 = (b: Buffer): Audio => {
     q += f.size;
     samples += f.n;
   }
-  return samples && q === end
-    ? { seconds: samples / frame(b, p)!.rate, out: b.subarray(p, end) }
+  const first = frame(b, p);
+  return first && samples && q === end
+    ? { seconds: samples / first.rate, out: b.subarray(p, end) }
     : undefined;
 };
 
@@ -108,7 +109,7 @@ const CRC = Uint32Array.from({ length: 256 }, (_, i) => {
 const seal = (page: Buffer) => {
   page.writeUInt32LE(0, 22);
   page.writeUInt32LE(
-    page.reduce((c, x) => ((c << 8) ^ CRC[(c >>> 24) ^ x]) >>> 0, 0),
+    page.reduce((c, x) => ((c << 8) ^ (CRC[(c >>> 24) ^ x] ?? 0)) >>> 0, 0),
     22,
   );
   return page;
@@ -143,7 +144,7 @@ const ogg = (b: Buffer): Audio => {
     open = 0,
     parts: Buffer[] = [];
   while (p < b.length) {
-    const n = b[p + 26],
+    const n = b[p + 26] ?? NaN,
       page = pages.length;
     let q = p + 27 + n;
     if (
@@ -154,11 +155,11 @@ const ogg = (b: Buffer): Audio => {
       page >= 100000 ||
       b.readUInt32LE(p + 14) !== b.readUInt32LE(14) ||
       b.readUInt32LE(p + 18) !== page ||
-      !(b[p + 5] & 2) === !page
+      !(b.readUInt8(p + 5) & 2) === !page
     )
       return;
     for (let s = 0; s < n; s++) {
-      const len = b[p + 27 + s];
+      const len = b.readUInt8(p + 27 + s);
       if (count < 4) parts.push(b.subarray(q, q + len));
       q += len;
       open = 1;
@@ -171,35 +172,43 @@ const ogg = (b: Buffer): Audio => {
     if (q > b.length) return;
     pages.push([p, (p = q)]);
   }
-  const [{ d: id, page, last }, { d: tags }, { d: setup } = packets[0]] =
-      packets.length > 1 ? packets : [{ d: b }, { d: b }],
+  const [first, second, third = first] = packets,
+    [[start, stop] = [0, 0]] = pages;
+  if (!first || !second || !third) return;
+  const { d: id, page, last } = first,
+    { d: tags } = second,
+    { d: setup } = third,
     opus = at(id, 0, 8) === "OpusHead",
     k = opus ? 2 : 3,
-    granule = Number(b.readBigUInt64LE(pages[pages.length - 1][0] + 6));
+    granule = Number(b.readBigUInt64LE((pages.at(-1)?.[0] ?? 0) + 6));
   if (
     count + open <= k ||
     granule > Number.MAX_SAFE_INTEGER ||
     id.length < (opus ? 19 : 30) ||
     !rateOk(id.readUInt32LE(12)) ||
-    !channelsOk(id[opus ? 9 : 11]) ||
+    !channelsOk(id.readUInt8(opus ? 9 : 11)) ||
     !(opus
-      ? id[8] < 16 && at(tags, 0, 8) === "OpusTags"
+      ? id.readUInt8(8) < 16 && at(tags, 0, 8) === "OpusTags"
       : vorbis(id, 1) && vorbis(setup, 5) && vorbis(tags, 3))
   )
     return;
   const comment = uncomment(tags, opus ? 8 : 7, opus ? [] : [1]),
-    samples = granule - (opus ? id.readUInt16LE(10) : 0);
-  if (!comment || samples <= 0) return;
+    samples = granule - (opus ? id.readUInt16LE(10) : 0),
+    final = packets[k - 1];
+  if (!comment || !final || samples <= 0) return;
   const head = [comment, ...(opus ? [] : [setup])],
-    lacing = head.flatMap((d) => [...Array(Math.floor(d.length / 255)).fill(255), d.length % 255]),
-    h = packets[k - 1].page;
+    lacing = head.flatMap((d) => [
+      ...Array.from({ length: Math.floor(d.length / 255) }, () => 255),
+      d.length % 255,
+    ]),
+    h = final.page;
   return {
     seconds: samples / (opus ? 48000 : id.readUInt32LE(12)),
     out:
-      page || !last || !packets[k - 1].last || lacing.length > 255
+      page || !last || !final.last || lacing.length > 255
         ? undefined
         : Buffer.concat([
-            b.subarray(...pages[0]),
+            b.subarray(start, stop),
             seal(
               Buffer.concat([
                 Buffer.from("OggS"),
@@ -254,7 +263,7 @@ const jpeg = (b: Buffer): [Size | undefined, Buffer] => {
   while (i + 3 < b.length) {
     let j = i;
     while (b[j] === 255) j++;
-    const m = b[j],
+    const m = b[j] ?? -1,
       alone = m === 0xd8 || m === 1 || (m >= 0xd0 && m < 0xd8),
       len = j + 3 > b.length ? 0 : b.readUInt16BE(j + 1),
       end = j + 1 + (alone ? 0 : len);
@@ -271,10 +280,7 @@ const jpeg = (b: Buffer): [Size | undefined, Buffer] => {
       j + 8 <= b.length
     )
       size = [b.readUInt16BE(j + 6), b.readUInt16BE(j + 4)];
-    if (
-      j === i ||
-      (!alone && (m === undefined || m === 0xd9 || m === 0xda || len < 2 || end > b.length))
-    ) {
+    if (j === i || (!alone && (m < 0 || m === 0xd9 || m === 0xda || len < 2 || end > b.length))) {
       out.push(b.subarray(i));
       break;
     }
@@ -311,12 +317,13 @@ const chunks = (
   return Buffer.concat([...out, b.subarray(i)]);
 };
 const gif = (b: Buffer) => {
-  let i = 13 + (b[10] & 128 ? 6 << (b[10] & 7) : 0);
+  const flags = b[10] ?? 0;
+  let i = 13 + (flags & 128 ? 6 << (flags & 7) : 0);
   if (b.length < 13 || i > b.length) return b;
   const out = [b.subarray(0, i)];
   while (b[i] === 0x21 && i + 2 <= b.length) {
     let j = i + 2;
-    while (j < b.length && b[j]) j += 1 + b[j];
+    for (let n = b[j]; n; n = b[j]) j += 1 + n;
     if (j < b.length) j++;
     if (j > b.length) break;
     if (b[i + 1] !== 0xfe && !(b[i + 1] === 0xff && j >= i + 13 && at(b, i + 2, 8) === "XMP Data"))
@@ -329,9 +336,9 @@ const webp = (b: Buffer): [Size | undefined, Buffer] => {
   const type = at(b, 12),
     bits = b.readUInt32LE(21),
     out = Buffer.from(
-      chunks(b, 12, 8, 0, (o) => b.readUInt32LE(o + 4) + (b[o + 4] & 1), /^(EXIF|XMP )$/),
+      chunks(b, 12, 8, 0, (o) => b.readUInt32LE(o + 4) + (b.readUInt8(o + 4) & 1), /^(EXIF|XMP )$/),
     );
-  if (at(out, 12) === "VP8X" && out.length > 20) out[20] &= ~12;
+  if (at(out, 12) === "VP8X" && out.length > 20) out.writeUInt8(out.readUInt8(20) & ~12, 20);
   out.writeUInt32LE(out.length - 8, 4);
   return [
     type === "VP8X"
@@ -367,7 +374,8 @@ const boxes = (b: Buffer, p: number, end: number) => {
 const mp4 = (b: Buffer): [Size | undefined, Buffer] => {
   const out = Buffer.from(b),
     find = (list: Box[], type: string) => list.find((x) => x.type === type),
-    inside = (x?: Box) => (x ? boxes(b, x.from, x.end) : []);
+    inside = (x?: Box) => (x ? boxes(b, x.from, x.end) : []),
+    pair = (x: number, y: number, f: (o: number) => number): Size => [f(x), f(y)];
   let whole = true,
     size: Size | undefined;
   const walk = (from: number, end: number, parent = "", depth = 0) => {
@@ -394,7 +402,7 @@ const mp4 = (b: Buffer): [Size | undefined, Buffer] => {
       )
         changed = true;
     }
-    if (changed && list[list.length - 1].end !== end) whole = false;
+    if (changed && list.at(-1)?.end !== end) whole = false;
     return changed;
   };
   for (const trak of inside(find(boxes(b, 0, b.length), "moov"))) {
@@ -411,10 +419,12 @@ const mp4 = (b: Buffer): [Size | undefined, Buffer] => {
       continue;
     size = [
       tkhd && tkhd.end - tkhd.from > 7
-        ? [tkhd.end - 8, tkhd.end - 4].map((o) => Math.round(b.readUInt32BE(o) / 65536))
-        : [0],
-      stsd && stsd.from + 44 <= stsd.end ? [40, 42].map((o) => b.readUInt16BE(stsd.from + o)) : [0],
-    ].find(([w, h]) => w && h) as Size | undefined;
+        ? pair(tkhd.end - 8, tkhd.end - 4, (o) => Math.round(b.readUInt32BE(o) / 65536))
+        : undefined,
+      stsd && stsd.from + 44 <= stsd.end
+        ? pair(40, 42, (o) => b.readUInt16BE(stsd.from + o))
+        : undefined,
+    ].find((s) => s?.[0] && s[1]);
     if (size) break;
   }
   return [size, walk(0, b.length) && whole ? out : b];
@@ -423,26 +433,31 @@ const webm = (b: Buffer): Size => {
   let steps = 0;
   const size: Size = [0, 0],
     vint = (p: number, id?: boolean) => {
-      const n = Math.clz32(b[p]) - 23;
-      return b[p] && p + n <= b.length
-        ? [
-            b.subarray(p + 1, p + n).reduce((v, x) => v * 256 + x, id ? b[p] : b[p] & (255 >> n)),
-            p + n,
-          ]
-        : [];
+      const first = b[p] ?? 0,
+        n = Math.clz32(first) - 23;
+      return first && p + n <= b.length
+        ? {
+            value: b
+              .subarray(p + 1, p + n)
+              .reduce((v, x) => v * 256 + x, id ? first : first & (255 >> n)),
+            next: p + n,
+          }
+        : undefined;
     };
   const walk = (p: number, end: number, depth: number) => {
     if (depth > 6) return;
     while (p < end && steps++ < 100000) {
-      const [id, q] = vint(p, true),
-        [n, from] = q ? vint(q) : [];
-      if (!from) return;
-      const to = Math.min(from + n!, end);
+      const head = vint(p, true),
+        body = head && vint(head.next);
+      if (!body) return;
+      const { value: id } = head,
+        { next: from } = body,
+        to = Math.min(from + body.value, end);
       if (id === 0xb0 || id === 0xba)
         size[id === 0xb0 ? 0 : 1] = b
           .subarray(from, Math.min(to, from + 8))
           .reduce((v, x) => v * 256 + x, 0);
-      else if ([0x18538067, 0x1654ae6b, 0xae, 0xe0].includes(id!)) walk(from, to, depth + 1);
+      else if ([0x18538067, 0x1654ae6b, 0xae, 0xe0].includes(id)) walk(from, to, depth + 1);
       if (to <= p) return;
       p = to;
     }
@@ -454,16 +469,21 @@ const avi = (b: Buffer): Size | undefined => {
   for (let p = 12; p + 8 <= b.length;) {
     const n = b.readUInt32LE(p + 4),
       end = p + 8 + n;
-    if (end > b.length) return;
+    if (end > b.length) return undefined;
     if (b.toString("latin1", p, p + 4) === "avih" && n >= 40) {
       const size: Size = [b.readUInt32LE(p + 40), b.readUInt32LE(p + 44)];
       if (size[0] && size[1]) return size;
     }
     p = end + (n % 2);
   }
+  return undefined;
 };
 
-export const cleanMedia = (b: Buffer, type: string): Buffer => {
+export type MediaType =
+  | `image/${"jpeg" | "png" | "gif" | "webp"}`
+  | `video/${"mp4" | "webm" | "quicktime" | "x-msvideo"}`
+  | `audio/${"mpeg" | "wav" | "ogg"}`;
+export const cleanMedia = (b: Buffer, type: MediaType): Buffer => {
   const again = "してからアップロードしてください。";
   if (type.startsWith("audio")) {
     const a = (type === "audio/mpeg" ? mp3 : type === "audio/wav" ? wav : ogg)(b);
@@ -479,7 +499,7 @@ export const cleanMedia = (b: Buffer, type: string): Buffer => {
           ? ([avi(b), b] as const)
           : mp4(b);
     need(
-      !size || !size[0] || !size[1] || Math.max(...size) <= 8192,
+      !size?.[0] || !size[1] || Math.max(...size) <= 8192,
       "動画の解像度が大きすぎます（上限: 一辺8192px）。縮小" + again,
     );
     return out;
@@ -500,7 +520,7 @@ export const cleanMedia = (b: Buffer, type: string): Buffer => {
             ? ([undefined, b] as const)
             : webp(b);
   need(
-    size && size[0] && size[1],
+    size?.[0] && size[1],
     "画像を読み取れませんでした。ファイルが破損している可能性があります。",
   );
   need(

@@ -14,7 +14,7 @@ export const POST = act(
     );
     need(str(password), "パスワードを入力してください");
     const user = userById(userId);
-    need(await checkPassword(password, user.password), "パスワードが正しくありません");
+    need(await checkPassword(str(password), user.password), "パスワードが正しくありません");
     need(user.totp_enabled !== 1, "2要素認証は既に有効です");
     const secret = generateSecret(),
       backupCodes = generateBackupCodes(),

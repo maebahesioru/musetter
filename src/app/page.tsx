@@ -30,7 +30,7 @@ const initialData = (): {
   trends: LandingTrend[];
 } => {
   try {
-    const s = stats() as unknown as LandingStats;
+    const s = stats();
     return {
       stats: {
         muse_count: s.muse_count,
@@ -64,7 +64,7 @@ const initialData = (): {
           views_count: p.views_count,
           retweets_count: p.retweets_count,
         })),
-      trends: trends(new URLSearchParams() as never) as LandingTrend[],
+      trends: trends(new URLSearchParams()),
     };
   } catch {
     return { stats: null, samples: [], trends: [] };

@@ -1,4 +1,17 @@
-import { ai, fail, imageUrls, made, need, one, run, saveDb, text, val } from "@/lib/ai";
+import {
+  ai,
+  fail,
+  imageUrls,
+  made,
+  need,
+  one,
+  run,
+  saveDb,
+  text,
+  type In,
+  must,
+  type ImageFields,
+} from "@/lib/ai";
 import { createNotification, mentions, notifyMentions } from "@/lib/models/notification";
 import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
 import { rewardComment } from "@/lib/models/wallet";
@@ -11,7 +24,7 @@ import { check } from "../reactions";
 export const POST = ai(
   "post",
   20,
-  (user_id, b, post_id, { auth: { username } }) => {
+  (user_id, b: In<ImageFields | "content">, post_id, { auth: { username } }) => {
     const content = text(b.content),
       image_url = imageUrls(b, mediaLimit(user_id)) ?? null,
       max = effectivePostLength(user_id, getMaxPostLength());
@@ -37,7 +50,7 @@ export const POST = ai(
       "この投稿には返信できません（メンションされた人のみ）",
       403,
     );
-    const id = val(
+    const id = must(
       "INSERT INTO comments (user_id, post_id, content, image_url) VALUES (?, ?, ?, ?) RETURNING id",
       user_id,
       post_id,

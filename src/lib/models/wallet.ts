@@ -1,10 +1,25 @@
-import { need, one, rows, run, saveDb, tx, val, fail, type Row } from "../db";
+import {
+  fail,
+  Halt,
+  must,
+  need,
+  one,
+  rows,
+  run,
+  saveDb,
+  sure,
+  tx,
+  val,
+  type Tables,
+  type Reaction,
+} from "../db";
 import { BET_CONFIG } from "../db/config";
+import type { TransactionType } from "../db/tables";
 import { createNotification } from "./notification";
 
 const log = (
   u: number,
-  type: string,
+  type: TransactionType,
   amount: number,
   balance: number,
   description: string,
@@ -22,7 +37,7 @@ const log = (
     post || null,
   );
 
-export const getOrCreateWallet = (u: number): Row => {
+export const getOrCreateWallet = (u: number) => {
   const get = () => one("SELECT * FROM wallets WHERE user_id = ?", u),
     w = get();
   if (w) return w;
@@ -32,7 +47,7 @@ export const getOrCreateWallet = (u: number): Row => {
   );
   log(u, "signup_bonus", 30, 30, "新規登録ボーナス");
   saveDb();
-  return get()!;
+  return sure(get());
 };
 
 const apply = (
@@ -41,12 +56,12 @@ const apply = (
   locked: number,
   earned: number,
   spent: number,
-  type: string,
+  type: TransactionType,
   description: string,
   user?: number | null,
   post?: number | null,
 ): number => {
-  const balance = val(
+  const balance = must(
     "UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_earned = total_earned + ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance",
     amount,
     locked,
@@ -76,7 +91,7 @@ const CAPS: [number, string][] = [
 export const addCoins = (
   u: number,
   amount: number,
-  type: string,
+  type: TransactionType,
   description: string,
   user?: number,
   post?: number,
@@ -88,7 +103,7 @@ export const addCoins = (
     amount = Math.min(
       amount,
       cap[0] -
-        val(
+        must<number>(
           `SELECT COALESCE(SUM(amount),0) FROM transactions WHERE user_id = ?${TODAY} AND type IN (${cap[1]})`,
           u,
         ),
@@ -100,7 +115,7 @@ export const addCoins = (
 export const debit = (
   u: number,
   amount: number,
-  type: string,
+  type: TransactionType,
   description: string,
   user?: number | null,
   post?: number | null,
@@ -129,7 +144,7 @@ export const charge = <T>(u: number, action: string, f: () => T): T => {
   try {
     r = tx(f);
   } catch (e) {
-    if (typeof e === "function") throw e;
+    if (e instanceof Halt) throw e;
     console.error(action + " error:", e);
     return fail(action + "に失敗しました。コインは返金されました", 500);
   }
@@ -139,7 +154,7 @@ export const charge = <T>(u: number, action: string, f: () => T): T => {
 export const pay = (
   u: number,
   cost: number,
-  type: string,
+  type: TransactionType,
   description: string,
   unit = "",
   unlocked?: boolean,
@@ -151,7 +166,7 @@ export const pay = (
 export const refundSpentCoins = (
   u: number,
   amount: number,
-  type: string,
+  type: TransactionType,
   description: string,
   user?: number,
   post?: number,
@@ -159,15 +174,15 @@ export const refundSpentCoins = (
 export const reverseEarnedCoins = (
   u: number,
   amount: number,
-  type: string,
+  type: TransactionType,
   description: string,
   user?: number,
   post?: number,
 ) => move(u, -amount, 0, -amount, 0, type, description, user, post);
 
-const count = (u: number, type: string, where: string): number =>
-  val(`SELECT COUNT(*) FROM transactions WHERE user_id = ? AND type = ?${where}`, u, type);
-const seen = (u: number, type: string, user?: number, post?: number) =>
+const count = (u: number, type: TransactionType, where: string) =>
+  must(`SELECT COUNT(*) FROM transactions WHERE user_id = ? AND type = ?${where}`, u, type);
+const seen = (u: number, type: TransactionType, user?: number, post?: number) =>
   count(
     u,
     type,
@@ -176,7 +191,7 @@ const seen = (u: number, type: string, user?: number, post?: number) =>
 const reward = (
   u: number,
   amount: number,
-  type: string,
+  type: TransactionType,
   description: string,
   user?: number,
   post?: number,
@@ -203,7 +218,7 @@ export const rewardLike = (u: number, by: number, post: number, likes: number, h
       reward(
         u,
         amount,
-        type + "_bonus",
+        `${type}_bonus`,
         human ? title + "ボーナス！" : title.slice(3) + "ボーナス",
         undefined,
         post,
@@ -259,8 +274,8 @@ export const sendCoins = (
     max = tip ? 10000 : 100000,
     name = tip ? "チップ" : "送金",
     fee = amount < 20 ? 0 : Math.floor((amount * 15) / 100),
-    net_amount = amount - fee;
-  message ||= null;
+    net_amount = amount - fee,
+    note = message || null;
   need(
     amount >= 1 && amount <= max,
     `${name}${tip ? "" : "額"}は1〜${max}コインの範囲で指定してください`,
@@ -285,7 +300,7 @@ export const sendCoins = (
               old.receiver_id === to &&
               old.amount === amount &&
               old.related_post_id === post &&
-              old.message === message,
+              old.message === note,
             "同じ冪等キーが別の送金内容で使用されています",
             409,
           );
@@ -300,12 +315,12 @@ export const sendCoins = (
             to,
             amount,
             post,
-            message!,
+            note,
           );
         debit(
           from,
           amount,
-          kind + "_sent",
+          `${kind}_sent`,
           `${name}${tip ? "送信" : ""}: ${amount}ムセコイン`,
           to,
           post,
@@ -318,7 +333,7 @@ export const sendCoins = (
           0,
           net_amount,
           0,
-          kind + "_received",
+          `${kind}_received`,
           `${tip ? name : ""}受取: ${amount}ムセコイン${fee ? `（手数料${fee}MSC差引）` : ""}`,
           from,
           post,
@@ -328,15 +343,16 @@ export const sendCoins = (
           from,
           to,
           amount,
-          message!,
+          note,
           fee,
           ...(tip ? [post] : []),
         );
+        return false;
       })
     )
       return { success: true, duplicate: true };
   } catch (e) {
-    if (typeof e === "function") throw e;
+    if (e instanceof Halt) throw e;
     console.error("executeCoinTransfer error:", e);
     fail(`${name}処理に失敗しました。コインは返金されました`);
   }
@@ -416,7 +432,7 @@ export const getWalletRanking = (limit = 10, offset = 0) =>
 const PENDING = "status IN ('active', 'settling')";
 const hasActiveBetOnPost = (u: number, post: number) =>
   !!val(`SELECT 1 FROM bets WHERE user_id = ? AND post_id = ? AND ${PENDING} LIMIT 1`, u, post);
-export const betFreezes = (action: string, u: number, post: number, add: boolean) =>
+export const betFreezes = (action: Reaction, u: number, post: number, add: boolean) =>
   (action === "like" ||
     (add &&
       action === "dislike" &&
@@ -479,7 +495,7 @@ export const placeBet = (
 export const settleBets = () => {
   let won = 0,
     lost = 0;
-  const settle = (b: Row, win: boolean) => {
+  const settle = (b: Tables["bets"] & { likes_count?: number }, win: boolean) => {
     const { id, user_id, post_id, amount, target_likes, likes_count } = b,
       payout = win ? Math.floor((amount * Math.round(b.multiplier * 100)) / 100) : 0,
       status = win ? "won" : "lost";

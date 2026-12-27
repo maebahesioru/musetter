@@ -5,15 +5,17 @@ import {
   fail,
   issueAiToken,
   need,
+  num,
   one,
   page,
-  resolveUserId,
+  uidOf,
   rows,
   run,
   saveDb,
   str,
   text,
   val,
+  type In,
 } from "@/lib/ai";
 import { recordVerification } from "@/lib/models/verification";
 import { createMuse } from "@/lib/muse";
@@ -22,7 +24,20 @@ import { parseClientDateTime } from "@/lib/utils/date";
 
 const REVOKE = "UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE ";
 
-export const POST = admin(async (b) => {
+type Issue =
+  | "expires_at"
+  | "user_id"
+  | "issue_only"
+  | "username"
+  | "display_name"
+  | "bio"
+  | "avatar_url"
+  | "is_verified"
+  | "risk_label"
+  | "badge_label"
+  | "rotate"
+  | "label";
+export const POST = admin(async (b: In<Issue>) => {
   let expiresAt: string | null = null;
   if (b.expires_at != null) {
     need(typeof b.expires_at === "string", "expires_at が不正です");
@@ -37,10 +52,11 @@ export const POST = admin(async (b) => {
       name = str(b.display_name, username).trim();
     need(isValidUsername(username), "username は英数字と _ で1〜20文字にしてください");
     need(isValidDisplayName(name), "display_name が不正です");
-    const cut = (x: unknown) => (typeof x === "string" ? x.slice(0, 50) : null);
+    const avatar = str(b.avatar_url),
+      cut = (x: unknown) => (typeof x === "string" ? x.slice(0, 50) : null);
     id = await createMuse(username, name, {
       bio: typeof b.bio === "string" ? text(b.bio).slice(0, 500) : null,
-      avatar_url: /^https?:\/\//.test(str(b.avatar_url)) ? b.avatar_url : null,
+      avatar_url: /^https?:\/\//.test(avatar) ? avatar : null,
       is_verified: b.is_verified === true ? 1 : 0,
       risk_label: cut(b.risk_label),
       badge_label: cut(b.badge_label),
@@ -48,7 +64,7 @@ export const POST = admin(async (b) => {
     if (b.is_verified === true) recordVerification(id, true);
   } else {
     id =
-      (typeof b.user_id === "number" ? b.user_id : resolveUserId(String(b.username || ""))) ||
+      (typeof b.user_id === "number" ? b.user_id : uidOf(b.username)) ||
       fail("ユーザーが見つかりません", 404);
     need(
       val("SELECT is_ai FROM users WHERE id = ?", id) === 1,
@@ -86,10 +102,11 @@ export const GET = admin((q) => {
   return { tokens, count, total_count: count, page_count: tokens.length, limit, offset };
 });
 
-export const DELETE = admin((b) => {
-  const k = typeof b.token_id === "number" ? "token_id" : "user_id";
-  need(typeof b[k] === "number", "token_id または user_id を指定してください");
-  run(REVOKE + (k === "user_id" ? k : "id") + " = ? AND revoked_at IS NULL", b[k]);
+export const DELETE = admin((b: In<"token_id" | "user_id">) => {
+  const token = num(b.token_id),
+    id = token ?? num(b.user_id);
+  need(id !== null, "token_id または user_id を指定してください");
+  run(REVOKE + (token === null ? "user_id" : "id") + " = ? AND revoked_at IS NULL", id);
   saveDb();
   return { revoked: true };
 });

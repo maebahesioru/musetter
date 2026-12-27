@@ -15,13 +15,12 @@ export const inviteInfo = (u: number) => {
 };
 export const applyInviteBonus = (code: string, u: number) => {
   need(code, "招待コードとユーザーIDが必要です");
-  const { email_verified, invited_by } =
-    one("SELECT email_verified, invited_by FROM users WHERE id = ?", u) ?? {};
-  need(email_verified === 1, "招待ボーナスの受け取りにはメールアドレスの確認が必要です");
+  const user = one("SELECT email_verified, invited_by FROM users WHERE id = ?", u);
+  need(user?.email_verified === 1, "招待ボーナスの受け取りにはメールアドレスの確認が必要です");
   const by =
     val("SELECT id FROM users WHERE invite_code = ? AND id != ?", code.toUpperCase(), u) ??
     fail("無効な招待コードです");
-  need(invited_by === null, "招待コードは既に使用済みです");
+  need(user.invited_by === null, "招待コードは既に使用済みです");
   tx(() => {
     run("UPDATE users SET invited_by = ? WHERE id = ?", by, u);
     run("UPDATE users SET invited_count = COALESCE(invited_count, 0) + 1 WHERE id = ?", by);

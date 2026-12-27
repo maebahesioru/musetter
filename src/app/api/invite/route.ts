@@ -1,5 +1,5 @@
 import { applyInviteBonus, inviteInfo } from "@/lib/models/invite";
-import { act, api, limit, me } from "@/lib/open";
+import { act, api, limit, me, str } from "@/lib/open";
 
 export const GET = api(
   "Invite GET error:",
@@ -22,7 +22,7 @@ export const POST = act(
     return {
       success: true,
       message: "招待ボーナスが付与されました！",
-      bonus: applyInviteBonus(inviteCode, u),
+      bonus: applyInviteBonus(str(inviteCode), u),
     };
   },
   "招待処理に失敗しました",

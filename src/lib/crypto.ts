@@ -26,7 +26,7 @@ export const encrypt = (text: string) => {
 export const decrypt = (text: string) => {
   const k = key(),
     [iv, tag, data, extra] = text.split(":").map((s) => Buffer.from(s, "hex"));
-  if (!data || extra) throw new Error("Invalid encrypted text format");
+  if (!iv || !tag || !data || extra) throw new Error("Invalid encrypted text format");
   const d = createDecipheriv("aes-256-gcm", k, iv).setAuthTag(tag);
   return Buffer.concat([d.update(data), d.final()]).toString();
 };

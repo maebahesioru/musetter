@@ -11,11 +11,14 @@ import {
   userByNumber,
 } from "@/lib/account";
 import { logAudit } from "@/lib/audit";
-import { act, api, fail, input, limit, need, quiet, str, type Row } from "@/lib/open";
+import { act, api, fail, input, limit, need, quiet, str, type In, type Cols } from "@/lib/open";
 import { hit } from "@/lib/rateLimit";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
-const fileOf = ({ username, account_number }: Row, key: string) => [
+const fileOf = (
+  { username, account_number }: Cols<"users", "username" | "account_number">,
+  key: string,
+) => [
   `musetter-login-key-${username}.txt`,
   `Musetter ログインキー
 =====================
@@ -47,7 +50,7 @@ export const POST = api(
       "ログイン試行回数が多すぎます。しばらく待ってから再試行してください。",
       300000,
     );
-    const b = await input(r),
+    const b: In<"key" | "text" | "totpCode"> = await input(r),
       raw = typeof b.key === "string" ? b.key : str(b.text),
       key = raw.match(/SK1-[0-9A-F]{16,80}/i)?.[0].toUpperCase();
     if (key)
@@ -101,7 +104,7 @@ export const POST = api(
 
 export const PUT = act(
   "Login key issue error:",
-  async (userId, b) => {
+  async (userId, b: In<"password">) => {
     limit(
       "login-key-issue:" + userId,
       5,

@@ -1,5 +1,5 @@
 import { listLimit } from "@/lib/models/shop";
-import { act, api, cap, need, page, rows, saveDb, self, val } from "@/lib/open";
+import { act, api, cap, need, page, rows, saveDb, self, must } from "@/lib/open";
 import { getViewerId, openSql } from "@/lib/privacy";
 import { validateId } from "@/lib/queryParams";
 
@@ -42,10 +42,10 @@ export const POST = act(
     need(description == null || typeof description === "string", "Invalid description");
     need(isPrivate === undefined || typeof isPrivate === "boolean", "Invalid isPrivate");
     need(
-      val("SELECT COUNT(*) FROM lists WHERE user_id = ?", u) < max,
+      must("SELECT COUNT(*) FROM lists WHERE user_id = ?", u) < max,
       `リストは${max}件まで作成できます。不要なリストを削除してください。`,
     );
-    const listId = val(
+    const listId = must(
       "INSERT INTO lists (user_id, name, description, is_private) VALUES (?, ?, ?, ?) RETURNING id",
       u,
       name.trim().slice(0, 25),

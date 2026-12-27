@@ -1,5 +1,5 @@
 import { searchHistoryLimit } from "@/lib/models/shop";
-import { act, api, limit, me, need, page, rows, run, saveDbSoon, str } from "@/lib/open";
+import { act, api, limit, me, need, page, rows, run, saveDbSoon, str, type In } from "@/lib/open";
 
 export const GET = api(
   "Get search history error:",
@@ -14,7 +14,7 @@ export const GET = api(
 
 export const POST = act(
   "Add search history error:",
-  (u, b) => {
+  (u, b: In<"query">) => {
     const query = str(b.query).trim();
     need(query, "query is required");
     need(query.length <= 500, "検索語は500文字以内で指定してください");

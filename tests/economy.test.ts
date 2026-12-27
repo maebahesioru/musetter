@@ -18,12 +18,12 @@ import { createTokenClaim, redeemTokenClaim } from "@/lib/tokenClaim";
 import { asAdmin, balance, call, everySave, muse, tomorrow, type Handler } from "./api";
 
 const write = async (u: number, body: Record<string, unknown> = {}) =>
-  (await call(publish, u, { body: { content: "本文", ...body } })).body.post.id as number;
+  (await call(publish, u, { body: { content: "本文", ...body } })).body.post.id;
 
 describe("途中で落ちても帳尻が合う", () => {
   const pays = async (handler: Handler, u: number, body: Record<string, unknown>) => {
     const o = { body: { ...body, idempotency_key: "same-key-1" } },
-      before = balance(u);
+      before = balance(u) ?? 0;
     saveDb();
     const saves = await everySave(async () =>
       expect((await call(handler, u, o)).status).toBeLessThan(300),

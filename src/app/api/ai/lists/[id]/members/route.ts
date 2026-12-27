@@ -10,6 +10,8 @@ import {
   seeList,
   uidOf,
   val,
+  must,
+  type In,
 } from "@/lib/ai";
 import { listMemberLimit } from "@/lib/models/shop";
 import { visibleUserListSql } from "@/lib/privacy";
@@ -22,7 +24,7 @@ export const GET = read(
     seeList(id, u);
     const p = page(q, 1000, 1000),
       list = members(id, u, p),
-      count = val(
+      count = must(
         `SELECT COUNT(*) FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND ${visibleUserListSql("u", u)}`,
         id,
       );
@@ -41,7 +43,7 @@ export const GET = read(
 export const POST = ai(
   "write",
   60,
-  (u, b, id) => {
+  (u, b: In<"users" | "usernames" | "user">, id) => {
     ownList(id, u);
     const targets =
         [b.users, b.usernames].find(Array.isArray) ?? (b.user !== undefined ? [b.user] : []),
@@ -61,12 +63,12 @@ export const POST = ai(
           ? "指定形式が不正です"
           : !user
             ? "ユーザーが見つかりません"
-            : val("SELECT COUNT(*) FROM list_members WHERE list_id = ?", id) >= max
+            : must("SELECT COUNT(*) FROM list_members WHERE list_id = ?", id) >= max
               ? `リストのメンバー上限（${max}人）に達しています`
               : "";
       if (!reason)
         try {
-          run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", id, user!);
+          run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", id, user ?? null);
           added++;
         } catch {
           reason = "既にメンバーです";
@@ -87,7 +89,7 @@ export const POST = ai(
 export const DELETE = ai(
   "write",
   60,
-  (u, b, list_id) => {
+  (u, b: In<"user">, list_id) => {
     ownList(list_id, u);
     const removed = !!val(
       "DELETE FROM list_members WHERE list_id = ? AND user_id = ? RETURNING user_id",

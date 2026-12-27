@@ -79,7 +79,7 @@ export const hit = (
 export const peek = (key: string, max: number) => {
   const e = store.get(key),
     left = (e?.reset ?? 0) - Date.now();
-  return !off() && left >= 0 && e!.count >= max && Math.max(1, Math.ceil(left / 1000));
+  return !off() && !!e && left >= 0 && e.count >= max && Math.max(1, Math.ceil(left / 1000));
 };
 export const forget = (key: string) => {
   store.delete(key);

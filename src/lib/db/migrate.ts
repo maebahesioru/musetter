@@ -56,7 +56,7 @@ export const migrate = (db: Database) => {
   for (const [t] of db.exec(
     "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('setlog_entries','setlog_invites','setlog_members','setlog_rooms')",
   )[0]?.values ?? []) {
-    db.run(`DROP TABLE ${t}`);
+    db.run("DROP TABLE " + String(t));
     migrated = true;
   }
   for (const sql of INDEXES) attempt(sql);
@@ -64,8 +64,8 @@ export const migrate = (db: Database) => {
     ["sessions", "refresh_token"],
     ["users", "reset_token"],
     ["users", "verification_token", ", verification_token_expiry = datetime('now', '+24 hours')"],
-  ])
-    for (const [id, token] of db.exec(
+  ] as [table: string, column: string, set?: string][])
+    for (const [id = null, token] of db.exec(
       `SELECT id, ${c} FROM ${table} WHERE ${c} NOT LIKE 'sha256:%'`,
     )[0]?.values ?? []) {
       db.run(`UPDATE OR IGNORE ${table} SET ${c} = ?${set} WHERE id = ?`, [

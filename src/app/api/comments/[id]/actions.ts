@@ -1,17 +1,33 @@
+import { entry } from "@/lib/json";
 import { createNotification } from "@/lib/models/notification";
-import { api, busy, csrf, did, limit, me, need, one, run, saveDb, toggle, val } from "@/lib/open";
+import {
+  api,
+  busy,
+  csrf,
+  did,
+  limit,
+  me,
+  need,
+  one,
+  run,
+  saveDb,
+  toggle,
+  val,
+  sure,
+  type Reaction,
+} from "@/lib/open";
 import { canInteractWithComment, getViewerId } from "@/lib/privacy";
 import { validateId } from "@/lib/queryParams";
 
 const idOf = (p: { id?: string }) => {
-  const id = validateId(p.id!);
+  const id = validateId(p.id);
   need(id, "Invalid comment ID");
   return id;
 };
 const exists = (id: number) =>
   need(val("SELECT 1 FROM comments WHERE id = ?", id), "Comment not found", 404);
 
-export const commentActions = (action: string, flag: string) => {
+export const commentActions = <const F extends string>(action: Reaction, flag: F) => {
   const count = action === "bookmark" ? undefined : "comments",
     change = (add: boolean, name: string) =>
       api(name + " comment error:", async (r, p) => {
@@ -31,9 +47,9 @@ export const commentActions = (action: string, flag: string) => {
             run("UPDATE comments SET retweets_count = MAX(0, retweets_count - 1) WHERE id = ?", id);
           saveDb();
         }
-        if (add && /^(like|retweet)$/.test(action)) {
-          const c = one("SELECT user_id, post_id FROM comments WHERE id = ?", id)!;
-          createNotification(c.user_id, u, "comment_" + action, c.post_id, id);
+        if (add && (action === "like" || action === "retweet")) {
+          const c = sure(one("SELECT user_id, post_id FROM comments WHERE id = ?", id));
+          createNotification(c.user_id, u, `comment_${action}`, c.post_id, id);
         }
         return { success: true, ...(action === "dislike" ? { disliked: add } : {}) };
       });
@@ -41,9 +57,9 @@ export const commentActions = (action: string, flag: string) => {
     GET: api(`Get comment ${action} error:`, async (r, p) => {
       const id = idOf(p);
       exists(id);
-      return { [flag]: did(await getViewerId(r), action, id, "comment") };
+      return entry(flag, did(await getViewerId(r), action, id, "comment"));
     }),
-    POST: change(true, action[0].toUpperCase() + action.slice(1)),
+    POST: change(true, action.charAt(0).toUpperCase() + action.slice(1)),
     DELETE: change(false, "Un" + action),
   };
 };

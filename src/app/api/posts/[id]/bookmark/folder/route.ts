@@ -1,9 +1,9 @@
-import { act, fail, need, run, saveDb, val } from "@/lib/open";
+import { act, fail, need, run, saveDb, val, isId } from "@/lib/open";
 import { validateId } from "@/lib/queryParams";
 
 export const PATCH = act("Update bookmark folder error:", (u, { folderId = null }, { p }) => {
   const id = validateId(p.id) ?? fail("投稿IDが不正です");
-  need(folderId === null || (Number.isInteger(folderId) && folderId > 0), "フォルダIDが不正です");
+  need(folderId === null || isId(folderId), "フォルダIDが不正です");
   need(
     val("SELECT 1 FROM bookmarks WHERE user_id = ? AND post_id = ?", u, id),
     "ブックマークが見つかりません",

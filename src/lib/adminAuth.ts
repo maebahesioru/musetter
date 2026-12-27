@@ -4,10 +4,12 @@ import type { NextRequest } from "next/server";
 
 import { verifyAccessToken } from "./auth";
 import { need } from "./db";
+import { dig } from "./json";
 
 const IDS = (process.env.ADMIN_USER_IDS ?? "").split(",").map((s) => parseInt(s.trim(), 10));
 const same = (a: string, b: string) => {
-  const [x, y] = [a, b].map((s) => Buffer.from(s));
+  const x = Buffer.from(a),
+    y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
 const valid = (token: string) => {
@@ -24,8 +26,12 @@ const valid = (token: string) => {
   if (!token.startsWith("adm1.") || !id || !secret || secret.length < 16 || dot < 6) return false;
   const payload = token.slice(5, dot);
   try {
-    const { exp, sub } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString()),
+      exp = dig(claims, "exp"),
+      sub = dig(claims, "sub");
     return (
+      typeof exp === "number" &&
+      typeof sub === "string" &&
       same(
         token.slice(dot + 1),
         createHmac("sha256", secret).update(payload).digest("base64url"),
@@ -40,7 +46,7 @@ const valid = (token: string) => {
 export const requireAdmin = async (r: NextRequest) =>
   need(
     valid(r.headers.get("x-admin-token") ?? "") ||
-      IDS.includes((await verifyAccessToken(r))?.userId),
+      IDS.includes((await verifyAccessToken(r))?.userId ?? -1),
     "管理者認証が必要です",
     401,
   );

@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 
-import { fail, me, need, page, rows, val, type In, type Row } from "@/lib/open";
+import { fail, me, need, page, rows, type In, must, type Params } from "@/lib/open";
 import { canViewUserContent, getViewerId, isBlockedBetween } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 
-export const idOf = (p: Row) => parseStrictId(p.id) ?? fail("Invalid user ID");
+export const idOf = (p: Params) => parseStrictId(p.id) ?? fail("Invalid user ID");
 export const profile = async (
   r: NextRequest,
-  p: Row,
+  p: Params,
   message = "Invalid ID",
   blocked = "このアカウントは表示できません",
 ) => {
@@ -17,15 +17,15 @@ export const profile = async (
   need(canViewUserContent(v, id), "このアカウントは非公開です", 403);
   return [id, v] as const;
 };
-export const own = async (r: NextRequest, p: Row) => {
+export const own = async (r: NextRequest, p: Params) => {
   const { userId } = await me(r),
     id = idOf(p);
   need(userId === id, "Unauthorized", 403);
   return id;
 };
 export const stats = (u: number) => ({
-  followingCount: val("SELECT COUNT(*) FROM follows WHERE follower_id = ?", u),
-  followersCount: val("SELECT COUNT(*) FROM follows WHERE following_id = ?", u),
+  followingCount: must("SELECT COUNT(*) FROM follows WHERE follower_id = ?", u),
+  followersCount: must("SELECT COUNT(*) FROM follows WHERE following_id = ?", u),
 });
 export const viewers = (table: string, id: number, u: number, q: In) =>
   rows(

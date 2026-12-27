@@ -1,13 +1,28 @@
+import { entry } from "@/lib/json";
 import { react } from "@/lib/models/reaction";
 import { betFreezes } from "@/lib/models/wallet";
-import { act, api, busy, did, limit, listOf, me, need, page, rows, saveDb, val } from "@/lib/open";
+import {
+  act,
+  api,
+  busy,
+  did,
+  limit,
+  listOf,
+  me,
+  need,
+  page,
+  rows,
+  saveDb,
+  val,
+  type Reaction,
+} from "@/lib/open";
 import { canInteractWithPost, getViewerId } from "@/lib/privacy";
 
 import { idOf, mine } from "./history";
 
-export const reactions = (
-  action: string,
-  flag: string,
+export const reactions = <const F extends string>(
+  action: Reaction,
+  flag: F,
   add: string,
   remove: string,
   status: string,
@@ -32,14 +47,14 @@ export const reactions = (
       return { success: true, [flag]: on, ...(changed || quiet ? {} : { already: true }) };
     });
   return {
-    GET: api(status + " error:", async (r, p) => ({
-      [flag]: did(await getViewerId(r), action, idOf(p)),
-    })),
+    GET: api(status + " error:", async (r, p) =>
+      entry(flag, did(await getViewerId(r), action, idOf(p))),
+    ),
     POST: change(true),
     DELETE: change(false),
   };
 };
-export const reactionUsers = (table: string, field: string) =>
+export const reactionUsers = (table: "likes" | "dislikes", field: string) =>
   api(`Get ${table} users error:`, async (r, p, q) => {
     const { userId } = await me(r),
       id = listOf(p);

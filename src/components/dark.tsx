@@ -329,7 +329,7 @@ export type LandingSample = {
   content?: string;
   display_name?: string;
   username?: string;
-  avatar_url?: string;
+  avatar_url?: string | null;
   like_count?: number;
   likes_count?: number;
   comments_count?: number;

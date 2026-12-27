@@ -1,4 +1,4 @@
-import { fail, marks, need, one, rows, run, saveDb, val, type Row } from "../db";
+import { fail, marks, need, one, rows, run, saveDb, val } from "../db";
 import { parseDbDate } from "../utils/date";
 
 export interface Poll {
@@ -9,7 +9,7 @@ export interface Poll {
   options: { id: number; option_text: string; votes_count: number }[];
   total_votes: number;
   has_voted: boolean;
-  user_vote_option_id?: number;
+  user_vote_option_id?: number | undefined;
 }
 
 export const getPollsByPostIds = (posts: number[], u?: number | null): Map<number, Poll> =>
@@ -20,14 +20,13 @@ export const getPollsByPostIds = (posts: number[], u?: number | null): Map<numbe
           ...posts,
         )
       : []
-    ).map((p: Row) => {
-      const options = rows<Poll["options"][0]>(
+    ).map((p) => {
+      const options = rows(
           "SELECT id, option_text, votes_count FROM poll_options WHERE poll_id = ? ORDER BY id",
           p.id,
         ),
         vote = u
-          ? rows("SELECT option_id FROM poll_votes WHERE poll_id = ? AND user_id = ?", p.id, u)[0]
-              ?.option_id
+          ? val("SELECT option_id FROM poll_votes WHERE poll_id = ? AND user_id = ?", p.id, u)
           : undefined,
         has_voted = vote !== undefined;
       return [
@@ -41,7 +40,7 @@ export const getPollsByPostIds = (posts: number[], u?: number | null): Map<numbe
           total_votes: options.reduce((a, o) => a + o.votes_count, 0),
           has_voted,
           user_vote_option_id: vote,
-        } as Poll,
+        },
       ];
     }),
   );
@@ -51,7 +50,7 @@ export const vote = (
   u: number,
   post: number,
   option: number,
-  [none, ended, invalid, again]: string[],
+  [none, ended, invalid, again]: [none: string, ended: string, invalid: string, again: string],
   also?: () => void,
 ) => {
   const poll = one("SELECT id, ends_at FROM polls WHERE post_id = ?", post) ?? fail(none, 404);

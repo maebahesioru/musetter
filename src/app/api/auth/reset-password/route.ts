@@ -6,7 +6,20 @@ import { hashPassword } from "@/lib/account";
 import { endSessions, getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { isMailConfigured, sendPasswordResetEmail } from "@/lib/email";
-import { api, fail, input, limit, need, one, quiet, run, saveDb, str, val } from "@/lib/open";
+import {
+  api,
+  fail,
+  input,
+  limit,
+  need,
+  one,
+  quiet,
+  run,
+  saveDb,
+  str,
+  val,
+  type In,
+} from "@/lib/open";
 import { passwordErrors } from "@/lib/passwordStrength";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
@@ -27,7 +40,8 @@ const route = (method: string, key: string, max: number, f: (r: NextRequest) => 
   );
 
 export const POST = route("POST", "reset-password", 3, async (r) => {
-  const email = str((await input(r)).email);
+  const { email: given }: In<"email"> = await input(r),
+    email = str(given);
   need(email, "メールアドレスを入力してください");
   const hash = hashEmail(email),
     find = (k: string, v: string) =>
@@ -67,7 +81,7 @@ export const POST = route("POST", "reset-password", 3, async (r) => {
 });
 
 export const PUT = route("PUT", "reset-password-put", 5, async (r) => {
-  const b = await input(r),
+  const b: In<"token" | "newPassword"> = await input(r),
     token = str(b.token),
     password = str(b.newPassword),
     bad = "無効または期限切れのトークンです";
@@ -76,8 +90,8 @@ export const PUT = route("PUT", "reset-password-put", 5, async (r) => {
   const [weak] = passwordErrors(password),
     valid = "reset_token = ? AND datetime(reset_token_expiry) > datetime('now')",
     hash = hashOpaqueToken(token);
-  need(!weak, weak);
-  const id = val("SELECT id FROM users WHERE " + valid, hash) ?? fail(bad),
+  need(!weak, weak ?? "");
+  const id = val(`SELECT id FROM users WHERE ${valid}`, hash) ?? fail(bad),
     hashed = await hashPassword(password);
   need(
     val(

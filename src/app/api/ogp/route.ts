@@ -17,15 +17,17 @@ const blank = (url: string, siteName: string | null, favicon: string | null) => 
   favicon,
 });
 const decode = (s: string) =>
-  [
-    ["amp", "&"],
-    ["lt", "<"],
-    ["gt", ">"],
-    ["quot", '"'],
-    ["#39", "'"],
-    ["#x27", "'"],
-    ["#x2F", "/"],
-  ].reduce((t, [k, v]) => t.replaceAll(`&${k};`, v), s);
+  (
+    [
+      ["amp", "&"],
+      ["lt", "<"],
+      ["gt", ">"],
+      ["quot", '"'],
+      ["#39", "'"],
+      ["#x27", "'"],
+      ["#x2F", "/"],
+    ] as const
+  ).reduce((t, [k, v]) => t.replaceAll(`&${k};`, v), s);
 const meta = (html: string, ...names: string[]) => {
   const lower = html.toLowerCase();
   for (const name of names)
@@ -38,7 +40,7 @@ const meta = (html: string, ...names: string[]) => {
             html
               .slice(start, Math.min(end + 1, start + 4096))
               .matchAll(/([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
-            (m) => [m[1].toLowerCase(), m[2] ?? m[3]],
+            ([, key = "", quoted, bare]) => [key.toLowerCase(), quoted ?? bare],
           ),
         ),
         content = a.get("content");

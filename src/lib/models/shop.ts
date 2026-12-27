@@ -47,13 +47,13 @@ const items = Object.values(SHOP_CONFIG),
       ["title"],
       ["profile_theme"],
       ["post_card"],
-    ].map(([g, premium]) => {
+    ].map<[string, Record<string, string>]>(([g = "", premium]) => {
       const p = g === "badge_color" ? "badge_" : g + "_";
       return [
         g,
         {
           ...(premium && { premium }),
-          ...(p === "badge_" && { blue_badge: premium }),
+          ...(p === "badge_" && premium && { blue_badge: premium }),
           ...Object.fromEntries(
             items
               .filter((i) => i.id.startsWith(p) && !i.subscription_type)
@@ -68,7 +68,7 @@ export const POST_DECOR = ["name_color", "avatar_frame", "badge_color", "title",
 export const decor = (alias: string, ...groups: string[]) =>
   groups
     .map((g) => {
-      const types = Object.entries(DECORATION_GROUPS[g]);
+      const types = Object.entries(DECORATION_GROUPS[g] ?? {});
       return `(SELECT CASE s.type ${types.map(([t, v]) => `WHEN '${t}' THEN '${v}'`).join(" ")} END FROM subscriptions s WHERE s.user_id = ${alias}.id AND s.type IN (${types.map(([t]) => `'${t}'`).join(",")}) AND datetime(s.expires_at) > datetime('now') ORDER BY s.starts_at DESC, s.id DESC LIMIT 1) AS ${g}`;
     })
     .join(", ");
@@ -79,10 +79,11 @@ export const getDecorationCollection = (userId: number) => {
       "SELECT type, MAX(expires_at) e FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') GROUP BY type ORDER BY type",
       userId,
     ).flatMap(({ type, e }) => {
-      const group =
-        type !== "premium" &&
-        Object.keys(DECORATION_GROUPS).find((g) => type in DECORATION_GROUPS[g]);
-      return group
+      const [group, values] =
+        (type !== "premium" &&
+          Object.entries(DECORATION_GROUPS).find(([, types]) => type in types)) ||
+        [];
+      return group && values
         ? [
             {
               type,
@@ -93,7 +94,7 @@ export const getDecorationCollection = (userId: number) => {
                   ) ?? items.find((i) => i.id === type)
                 )?.name ?? type,
               group,
-              value: DECORATION_GROUPS[group][type],
+              value: values[type],
               expires_at: e,
             },
           ]

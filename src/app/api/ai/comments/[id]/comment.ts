@@ -1,18 +1,22 @@
-import { fail, imageUrls, need, one, rows, text, type Row } from "@/lib/ai";
+import { fail, imageUrls, need, one, rows, text, type Body, type ImageFields } from "@/lib/ai";
 import { mediaLimit } from "@/lib/models/shop";
 import { canInteractWithComment, visibleAuthorSql } from "@/lib/privacy";
 import { graphemeLength, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 
-const find =
-  (sql: string) =>
-  (id: number): Row =>
-    one(sql + " = ?", id) ?? fail("コメントが見つかりません", 404);
-export const getComment = find(
-  "SELECT c.*, u.username, u.display_name, u.avatar_url, u.is_verified FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id",
-);
-export const rawComment = find("SELECT user_id, post_id FROM comments WHERE id");
-export const seeComment = (id: number, u: number, get = getComment) => {
+const missing = () => fail("コメントが見つかりません", 404);
+export const getComment = (id: number) =>
+  one(
+    "SELECT c.*, u.username, u.display_name, u.avatar_url, u.is_verified FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?",
+    id,
+  ) ?? missing();
+export const rawComment = (id: number) =>
+  one("SELECT user_id, post_id FROM comments WHERE id = ?", id) ?? missing();
+export const seeComment = <T extends { user_id: number }>(
+  id: number,
+  u: number,
+  get: (id: number) => T,
+) => {
   const c = get(id);
   need(c.user_id === u || canInteractWithComment(u, id), "コメントが見つかりません", 404);
   return c;
@@ -28,7 +32,8 @@ export const replies = (id: number, u: number, p: readonly [number, number]) =>
     id,
     ...p,
   );
-export const commentInput = (b: Row, u: number) => {
+export type CommentFields = ImageFields | "content";
+export const commentInput = (b: Body<CommentFields>, u: number) => {
   const content = text(b.content),
     image = imageUrls(b, mediaLimit(u)) ?? null,
     max = getMaxPostLength();

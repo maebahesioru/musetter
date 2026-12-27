@@ -1,4 +1,5 @@
-const g = globalThis as Record<string, unknown>;
+const g: Record<string, unknown> = globalThis,
+  HANDLES = "musetterHandles";
 const attempt = async (failed: string, f: () => unknown) => {
   try {
     await (await import("./lib/db")).getDb();
@@ -25,8 +26,8 @@ const job = (
 
 export const register = async () => {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  if (!g.musetterHandles) {
-    g.musetterHandles = true;
+  if (!g[HANDLES]) {
+    g[HANDLES] = true;
     await attempt("[Handles] processing recovery failed:", async () =>
       (await import("./lib/models/handles")).recoverProcessingHandleListings(),
     );
@@ -34,7 +35,8 @@ export const register = async () => {
   job("Scheduled", "auto-publish", 15, 30, (why) =>
     attempt("[Scheduled] auto-publish failed:", async () => {
       const ids = (await import("./lib/models/post")).publishDueScheduledPosts();
-      if (ids.length) console.log(`[Scheduled] published(${why}) count=${ids.length} ids=${ids}`);
+      if (ids.length)
+        console.log(`[Scheduled] published(${why}) count=${ids.length} ids=${ids.join()}`);
     }),
   );
   job("Badges", "expiry sweep", 25, 600, (why) =>

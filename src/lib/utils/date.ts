@@ -12,7 +12,7 @@ export const parseClientDateTime = (raw: string) => {
     [];
   return Number.isNaN(+d) ||
     (minute &&
-      new Date(+d + (sign ? +(sign + 1) * (+h * 60 + +m) * 60000 : 0))
+      new Date(+d + (sign ? +(sign + 1) * (Number(h) * 60 + Number(m)) * 60000 : 0))
         .toISOString()
         .slice(0, 19) !==
         minute + second)

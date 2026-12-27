@@ -66,7 +66,7 @@ export const GET = (r: NextRequest) =>
       need(type.startsWith("image/") && !type.includes("svg"), "Unsupported content type", 415);
       const bytes = (await readBytes(res, 10 * 1024 * 1024)) ?? fail("Image too large", 413);
       need(res.body, bad, 502);
-      return new NextResponse(bytes as unknown as BodyInit, {
+      return new NextResponse(bytes, {
         headers: {
           "Content-Type": type,
           "Content-Length": String(bytes.length),

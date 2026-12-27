@@ -13,6 +13,7 @@ import {
   made,
   str,
   val,
+  type In,
 } from "@/lib/ai";
 import { getClientIp } from "@/lib/auth";
 import { createMuse } from "@/lib/muse";
@@ -20,7 +21,8 @@ import { getSiteBaseUrl } from "@/lib/siteUrl";
 
 export const POST = (r: NextRequest) =>
   guard(async () => {
-    if (str((await input(r)).company).trim()) return made({ ok: true });
+    const { company }: In<"company"> = await input(r);
+    if (str(company).trim()) return made({ ok: true });
     const cap = (key: string, max: number, hours = 1, noBlock?: boolean) =>
         limit(
           "register:" + key,

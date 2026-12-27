@@ -28,7 +28,7 @@ export const POST = api(
   "Failed to follow user:",
   async (r, p) => {
     csrf(r);
-    const u: number = (await verifyAccessToken(r))?.userId;
+    const u = (await verifyAccessToken(r))?.userId ?? 0;
     if (!u) {
       console.log("Follow API: 認証失敗 - トークンなしまたは無効");
       fail("認証が必要です", 401);

@@ -6,4 +6,4 @@ export const parseBoundedInt = (raw: Raw, fallback: number, min: number, max: nu
 export const parseBoolQuery = (raw: Raw) => /^(1|true)$/i.test(raw ?? "");
 export const parseStrictId = (raw: Raw) =>
   /^[1-9]\d*$/.test(raw ?? "") && Number.isSafeInteger(Number(raw)) ? Number(raw) : null;
-export const validateId = (id: string) => parseStrictId(id.replace(/^0+/, ""));
+export const validateId = (id: Raw) => parseStrictId((id ?? "").replace(/^0+/, ""));

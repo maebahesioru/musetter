@@ -20,10 +20,10 @@ export const POST = api(
     const { password, code } = await input(r);
     need(password, "パスワードを入力してください");
     const user = userById(userId);
-    need(await checkPassword(password, user.password), "パスワードが正しくありません");
+    need(await checkPassword(str(password), user.password), "パスワードが正しくありません");
     need(user.totp_enabled, "2要素認証は有効ではありません");
     need(str(code).trim(), "認証コードまたはバックアップコードを入力してください");
-    need(verifySecondFactor(userId, code), "コードが正しくありません");
+    need(verifySecondFactor(userId, str(code)), "コードが正しくありません");
     run(
       "UPDATE users SET totp_secret = NULL, totp_enabled = 0, backup_codes = NULL, totp_last_used_step = NULL, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ?",
       userId,

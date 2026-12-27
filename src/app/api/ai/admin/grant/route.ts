@@ -1,11 +1,11 @@
-import { admin, adminTarget, fail, made, need, str, val } from "@/lib/ai";
+import { admin, adminTarget, fail, made, need, str, val, type In, isId } from "@/lib/ai";
 import { addCoins } from "@/lib/models/wallet";
 
-export const POST = admin((b) => {
+export const POST = admin((b: In<"user_id" | "username" | "user" | "amount" | "reason">) => {
   const user_id = adminTarget(b, b.user),
     { amount } = b;
   need(
-    Number.isInteger(amount) && amount > 0 && amount <= 1_000_000,
+    typeof amount === "number" && isId(amount) && amount <= 1_000_000,
     "amount は1〜1000000の整数です",
   );
   const reason = str(b.reason).slice(0, 200),

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import { verifyAccessToken } from "@/lib/auth";
 import { buyHandle, cancelHandle, listings, sellHandle } from "@/lib/models/handles";
-import { act, api, limit, need, page } from "@/lib/open";
+import { act, api, limit, need, page, type In, isId } from "@/lib/open";
 import { parseStrictId } from "@/lib/queryParams";
 
 const AVATAR = ", u.avatar_url AS seller_avatar_url",
@@ -49,16 +49,16 @@ export const GET = api(
 
 export const POST = act(
   "Handle market POST error:",
-  (u, b, { r }) => {
+  (u, b: In<"action" | "listingId" | "price" | "description">, { r }) => {
     quota(u);
     const { action, listingId: id, price, description } = b;
     if (action === "buy") {
       need(id, "出品IDが必要です");
-      need(Number.isInteger(id) && id > 0, "出品IDが不正です");
+      need(isId(id), "出品IDが不正です");
       return buyHandle(r, u, b, id, false);
     }
     need(
-      Number.isInteger(price) && price >= 100 && price <= 1000000,
+      typeof price === "number" && Number.isInteger(price) && price >= 100 && price <= 1000000,
       "価格は100〜1000000コインの整数で設定してください",
     );
     need(

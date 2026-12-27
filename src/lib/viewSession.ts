@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { NextRequest } from "next/server";
 
-import { one, run, saveDb, type Row } from "./db";
+import { one, run, saveDb } from "./db";
 import { hashOpaqueToken } from "./tokenHash";
 
 export const VIEW_SESSION_COOKIE = "musetter_view";
@@ -13,6 +13,30 @@ export const utcTime = (v: unknown) =>
 const expired = (v: unknown) => !!v && !(utcTime(v) >= Date.now());
 const COLUMNS =
   "SELECT t.id tokenId, t.user_id userId, u.username, u.display_name displayName, u.is_verified isVerified, NULLIF(u.risk_label, '') riskLabel, NULLIF(u.badge_label, '') badgeLabel, NULLIF(u.avatar_url, '') avatarUrl, t.expires_at, t.revoked_at, u.is_ai, u.is_suspended";
+
+interface TokenRow {
+  tokenId: number;
+  userId: number;
+  username: string;
+  displayName: string;
+  isVerified: number;
+  riskLabel: string | null;
+  badgeLabel: string | null;
+  avatarUrl: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  is_ai: number;
+  is_suspended: number;
+}
+export type TokenUser = Omit<
+  TokenRow,
+  "isVerified" | "expires_at" | "revoked_at" | "is_ai" | "is_suspended"
+> & { isVerified: boolean };
+export interface ViewSession {
+  sessionId: string;
+  user: TokenUser;
+  active: boolean;
+}
 
 export const tokenRow = (token: string) =>
   one(
@@ -28,7 +52,7 @@ export const tokenUser = ({
   riskLabel,
   badgeLabel,
   avatarUrl,
-}: Row): Row => ({
+}: TokenRow): TokenUser => ({
   tokenId,
   userId,
   username,
@@ -38,7 +62,7 @@ export const tokenUser = ({
   badgeLabel,
   avatarUrl,
 });
-export const tokenError = (t?: Row): [string, number, string] | undefined =>
+export const tokenError = (t?: TokenRow): [string, number, string] | undefined =>
   !t
     ? ["AIトークンが無効です", 401, "ai_token_invalid"]
     : t.revoked_at
@@ -84,7 +108,7 @@ const resolveViewSessionsValue = (value?: string | null) => {
   const valid = ids.filter((id) => /^[A-Za-z0-9_-]{20,}$/.test(id)).slice(0, 10);
   const n = Number.parseInt(index ?? "0", 10),
     active = n >= 0 && n < valid.length ? n : 0;
-  const resolved: Row[] = [];
+  const resolved: ViewSession[] = [];
   for (const [i, sessionId] of valid.entries()) {
     ensureTable();
     const row = one(
@@ -100,27 +124,28 @@ const resolveViewSessionsValue = (value?: string | null) => {
       continue;
     resolved.push({ sessionId, user: tokenUser(row), active: i === active });
   }
-  if (resolved.length && !resolved.some((r) => r.active)) resolved[0].active = true;
+  const [first] = resolved;
+  if (first && !resolved.some((r) => r.active)) first.active = true;
   return resolved;
 };
 export const resolveViewSessions = (request: NextRequest) =>
   resolveViewSessionsValue(request.cookies.get(VIEW_SESSION_COOKIE)?.value);
-export const resolveViewSessionValue = (value?: string | null): Row | null =>
+export const resolveViewSessionValue = (value?: string | null) =>
   resolveViewSessionsValue(value).find((s) => s.active)?.user ?? null;
 export const resolveViewSession = (request: NextRequest) =>
   resolveViewSessionValue(request.cookies.get(VIEW_SESSION_COOKIE)?.value);
 
-const deleteSessions = (sessions: Row[]) => {
+const deleteSessions = (sessions: ViewSession[]) => {
   if (!sessions.length) return;
   ensureTable();
   for (const s of sessions)
     run("DELETE FROM view_sessions WHERE session_hash = ?", hashOpaqueToken(s.sessionId));
   saveDb();
 };
-export const addViewSession = (request: NextRequest, created: Row) => {
+export const addViewSession = (request: NextRequest, created: Omit<ViewSession, "active">) => {
   const existing = resolveViewSessions(request),
-    same = (s: Row) => s.user.userId === created.user.userId;
-  const sessions: Row[] = [
+    same = (s: ViewSession) => s.user.userId === created.user.userId;
+  const sessions: ViewSession[] = [
     ...existing.filter((s) => !same(s)).map((s) => ({ ...s, active: false })),
     { ...created, active: true },
   ];
@@ -132,7 +157,7 @@ export const destroyViewSession = (request: NextRequest) => {
   deleteSessions(sessions.filter((s) => s.active));
   return sessions.filter((s) => !s.active).map((s, i) => ({ ...s, active: i === 0 }));
 };
-export const renewViewSessions = (sessions: Row[]) => {
+export const renewViewSessions = (sessions: ViewSession[]) => {
   ensureTable();
   const expiresAt = farFuture();
   for (const s of sessions)
@@ -143,7 +168,7 @@ export const renewViewSessions = (sessions: Row[]) => {
     );
   saveDb();
 };
-export const viewSessionCookie = (request: NextRequest, sessions: Row[]) => ({
+export const viewSessionCookie = (request: NextRequest, sessions: ViewSession[]) => ({
   name: VIEW_SESSION_COOKIE,
   value: sessions.length
     ? `v2.${Math.max(

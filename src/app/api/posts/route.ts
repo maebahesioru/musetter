@@ -1,11 +1,27 @@
 import { NextResponse } from "next/server";
 
+import { isRecord, strings } from "@/lib/json";
 import { createNotification } from "@/lib/models/notification";
 import { getPollsByPostIds } from "@/lib/models/poll";
-import { createPost, getAllPosts } from "@/lib/models/post";
+import { createPost, getAllPosts, type FeedPost } from "@/lib/models/post";
 import { effectivePostLength, mediaLimit, pollOptionLimit } from "@/lib/models/shop";
 import { rewardPost } from "@/lib/models/wallet";
-import { act, api, did, fail, made, need, rows, run, saveDb, str, val, type Row } from "@/lib/open";
+import {
+  act,
+  api,
+  did,
+  fail,
+  made,
+  need,
+  rows,
+  run,
+  saveDb,
+  str,
+  val,
+  type In,
+  isId,
+  type Body,
+} from "@/lib/open";
 import {
   canViewUserContent,
   getBlockRelatedUserIds,
@@ -19,13 +35,14 @@ import { checkSpam } from "@/lib/spam";
 import { invalidateTrendsCache } from "@/lib/trends";
 import { parseClientDateTime, parseDbDate } from "@/lib/utils/date";
 
-const cache = new Map<string, { data: Map<number, Row>; at: number }>();
+type Status = Record<"isLiked" | "isDisliked" | "isBookmarked" | "isRetweeted", boolean>;
+const cache = new Map<string, { data: Map<number, Status>; at: number }>();
 const statuses = (v: number, ids: number[], now: number) => {
-  const key = `${v}-${ids}`,
+  const key = `${v}-${ids.join()}`,
     cached = cache.get(key);
   if (cached && now - cached.at < 2000) return cached.data;
   const data = new Map(
-    ids.map((id): [number, Row] => [
+    ids.map((id): [number, Status] => [
       id,
       {
         isLiked: did(v, "like", id),
@@ -36,10 +53,11 @@ const statuses = (v: number, ids: number[], now: number) => {
     ]),
   );
   cache.set(key, { data, at: now });
-  if (cache.size > 100) cache.delete(cache.keys().next().value!);
+  const [oldest = ""] = cache.keys();
+  if (cache.size > 100) cache.delete(oldest);
   return data;
 };
-const score = (p: Row, now: number, seen: Set<number>, seed: number) => {
+const score = (p: FeedPost, now: number, seen: Set<number>, seed: number) => {
   const age = Math.max((now - parseDbDate(p.created_at).getTime()) / 3600000, 0.1),
     spam = p.spam_score;
   return (
@@ -62,7 +80,7 @@ export const GET = api(
       unified = algorithm === "unified",
       now = Date.now(),
       v = await getViewerId(r),
-      ids = (sql: string) => (v ? rows(sql, v).map((x) => x.id) : []);
+      ids = (found: { id: number }[]) => found.map((x) => x.id);
     const hidden = new Set(
       rows(
         "SELECT id FROM users WHERE is_private = 1 AND id != ?1 AND id NOT IN (SELECT following_id FROM follows WHERE follower_id = ?1)",
@@ -74,11 +92,11 @@ export const GET = api(
       offset: unified ? 0 : (page - 1) * limit,
       excludeUserIds: [
         ...getBlockRelatedUserIds(v ?? 0),
-        ...ids("SELECT muted_user_id id FROM user_mutes WHERE user_id = ?"),
+        ...(v ? ids(rows("SELECT muted_user_id id FROM user_mutes WHERE user_id = ?", v)) : []),
       ],
       followingUserIds:
         v && q.get("filter") === "following"
-          ? [...ids("SELECT following_id id FROM follows WHERE follower_id = ?"), v]
+          ? [...ids(rows("SELECT following_id id FROM follows WHERE follower_id = ?", v)), v]
           : undefined,
       hideMirror: q.get("hideMirror") === "true",
     }).filter((p) => !hidden.has(p.user_id));
@@ -99,7 +117,12 @@ export const GET = api(
         let t = Math.imul(a ^ (a >>> 15), 1 | a);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         const j = Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * (i + 1));
-        [list[i], list[j]] = [list[j], list[i]];
+        const x = list[i],
+          y = list[j];
+        if (x && y) {
+          list[i] = y;
+          list[j] = x;
+        }
       }
       const start = unified ? (page - 1) * limit : 0;
       posts = list.slice(start, start + limit);
@@ -119,17 +142,29 @@ export const GET = api(
 );
 
 const similarity = (a: string, b: string) => {
-  const [x, y] = [a, b].map(
-      (s) =>
-        new Set(Array.from({ length: Math.max(s.length - 1, 0) }, (_, i) => s.slice(i, i + 2))),
-    ),
+  const pairs = (s: string) =>
+      new Set(Array.from({ length: Math.max(s.length - 1, 0) }, (_, i) => s.slice(i, i + 2))),
+    x = pairs(a),
+    y = pairs(b),
     both = [...x].filter((g) => y.has(g)).length;
   return x.size && y.size ? both / (x.size + y.size - both) : 0;
 };
 
 export const POST = act(
   "Error creating post:",
-  (u, b) => {
+  (
+    u,
+    b: In<
+      | "content"
+      | "imageUrl"
+      | "poll"
+      | "quotePostId"
+      | "scheduledAt"
+      | "imageAlt"
+      | "silentQuote"
+      | "replySetting"
+    >,
+  ) => {
     const { content: raw, imageUrl, poll: p, quotePostId: quote, scheduledAt } = b,
       given = (x: unknown) => x != null && x !== "";
     console.log("Creating post with imageUrl:", imageUrl);
@@ -138,7 +173,7 @@ export const POST = act(
         { error: "投稿が多すぎます。しばらく待ってから再試行してください。" },
         { status: 429, headers: { "X-RateLimit-Remaining": "0" } },
       );
-    need(quote == null || (Number.isSafeInteger(quote) && quote > 0), "Invalid quotePostId");
+    need(quote == null || isId(quote), "Invalid quotePostId");
     need(quote || (raw && typeof raw === "string"), "Content is required");
     const max = effectivePostLength(u, getMaxPostLength()),
       content = sanitizeContent(raw);
@@ -186,10 +221,10 @@ export const POST = act(
       image = urls.join(",");
     }
     if (p) {
-      need(Array.isArray(p.options), "投票の選択肢が不正です");
-      const options: string[] = p.options
-          .filter((o: unknown) => typeof o === "string")
-          .map((o: string) => o.trim().slice(0, 25))
+      const { options: choices, duration }: Body<"options" | "duration"> = isRecord(p) ? p : {};
+      need(Array.isArray(choices), "投票の選択肢が不正です");
+      const options = strings(choices)
+          .map((o) => o.trim().slice(0, 25))
           .filter(Boolean),
         most = pollOptionLimit(u);
       need(options.length > 1, "投票の選択肢は2つ以上必要です（空の選択肢は使用できません）");
@@ -201,7 +236,10 @@ export const POST = act(
       poll = {
         options,
         duration: Math.min(
-          Math.max(Number.isFinite(p.duration) ? Math.floor(p.duration) : 1440, 5),
+          Math.max(
+            typeof duration === "number" && Number.isFinite(duration) ? Math.floor(duration) : 1440,
+            5,
+          ),
           10080,
         ),
       };
@@ -230,7 +268,7 @@ export const POST = act(
       need(typeof b.imageAlt === "string", "画像の代替テキストが不正です");
       alt = b.imageAlt.trim();
       need(
-        alt!.length <= 1000 && !hasControl(alt!.replace(/[\t\n\r]/g, "")),
+        alt.length <= 1000 && !hasControl(alt.replace(/[\t\n\r]/g, "")),
         "画像の代替テキストは1000文字以内で入力してください",
       );
     }

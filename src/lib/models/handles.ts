@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { fail, need, one, rows, run, saveDb, val, type Row } from "../db";
+import { fail, must, need, one, rows, run, saveDb, sure, val } from "../db";
+import type { TransactionType } from "../db/tables";
 import { checkIdempotency } from "../idempotency";
 import { isBlockedBetween } from "../privacy";
 import { parseDbDate } from "../utils/date";
@@ -29,7 +30,7 @@ export const sellHandle = (
   busy: string,
   log?: boolean,
 ) => {
-  const me = one("SELECT username, created_at FROM users WHERE id = ?", u)!,
+  const me = sure(one("SELECT username, created_at FROM users WHERE id = ?", u)),
     { username } = me;
   need(
     Math.floor((Date.now() - parseDbDate(me.created_at).getTime()) / 86400000) >= 7,
@@ -39,7 +40,7 @@ export const sellHandle = (
   need(!val("SELECT 1 FROM handle_listings WHERE seller_id = ? AND status = 'active'", u), busy);
   run("DELETE FROM handle_listings WHERE username = ? AND status != 'active'", username);
   try {
-    const id = val(
+    const id = must(
       "INSERT INTO handle_listings (seller_id, username, price, description) VALUES (?, ?, ?, ?) RETURNING id",
       u,
       username,
@@ -66,7 +67,7 @@ export const cancelHandle = (id: number, u: number) => {
   saveDb();
 };
 
-export const buyHandle = (r: NextRequest, u: number, b: Row, id: number, ai: boolean) => {
+export const buyHandle = (r: NextRequest, u: number, b: object, id: number, ai: boolean) => {
   const done = checkIdempotency(r, u, "handle_purchase", b),
     l = one(
       "SELECT hl.*, u.username AS owner FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.id = ?",
@@ -93,7 +94,7 @@ export const buyHandle = (r: NextRequest, u: number, b: Row, id: number, ai: boo
   );
   const { balance } = getOrCreateWallet(u);
   need(balance >= price, `残高が不足しています（必要: ${price}${unit}、残高: ${balance}${unit}）`);
-  const old = val("SELECT username FROM users WHERE id = ?", u),
+  const old = must("SELECT username FROM users WHERE id = ?", u),
     pct = handleFeePercent(seller, 15),
     fee = Math.floor((price * pct) / 100),
     received = price - fee,
@@ -144,7 +145,7 @@ export const recoverProcessingHandleListings = () => {
     ),
     exists = (u: number) => !!val("SELECT 1 FROM users WHERE id = ?", u);
   for (const { id, seller_id, buyer_id, username } of list) {
-    const sums = (type: string) =>
+    const sums = (type: TransactionType) =>
         rows(
           "SELECT user_id u, COALESCE(SUM(amount), 0) n FROM transactions WHERE related_post_id = ? AND type = ? GROUP BY user_id",
           id,

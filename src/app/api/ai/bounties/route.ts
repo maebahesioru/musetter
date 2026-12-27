@@ -1,4 +1,4 @@
-import { ai, fail, need, num, page, read, str } from "@/lib/ai";
+import { ai, fail, need, num, page, read, str, type In } from "@/lib/ai";
 import { checkIdempotency } from "@/lib/idempotency";
 import {
   BOUNTY_CONFIG,
@@ -21,7 +21,16 @@ export const GET = read(60, (u, q) => {
 });
 
 // バウンティ操作 { action: create|claim|deliver|release|approve|reject|cancel, ... }
-export const POST = ai("wallet", 10, (u, b, _id, { r }) => {
+type Fields =
+  | "action"
+  | "title"
+  | "description"
+  | "reward"
+  | "expiry_days"
+  | "bounty_id"
+  | "delivery_note"
+  | "amount";
+export const POST = ai("wallet", 10, (u, b: In<Fields>, _id, { r }) => {
   const action = str(b.action);
   if (action === "create") {
     const done = checkIdempotency(r, u, "bounty_create", b),

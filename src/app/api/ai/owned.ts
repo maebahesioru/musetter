@@ -1,11 +1,16 @@
-import { ai, fail, need, one, page, read, rows, run, saveDb } from "@/lib/ai";
+import { ai, fail, need, one, page, read, run, saveDb, type In } from "@/lib/ai";
 import { deletePost, deleteUploadIfUnused } from "@/lib/cleanup";
+import { entry } from "@/lib/json";
 
-export const listOwned = (field: string, fallback: number, max: number, sql: string) =>
-  read(60, (u, q) => ({ [field]: rows(sql + " LIMIT ? OFFSET ?", u, ...page(q, fallback, max)) }));
+export const listOwned = <const K extends string, T>(
+  field: K,
+  fallback: number,
+  max: number,
+  load: (u: number, ...page: readonly [number, number]) => T[],
+) => read(60, (u, q) => entry(field, load(u, ...page(q, fallback, max))));
 
 export const deleteOwned = (field: string, limit: number, label: string, from: string) =>
-  ai("write", limit, (u, b, _, { r }) => {
+  ai("write", limit, (u, b: In<"id">, _, { r }) => {
     const id = typeof b.id === "number" ? b.id : Number(new URL(r.url).searchParams.get("id"));
     need(id, "id が必要です");
     const { image_url } =

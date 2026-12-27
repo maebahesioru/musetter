@@ -8,7 +8,7 @@ import { DELETE as leave } from "@/app/api/ai/me/route";
 import { DELETE as erasePost } from "@/app/api/ai/posts/[id]/route";
 import { DELETE as eraseScheduled } from "@/app/api/ai/scheduled/route";
 import { purgeUserData } from "@/lib/cleanup";
-import { getDb, rows, run, val } from "@/lib/db";
+import { getDb, rows, run, val, must } from "@/lib/db";
 
 import { call, muse } from "./api";
 
@@ -22,12 +22,15 @@ const COUNTS = [
   ["comments", "retweets_count", "comment_retweets", "comment_id"],
   ["poll_options", "votes_count", "poll_votes", "option_id"],
 ];
-const orphans = () => rows("PRAGMA foreign_key_check").map((r) => `${r.table} → ${r.parent}`);
+const orphans = () =>
+  rows<{ table: string; parent: string }>("PRAGMA foreign_key_check").map(
+    (r) => `${r.table} → ${r.parent}`,
+  );
 const miscounted = () =>
   COUNTS.flatMap(([table, count, from, key]) =>
     rows(
       `SELECT id FROM ${table} t WHERE ${count} != (SELECT COUNT(*) FROM ${from} x WHERE x.${key} = t.id)`,
-    ).map(({ id }) => `${table}.${count} (${id})`),
+    ).map(({ id }) => `${table}.${count} (${String(id)})`),
   );
 const clean = () => {
   expect(orphans()).toEqual([]);
@@ -42,10 +45,10 @@ beforeEach(async () => {
   for (const { name } of rows(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
   ))
-    run(`DELETE FROM ${name}`);
+    run("DELETE FROM " + String(name));
   [author, reader, friend] = [await muse(), await muse(), await muse()];
   const add = (sql: string, ...p: (string | number)[]): number =>
-    val(`INSERT INTO ${sql} RETURNING id`, ...p);
+    must<number>(`INSERT INTO ${sql} RETURNING id`, ...p);
   post = add(
     "posts (user_id, content, likes_count, dislikes_count, retweets_count, comments_count, views_count) VALUES (?, '本文', 1, 1, 1, 1, 1)",
     author,
@@ -72,7 +75,7 @@ beforeEach(async () => {
   for (const [p, votes] of [
     [post, 1],
     [later, 0],
-  ]) {
+  ] as const) {
     const poll = add("polls (post_id, duration_minutes, ends_at) VALUES (?, 60, '2099-01-02')", p),
       option = add(
         "poll_options (poll_id, option_text, votes_count) VALUES (?, 'x', ?)",
@@ -123,7 +126,7 @@ beforeEach(async () => {
     [room, reader],
     [abandoned, reader],
     [solo, friend],
-  ])
+  ] as const)
     add("conversation_participants (conversation_id, user_id) VALUES (?, ?)", c, u);
   message = add("messages (conversation_id, sender_id, content) VALUES (?, ?, 'DM')", room, reader);
   add(

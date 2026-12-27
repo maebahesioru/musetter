@@ -1,4 +1,4 @@
-import { fail, made, need, run, saveDb, val, withBadges, type postInput } from "@/lib/ai";
+import { fail, made, need, run, saveDb, val, withBadges, type postInput, Halt } from "@/lib/ai";
 import { createNotification } from "@/lib/models/notification";
 import { getPollByPostId } from "@/lib/models/poll";
 import { createPost } from "@/lib/models/post";
@@ -38,7 +38,7 @@ export const publish = (u: number, i: ReturnType<typeof postInput>, quote?: numb
       scheduled,
     });
   } catch (e) {
-    if (typeof e === "function") throw e;
-    return fail((e as Error).message);
+    if (e instanceof Halt || !(e instanceof Error)) throw e;
+    return fail(e.message);
   }
 };

@@ -12,7 +12,7 @@ import {
 } from "@/lib/account";
 import { issueSession, setAuth } from "@/lib/auth";
 import { isMailConfigured, sendVerificationEmail } from "@/lib/email";
-import { apiError, getDb, guard, input, limit, need, quiet, str } from "@/lib/open";
+import { apiError, getDb, guard, input, limit, need, quiet, str, type In } from "@/lib/open";
 import { passwordErrors } from "@/lib/passwordStrength";
 import { isReservedPath } from "@/lib/reservedRoutes";
 import { isValidDisplayName, isValidEmail, isValidUsername } from "@/lib/sanitize";
@@ -30,7 +30,8 @@ export const POST = (r: NextRequest) =>
         "登録試行回数が多すぎます。しばらく待ってから再試行してください。",
         3600000,
       );
-      const b = await input(r),
+      const b: In<"username" | "displayName" | "birthDate" | "inviteCode" | "password" | "email"> =
+          await input(r),
         { username, displayName, birthDate, inviteCode } = b;
       need(typeof username === "string" && typeof displayName === "string", missing);
       need(birthDate == null || typeof birthDate === "string", "生年月日の形式が正しくありません");
@@ -39,7 +40,7 @@ export const POST = (r: NextRequest) =>
         "招待コードの形式が正しくありません",
       );
       const initialPassphrase = str(b.password) ? null : randomCode(16),
-        password = initialPassphrase ?? b.password,
+        password = initialPassphrase ?? str(b.password),
         email = str(b.email).trim();
       need(username && displayName, missing);
       need(
@@ -50,7 +51,7 @@ export const POST = (r: NextRequest) =>
       need(!email || isValidEmail(email), "有効なメールアドレスを入力してください");
       need(isValidDisplayName(displayName), "表示名は1〜50文字で入力してください");
       const [weak] = initialPassphrase ? [] : passwordErrors(password);
-      need(!weak, weak!);
+      need(!weak, weak ?? "");
       const hash = await hashPassword(password),
         accountNumber = randomCode(12),
         token = email ? randomBytes(32).toString("hex") : null;
@@ -117,7 +118,7 @@ export const POST = (r: NextRequest) =>
     },
     apiError,
     (error) => {
-      const { message } = error as Error;
+      const message = error instanceof Error ? error.message : String(error);
       quiet("Signup error")(error);
       if (process.env.NODE_ENV !== "production") return apiError(message, 500);
       return message.includes("既に使用されています")

@@ -1,4 +1,4 @@
-import { val } from "../db";
+import { must } from "../db";
 import { charge, pay } from "./wallet";
 
 export const placeAd = (
@@ -13,9 +13,9 @@ export const placeAd = (
     end = new Date();
   end.setDate(end.getDate() + days);
   const ends_at = end.toISOString(),
-    id: number = charge(u, "広告作成", () => {
+    id = charge(u, "広告作成", () => {
       pay(u, cost, "ad_purchase", `広告掲載（${days}日間）`, unit);
-      return val(
+      return must(
         "INSERT INTO ads (user_id, content, image_url, link_url, cost, ends_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
         u,
         content,

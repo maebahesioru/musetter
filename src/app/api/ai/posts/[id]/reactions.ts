@@ -8,17 +8,24 @@ import {
   toggles,
   userColumns,
   users,
-  val,
-  type Row,
+  must,
+  type Reaction,
+  type Table,
 } from "@/lib/ai";
 import { react } from "@/lib/models/reaction";
 import { betFreezes } from "@/lib/models/wallet";
 import { canInteractWithPost, visibleUserListSql } from "@/lib/privacy";
 
-export const reactionStatus = (table: string, field: string) =>
+export const reactionStatus = (table: Table, field: string) =>
   status(table + " WHERE user_id = ? AND post_id", "post_id", field);
-export const reaction = (action: string, field: string, message: string, ...columns: string[]) => ({
-  GET: reactionStatus(action + "s", field),
+type Count = "likes_count" | "dislikes_count" | "retweets_count";
+export const reaction = (
+  action: Reaction,
+  field: string,
+  message: string,
+  ...columns: Count[]
+) => ({
+  GET: reactionStatus(`${action}s`, field),
   ...toggles((u, post_id, add) => {
     postOf(post_id);
     const visible = check(u, post_id, add, message);
@@ -60,11 +67,11 @@ export const people = (
         id,
         ...page(q, 50, 200),
       );
-      return counted(list, val(`SELECT COUNT(*) FROM ${where}`, id));
+      return counted(list, must(`SELECT COUNT(*) FROM ${where}`, id));
     },
     "投稿",
   );
-export const counted = (list: Row[], count: number) => ({
+export const counted = (list: object[], count: number) => ({
   users: list,
   count,
   total_count: count,

@@ -1,4 +1,4 @@
-import { fail, need, one, rows, run, saveDb, val, type Row } from "../db";
+import { fail, must, need, one, rows, run, saveDb, val, type Tables } from "../db";
 import { isBlockedBetween } from "../privacy";
 import { createNotification } from "./notification";
 import { addCoins, charge, debit, refundSpentCoins } from "./wallet";
@@ -20,20 +20,27 @@ export const BOUNTY_CONFIG = {
   MAX_DELIVERY_NOTE_LENGTH: 2000,
 };
 
+type Bounty = Tables["bounties"] & {
+  poster_username: string;
+  poster_display_name: string;
+  claimant_username: string | null;
+  claimant_display_name: string | null;
+};
+
 const feeOf = (reward: number) => Math.floor((reward * BOUNTY_CONFIG.FEE_PERCENT) / 100),
   ACTIVE = "('open','claimed','delivered')",
-  bountyRow = (id: number): Row | undefined =>
+  bountyRow = (id: number) =>
     one(
       `SELECT b.*, pu.username AS poster_username, pu.display_name AS poster_display_name,
-              cu.username AS claimant_username, cu.display_name AS claimant_display_name
-       FROM bounties b
-       JOIN users pu ON pu.id = b.poster_id
-       LEFT JOIN users cu ON cu.id = b.claimant_id
-       WHERE b.id = ?`,
+            cu.username AS claimant_username, cu.display_name AS claimant_display_name
+     FROM bounties b
+     JOIN users pu ON pu.id = b.poster_id
+     LEFT JOIN users cu ON cu.id = b.claimant_id
+     WHERE b.id = ?`,
       id,
     ),
-  getBounty = (id: number): Row => bountyRow(id) ?? fail("バウンティが見つかりません", 404),
-  notify = (to: number, actor: number, id: number, data: Row) =>
+  getBounty = (id: number): Bounty => bountyRow(id) ?? fail("バウンティが見つかりません", 404),
+  notify = (to: number, actor: number, id: number, data: object) =>
     createNotification(to, actor, "bounty", null, null, { bounty_id: id, ...data });
 
 // 依頼・受注の資格: メール確認済み＋作成7日経過（送金可残高の解放条件と揃える）
@@ -41,7 +48,7 @@ const eligible = (u: number, action: string) => {
   const user = one("SELECT email_verified, created_at FROM users WHERE id = ?", u);
   need(user?.email_verified === 1, `バウンティの${action}にはメール確認済みのアカウントが必要です`);
   need(
-    val("SELECT datetime(?) <= datetime('now', '-7 days')", user?.created_at) === 1,
+    val("SELECT datetime(?) <= datetime('now', '-7 days')", user.created_at) === 1,
     `アカウント作成から${BOUNTY_CONFIG.MIN_ACCOUNT_AGE_DAYS}日間はバウンティを${action}できません`,
   );
 };
@@ -96,10 +103,7 @@ export const createBounty = (
     `期限は${BOUNTY_CONFIG.MIN_EXPIRY_DAYS}〜${BOUNTY_CONFIG.MAX_EXPIRY_DAYS}日で指定してください`,
   );
   eligible(u, "依頼");
-  const open = val(
-    `SELECT COUNT(*) FROM bounties WHERE poster_id = ? AND status IN ${ACTIVE}`,
-    u,
-  ) as number;
+  const open = must(`SELECT COUNT(*) FROM bounties WHERE poster_id = ? AND status IN ${ACTIVE}`, u);
   need(
     open < BOUNTY_CONFIG.MAX_OPEN_PER_USER,
     `進行中のバウンティは${BOUNTY_CONFIG.MAX_OPEN_PER_USER}件までです`,
@@ -108,7 +112,7 @@ export const createBounty = (
     expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString(),
     id = charge(u, "バウンティ作成", () => {
       debit(u, reward, "bounty_escrow", `バウンティ報酬の預け入れ: ${title}`, null, null, true);
-      return val(
+      return must(
         "INSERT INTO bounties (poster_id, title, description, reward, fee, expires_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
         u,
         title,
@@ -116,7 +120,7 @@ export const createBounty = (
         reward,
         fee,
         expiresAt,
-      ) as number;
+      );
     });
   return { bounty: getBounty(id), fee_on_completion: fee };
 };
@@ -173,31 +177,36 @@ export const releaseBounty = (u: number, id: number) => {
 
 export const approveBounty = (u: number, id: number) => {
   const b = getBounty(id);
+  const { claimant_id } = b;
   need(b.poster_id === u, "依頼者だけが承認できます", 403);
-  need(b.status === "delivered", "承認できません（納品済みの状態ではありません）");
-  const paid = (b.reward as number) - (b.fee as number);
+  need(b.status === "delivered" && claimant_id, "承認できません（納品済みの状態ではありません）");
+  const paid = b.reward - b.fee;
   charge(u, "バウンティ承認", () => {
     const changed = val(
       "UPDATE bounties SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'delivered' RETURNING id",
       id,
     );
     need(changed, "承認できません（状態が変わりました）", 409);
-    addCoins(b.claimant_id, paid, "bounty_payout", `バウンティ報酬: ${b.title}`, u);
+    addCoins(claimant_id, paid, "bounty_payout", `バウンティ報酬: ${b.title}`, u);
   });
-  notify(b.claimant_id, u, id, { event: "approved", title: b.title, reward: paid, fee: b.fee });
+  notify(claimant_id, u, id, { event: "approved", title: b.title, reward: paid, fee: b.fee });
   return { bounty: getBounty(id), paid, fee_burned: b.fee };
 };
 
 export const rejectBounty = (u: number, id: number) => {
   const b = getBounty(id);
+  const { claimant_id } = b;
   need(b.poster_id === u, "依頼者だけが差し戻しできます", 403);
-  need(b.status === "delivered", "差し戻しできません（納品済みの状態ではありません）");
+  need(
+    b.status === "delivered" && claimant_id,
+    "差し戻しできません（納品済みの状態ではありません）",
+  );
   run(
     "UPDATE bounties SET status = 'claimed', delivery_note = NULL, delivered_at = NULL WHERE id = ?",
     id,
   );
   saveDb();
-  notify(b.claimant_id, u, id, { event: "rejected", title: b.title, reward: b.reward });
+  notify(claimant_id, u, id, { event: "rejected", title: b.title, reward: b.reward });
   return getBounty(id);
 };
 
@@ -235,7 +244,7 @@ export const topUpBounty = (u: number, id: number, amount: number) => {
     b.status === "open" || b.status === "claimed",
     "増額できるのは募集中・受注中のバウンティだけです",
   );
-  const reward = (b.reward as number) + amount;
+  const reward = b.reward + amount;
   need(reward <= BOUNTY_CONFIG.MAX_REWARD, `報酬の上限は${BOUNTY_CONFIG.MAX_REWARD} MSCです`);
   const fee = feeOf(reward);
   charge(u, "バウンティ増額", () => {

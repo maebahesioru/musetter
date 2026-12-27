@@ -2,20 +2,22 @@ import { createHash } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { need, one, run, saveDb, tx, type Row } from "./db";
+import { Halt, need, one, run, saveDb, tx } from "./db";
+import { dig, isRecord } from "./json";
 
 const canon = (v: unknown): string =>
-  v === null || typeof v !== "object"
-    ? (JSON.stringify(v) ?? "null")
-    : Array.isArray(v)
-      ? `[${v.map(canon)}]`
-      : `{${Object.keys(v)
+  Array.isArray(v)
+    ? `[${v.map(canon).join(",")}]`
+    : isRecord(v)
+      ? `{${Object.keys(v)
           .filter((k) => k !== "idempotency_key")
           .sort()
-          .map((k) => JSON.stringify(k) + ":" + canon((v as Row)[k]))}}`;
+          .map((k) => JSON.stringify(k) + ":" + canon(v[k]))
+          .join(",")}}`
+      : (JSON.stringify(v) ?? "null");
 
-export const idemKey = (r: NextRequest, b: Row = {}) => {
-  const raw = r.headers.get("idempotency-key") ?? b.idempotency_key;
+export const idemKey = (r: NextRequest, b: object = {}) => {
+  const raw = r.headers.get("idempotency-key") ?? dig(b, "idempotency_key");
   if (typeof raw !== "string") return;
   const key = raw.trim();
   need(
@@ -25,7 +27,7 @@ export const idemKey = (r: NextRequest, b: Row = {}) => {
   return key;
 };
 
-export const checkIdempotency = (r: NextRequest, u: number, scope: string, b: Row) => {
+export const checkIdempotency = (r: NextRequest, u: number, scope: string, b: object) => {
   const key = idemKey(r, b),
     hash = createHash("sha256").update(canon(b)).digest("hex"),
     old =
@@ -43,12 +45,15 @@ export const checkIdempotency = (r: NextRequest, u: number, scope: string, b: Ro
       409,
       "idempotency_conflict",
     );
-    throw NextResponse.json(
-      { ...JSON.parse(old.response_json), duplicate: true },
-      { status: old.response_status },
+    const saved: unknown = JSON.parse(old.response_json);
+    throw new Halt(() =>
+      NextResponse.json(
+        { ...(isRecord(saved) && saved), duplicate: true },
+        { status: old.response_status },
+      ),
     );
   }
-  return (status: number, work: () => Row) => {
+  return (status: number, work: () => object) => {
     const data = tx(() => {
       const result = work();
       if (key)

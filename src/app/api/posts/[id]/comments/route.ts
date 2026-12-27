@@ -1,6 +1,21 @@
 import { createNotification, mentions, notifyMentions } from "@/lib/models/notification";
 import { rewardComment } from "@/lib/models/wallet";
-import { act, api, did, limit, made, need, one, page, rows, run, saveDb, val } from "@/lib/open";
+import {
+  act,
+  api,
+  did,
+  limit,
+  made,
+  need,
+  one,
+  page,
+  rows,
+  run,
+  saveDb,
+  type In,
+  must,
+  sure,
+} from "@/lib/open";
 import { canInteractWithPost, getViewerId, isFollowing, openSql } from "@/lib/privacy";
 import { isValidPostContent, sanitizeContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
@@ -28,7 +43,7 @@ export const GET = api("Get comments error:", async (r, p, q) => {
   );
 });
 
-export const POST = act("Create comment error:", (u, b, { p }) => {
+export const POST = act("Create comment error:", (u, b: In<"content">, { p }) => {
   limit(`comment:${u}`, 10, "コメントが多すぎます。しばらく待ってから再試行してください。");
   const id = idOf(p),
     only = (ok: unknown, who: string) => need(ok, `この投稿には返信できません（${who}のみ）`, 403);
@@ -40,16 +55,16 @@ export const POST = act("Create comment error:", (u, b, { p }) => {
       user_id: owner,
       reply_setting: setting,
       content: text,
-    } = one("SELECT user_id, reply_setting, content FROM posts WHERE id = ?", id)!;
+    } = sure(one("SELECT user_id, reply_setting, content FROM posts WHERE id = ?", id));
   need(isValidPostContent(content, max), `本文は1〜${max}文字である必要があります`);
   only(u === owner || setting !== "following" || isFollowing(u, owner), "フォロワー");
   only(
     u === owner ||
       setting !== "mentioned" ||
-      mentions(text).includes(val("SELECT username FROM users WHERE id = ?", u).toLowerCase()),
+      mentions(text).includes(must("SELECT username FROM users WHERE id = ?", u).toLowerCase()),
     "メンションされた人",
   );
-  const comment = val(
+  const comment = must(
     "INSERT INTO comments (user_id, post_id, content) VALUES (?, ?, ?) RETURNING id",
     u,
     id,

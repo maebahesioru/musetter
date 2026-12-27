@@ -15,15 +15,17 @@ import {
   rows,
   run,
   saveDb,
-  val,
-  type Row,
+  must,
+  type Params,
+  type In,
+  sure,
 } from "@/lib/open";
 import { canInteractWithComment, getViewerId, openSql } from "@/lib/privacy";
 import { validateId } from "@/lib/queryParams";
 import { isValidPostContent, sanitizeContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 
-const idOf = (p: Row) => validateId(p.id) ?? fail("Invalid comment ID");
+const idOf = (p: Params) => validateId(p.id) ?? fail("Invalid comment ID");
 const FROM =
   "u.username, u.display_name, u.avatar_url FROM comment_replies cr JOIN users u ON cr.user_id = u.id WHERE cr.";
 
@@ -42,15 +44,15 @@ export const POST = api("Create comment reply error:", async (r, p) => {
   const id = idOf(p);
   csrf(r);
   const { userId: u } = await me(r),
-    b = await input(r);
+    b: In<"content" | "imageUrl"> = await input(r);
   cap(`comment-reply:${u}`, 10, "返信の送信が多すぎます。しばらく待ってから再試行してください。");
   need(canInteractWithComment(u, id), "このコメントには反応できません", 403);
   need(b.content && typeof b.content === "string", "Content is required");
   const content = sanitizeContent(b.content),
     max = getMaxPostLength(),
-    c = one("SELECT user_id, post_id FROM comments WHERE id = ?", id)!;
+    c = sure(one("SELECT user_id, post_id FROM comments WHERE id = ?", id));
   need(isValidPostContent(content, max), `本文は1〜${max}文字である必要があります`);
-  const reply = val(
+  const reply = must(
     "INSERT INTO comment_replies (comment_id, user_id, content) VALUES (?, ?, ?) RETURNING id",
     id,
     u,

@@ -1,14 +1,11 @@
-import { need, one, status, toggle, toggles } from "@/lib/ai";
+import { need, one, status, sure, toggle, toggles, type Reaction } from "@/lib/ai";
 import { createNotification } from "@/lib/models/notification";
 import { canInteractWithComment } from "@/lib/privacy";
 
 import { rawComment } from "./comment";
 
-export const commentActions = (
-  action: "like" | "dislike" | "retweet" | "bookmark",
-  flag: string,
-) => {
-  const table = `comment_${action}s`,
+export const commentActions = (action: Reaction, flag: string) => {
+  const table = `comment_${action}s` as const,
     count = action === "bookmark" ? undefined : "comments",
     notify = action === "like" || action === "retweet";
   return {
@@ -24,7 +21,7 @@ export const commentActions = (
         toggle(`comment_${other}s`, "comment_id", u, comment_id, false, "comments");
       const own = toggle(table, "comment_id", u, comment_id, active, count),
         base = { comment_id, active, changed: own || removed };
-      if (!count) return base;
+      if (action === "bookmark") return base;
       if (notify && active && own && c.user_id !== u)
         createNotification(
           c.user_id,
@@ -33,11 +30,13 @@ export const commentActions = (
           c.post_id,
           comment_id,
         );
-      const n = one(
-          "SELECT likes_count, dislikes_count, retweets_count FROM comments WHERE id = ?",
-          comment_id,
-        )!,
-        get = (k: string) => (visible ? (n[k + "s_count"] ?? 0) : null);
+      const n = sure(
+          one(
+            "SELECT likes_count, dislikes_count, retweets_count FROM comments WHERE id = ?",
+            comment_id,
+          ),
+        ),
+        get = (k: "like" | "dislike" | "retweet") => (visible ? (n[`${k}s_count`] ?? 0) : null);
       return {
         ...base,
         count: get(action),

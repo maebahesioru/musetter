@@ -1,25 +1,48 @@
 import { isAdmin } from "@/lib/admin";
-import { act, api, limit, me, need, page, rows, run, saveDb, val } from "@/lib/open";
+import {
+  act,
+  api,
+  limit,
+  me,
+  need,
+  page,
+  rows,
+  run,
+  saveDb,
+  val,
+  isId,
+  str,
+  type In,
+} from "@/lib/open";
 
 export const POST = act(
   "Create report error:",
-  (u, { reportedUserId: user, reportedPostId: post, reason, description }) => {
+  (
+    u,
+    {
+      reportedUserId: user,
+      reportedPostId: post,
+      reason,
+      description,
+    }: In<"reportedUserId" | "reportedPostId" | "reason" | "description">,
+  ) => {
     limit(`report:${u}`, 10, "報告が多すぎます。しばらく待ってから再試行してください。", 3600000);
-    const ok = (v: unknown) => v == null || (Number.isInteger(v) && (v as number) > 0);
+    const ok = (v: unknown): v is number | null | undefined => v == null || isId(v);
     need(reason, "reason is required");
     need(ok(user), "reportedUserId が不正です");
     need(ok(post), "reportedPostId が不正です");
     need((user ?? post) != null, "reportedUserId or reportedPostId is required");
     need(
-      [
-        "spam",
-        "harassment",
-        "hate_speech",
-        "violence",
-        "misinformation",
-        "impersonation",
-        "other",
-      ].includes(reason),
+      typeof reason === "string" &&
+        [
+          "spam",
+          "harassment",
+          "hate_speech",
+          "violence",
+          "misinformation",
+          "impersonation",
+          "other",
+        ].includes(reason),
       "Invalid reason",
     );
     need(user !== u, "自分自身を報告することはできません");
@@ -37,7 +60,7 @@ export const POST = act(
       !val(
         `SELECT 1 FROM reports WHERE reporter_id = ? AND ${post ? "reported_post_id" : "reported_user_id"} = ? AND created_at > datetime('now', '-24 hours')`,
         u,
-        post ?? user,
+        post ?? user ?? null,
       ),
       "既に報告済みです",
     );
@@ -47,7 +70,7 @@ export const POST = act(
       user ?? null,
       post ?? null,
       reason,
-      description || null,
+      str(description) || null,
     );
     saveDb();
     return { message: "報告を受け付けました。ご協力ありがとうございます。" };

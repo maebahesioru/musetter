@@ -14,7 +14,7 @@ import {
   isPepperConfigured,
 } from "./crypto";
 import { isSuspendedUser } from "./privacy";
-import { fail, one, rows, run, saveDb, str, val, type Row } from "./route";
+import { fail, must, one, rows, run, saveDb, str, val, type Body, type Cols } from "./route";
 import { hashOpaqueToken } from "./tokenHash";
 import { verifySecondFactor } from "./totp";
 
@@ -41,7 +41,7 @@ export const normalizeAccountNumber = (s: string) =>
 export const publicEmail = (email?: string | null) =>
   !email || email.startsWith("encrypted_") || email.endsWith("@musetter.local") ? null : email;
 const find = (where: string, value: string | number, open = true) => {
-  const user = one("SELECT * FROM users WHERE " + where, value);
+  const user = one(`SELECT * FROM users WHERE ${where}`, value);
   if (open && user?.email_encrypted && isEncryptionConfigured()) {
     logAudit("EMAIL_DECRYPTED", {
       targetUserId: user.id,
@@ -68,7 +68,8 @@ export const userByKey = (hash: string) =>
     false,
   );
 export const getUserOwnEmail = (u: number) => {
-  const { email, email_encrypted } =
+  type Email = Cols<"users", "email" | "email_encrypted">;
+  const { email, email_encrypted }: Partial<Email> =
     one("SELECT email, email_encrypted FROM users WHERE id = ?", u) ?? {};
   if (!email_encrypted || !isEncryptionConfigured()) return publicEmail(email);
   try {
@@ -110,7 +111,7 @@ export const createUser = (
   if (val("SELECT 1 FROM users WHERE LOWER(username) = ?", username))
     throw new Error("このメールアドレスまたはユーザー名は既に使用されています");
   const hash = token && hashOpaqueToken(token),
-    id: number = val(
+    id = must(
       "INSERT INTO users (username, display_name, email, email_hash, email_encrypted, password, verification_token, verification_token_expiry, birth_date, account_number) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?7 IS NULL THEN NULL ELSE datetime('now', '+24 hours') END, ?8, ?9) RETURNING id",
       username,
       displayName,
@@ -149,11 +150,14 @@ export const clientOf = (r: NextRequest) => ({
 });
 export const login = async (
   r: NextRequest,
-  user: Row,
-  b: Row,
+  user: Cols<
+    "users",
+    "id" | "username" | "display_name" | "email" | "email_verified" | "totp_enabled"
+  >,
+  b: Body<"totpCode">,
   blocked = "",
   twoFactor = blocked,
-  extra?: () => Row,
+  extra?: () => object,
 ) => {
   const { id, username, display_name, email_verified } = user,
     client = { userId: id, ...clientOf(r) };

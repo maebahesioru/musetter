@@ -5,13 +5,16 @@ export const DECOR_GACHA_POOL: { item_id: string; weight: number }[] = shop.DECO
 export interface ShopItem {
   id: string;
   name: string;
+  description: string;
+  category: string;
   price: number;
   duration_days: number;
   kind: string;
   subscription_type?: string;
   grants?: string[];
+  duration_label?: string;
 }
-export const SHOP_CONFIG: Record<string, ShopItem> = shop.SHOP_CONFIG as never;
+export const SHOP_CONFIG: Record<string, ShopItem> = shop.SHOP_CONFIG;
 export const COIN_REWARDS = {
   SIGNUP_BONUS: 30,
   DAILY_LOGIN: 10,

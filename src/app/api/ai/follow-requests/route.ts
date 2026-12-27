@@ -1,4 +1,4 @@
-import { ai, fail, need, page, read, rows, run, saveDb, str, uidOf, val } from "@/lib/ai";
+import { ai, fail, need, page, read, rows, run, saveDb, str, uidOf, val, type In } from "@/lib/ai";
 import { createNotification } from "@/lib/models/notification";
 import { isBlockedBetween } from "@/lib/privacy";
 
@@ -16,7 +16,7 @@ export const GET = read(120, (u, q) => {
   };
 });
 
-export const POST = ai("engagement", 60, (u, b) => {
+export const POST = ai("engagement", 60, (u, b: In<"user" | "action">) => {
   const other = uidOf(b.user) || fail("user が見つかりません", 404),
     action = str(b.action),
     cancel = action === "cancel";

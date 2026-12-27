@@ -2,8 +2,8 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { readBytes } from "./body";
-import { fail, need } from "./db";
-import { cleanMedia } from "./media";
+import { cleanMedia, type MediaType } from "./media";
+import { fail, Halt, need, oneOf } from "./route";
 import { isPrivateHost } from "./utils/imageProxy";
 
 // Creation-time validation for external ad images. Mirrors the image
@@ -16,7 +16,7 @@ import { isPrivateHost } from "./utils/imageProxy";
 // Local uploads (already validated at upload time) and videos (not served
 // through the image proxy) are out of scope and skipped.
 const MAX_BYTES = 10 * 1024 * 1024,
-  TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+  TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const satisfies MediaType[];
 
 const assertPublic = async (u: URL) => {
   need(/^https?:$/.test(u.protocol), "画像URLは http:// または https:// のみ対応しています");
@@ -49,7 +49,7 @@ const fetchHop = async (url: string, signal: AbortSignal, hop = 0): Promise<void
   }
   need(res.ok, "画像URLにアクセスできませんでした");
   const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  need(TYPES.includes(type), "広告画像はJPEG / PNG / GIF / WebPのみ対応しています（SVG不可）");
+  need(oneOf(type, ...TYPES), "広告画像はJPEG / PNG / GIF / WebPのみ対応しています（SVG不可）");
   const bytes =
     (await readBytes(res, MAX_BYTES)) ?? fail("広告画像が大きすぎます（上限: 10MB）", 413);
   cleanMedia(bytes, type);
@@ -62,7 +62,7 @@ export const validateAdImage = async (image: string | null) => {
   try {
     await fetchHop(image, stop.signal);
   } catch (e) {
-    if (typeof e === "function" || e instanceof Response) throw e;
+    if (e instanceof Halt) throw e;
     fail(
       e instanceof Error && e.name === "AbortError"
         ? "画像の取得がタイムアウトしました"

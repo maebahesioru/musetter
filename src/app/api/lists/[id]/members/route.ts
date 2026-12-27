@@ -1,5 +1,20 @@
 import { listMemberLimit } from "@/lib/models/shop";
-import { act, api, cap, fail, listOf, need, ok, one, rows, run, val, type In } from "@/lib/open";
+import {
+  act,
+  api,
+  cap,
+  fail,
+  listOf,
+  need,
+  ok,
+  one,
+  rows,
+  run,
+  val,
+  type In,
+  must,
+  isId,
+} from "@/lib/open";
 import { canViewUserContent, getViewerId, openSql } from "@/lib/privacy";
 
 export const GET = api(
@@ -22,8 +37,8 @@ export const GET = api(
 );
 
 const member = ({ memberId: m }: In) => {
-  need(Number.isInteger(m) && m > 0, "memberId が不正です");
-  return m as number;
+  need(isId(m), "memberId が不正です");
+  return m;
 };
 const mine = (u: number, id: number) =>
   need(val("SELECT user_id FROM lists WHERE id = ?", id) === u, "Unauthorized", 403);
@@ -47,7 +62,7 @@ export const POST = act(
       "Already a member",
     );
     need(
-      val("SELECT COUNT(*) FROM list_members WHERE list_id = ?", id) < max,
+      must("SELECT COUNT(*) FROM list_members WHERE list_id = ?", id) < max,
       `リストのメンバーは${max}人までです`,
     );
     run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", id, m);

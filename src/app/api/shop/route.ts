@@ -3,19 +3,18 @@ import { checkIdempotency } from "@/lib/idempotency";
 import { subscribe } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { charge, getOrCreateWallet, pay } from "@/lib/models/wallet";
-import { act, api, limit, me, need, rows } from "@/lib/open";
+import { act, api, limit, me, need, rows, type In } from "@/lib/open";
 
 export const GET = api(
   "Shop GET error:",
   async (r) => {
     const { userId } = await me(r),
-      subscriptions = Object.fromEntries(
-        rows(
-          "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC",
-          userId,
-        ).map((s) => [s.type, s]),
-      );
-    if (!subscriptions.blue_badge) expireStaleBlueBadges();
+      list = rows(
+        "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC",
+        userId,
+      ),
+      subscriptions = Object.fromEntries(list.map((s) => [s.type, s]));
+    if (!list.some((s) => s.type === "blue_badge")) expireStaleBlueBadges();
     return { subscriptions, balance: getOrCreateWallet(userId).balance, items: SHOP_CONFIG };
   },
   "サーバーエラー",
@@ -23,7 +22,7 @@ export const GET = api(
 
 export const POST = act(
   "Shop POST error:",
-  (u, b, { r }) => {
+  (u, b: In<"itemId">, { r }) => {
     limit(`shop:${u}`, 10, "購入処理の回数が多すぎます。しばらく待ってから再試行してください。");
     const item = Object.values(SHOP_CONFIG).find((i) => i.id === b.itemId);
     need(item && /^(subscription|bundle)$/.test(item.kind), "無効なアイテムです");
@@ -43,7 +42,7 @@ export const POST = act(
       return {
         success: true,
         message: `${name}を購入しました！`,
-        expiresAt: granted[granted.length - 1].expires_at,
+        expiresAt: granted.at(-1)?.expires_at,
       };
     });
   },

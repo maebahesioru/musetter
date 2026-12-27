@@ -1,4 +1,4 @@
-import { ai, need, num, postOf, run, saveDb, toggle, val } from "@/lib/ai";
+import { ai, need, num, postOf, run, saveDb, toggle, val, type In } from "@/lib/ai";
 
 import { check, reactionStatus } from "../reactions";
 
@@ -18,7 +18,7 @@ export const GET = reactionStatus("bookmarks", "bookmarked");
 export const POST = ai(
   "engagement",
   60,
-  (u, b, post_id) => {
+  (u, b: In<"folder_id">, post_id) => {
     postOf(post_id);
     check(u, post_id, true, "この投稿はブックマークできません");
     const id = num(b.folder_id);
@@ -44,7 +44,7 @@ export const DELETE = ai(
 export const PATCH = ai(
   "engagement",
   60,
-  (u, b, post_id) => {
+  (u, b: In<"folder_id">, post_id) => {
     const folder_id = num(b.folder_id);
     need(
       val("SELECT 1 FROM bookmarks WHERE user_id = ? AND post_id = ?", u, post_id),

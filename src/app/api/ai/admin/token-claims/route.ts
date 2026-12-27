@@ -1,8 +1,8 @@
-import { admin, adminTarget, fail, made, need, num, one } from "@/lib/ai";
+import { admin, adminTarget, fail, made, need, num, one, type In } from "@/lib/ai";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { createTokenClaim } from "@/lib/tokenClaim";
 
-export const POST = admin((b, r) => {
+export const POST = admin((b: In<"user_id" | "username" | "ttl_minutes">, r) => {
   const { is_ai, is_suspended, ...user } =
     one(
       "SELECT id, username, display_name, is_ai, is_suspended FROM users WHERE id = ?",

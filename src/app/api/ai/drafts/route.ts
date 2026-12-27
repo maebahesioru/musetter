@@ -1,4 +1,19 @@
-import { ai, fail, made, need, one, postInput, run, saveDb, text, upload, val } from "@/lib/ai";
+import {
+  ai,
+  fail,
+  made,
+  need,
+  one,
+  postInput,
+  run,
+  saveDb,
+  text,
+  upload,
+  type In,
+  must,
+  num,
+  rows,
+} from "@/lib/ai";
 import { createPost } from "@/lib/models/post";
 import { draftLimit, effectivePostLength } from "@/lib/models/shop";
 import { rewardPost } from "@/lib/models/wallet";
@@ -7,18 +22,19 @@ import { getMaxPostLength } from "@/lib/settings";
 
 import { deleteOwned, listOwned } from "../owned";
 
-export const GET = listOwned(
-  "drafts",
-  100,
-  100,
-  "SELECT id, content, image_url, created_at, updated_at FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+export const GET = listOwned("drafts", 100, 100, (u, ...page) =>
+  rows(
+    "SELECT id, content, image_url, created_at, updated_at FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+    u,
+    ...page,
+  ),
 );
 
 const draft = (id: number) => one("SELECT * FROM drafts WHERE id = ?", id);
 
-export const POST = ai("write", 60, (u, b) => {
+export const POST = ai("write", 60, (u, b: In<"id" | "publish" | "content" | "image_url">) => {
   const own = () =>
-      one("SELECT * FROM drafts WHERE id = ? AND user_id = ?", b.id, u) ??
+      one("SELECT * FROM drafts WHERE id = ? AND user_id = ?", num(b.id), u) ??
       fail("下書きが見つかりません", 404),
     id = typeof b.id === "number" && b.id;
   if (b.publish === true && id !== false) {
@@ -48,8 +64,11 @@ export const POST = ai("write", 60, (u, b) => {
     return { draft: draft(id) };
   }
   const most = draftLimit(u);
-  need(val("SELECT COUNT(*) FROM drafts WHERE user_id = ?", u) < most, `下書きは${most}件までです`);
-  const added = val(
+  need(
+    must("SELECT COUNT(*) FROM drafts WHERE user_id = ?", u) < most,
+    `下書きは${most}件までです`,
+  );
+  const added = must(
     "INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?) RETURNING id",
     u,
     content,

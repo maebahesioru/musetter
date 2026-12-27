@@ -1,6 +1,6 @@
 import { vote } from "@/lib/models/poll";
 import { addCoins } from "@/lib/models/wallet";
-import { act, listOf, need, val } from "@/lib/open";
+import { act, listOf, need, val, isId } from "@/lib/open";
 import { canInteractWithPost } from "@/lib/privacy";
 
 export const POST = act(
@@ -8,7 +8,7 @@ export const POST = act(
   (u, { optionId }, { p }) => {
     const id = listOf(p);
     need(canInteractWithPost(u, id), "この投稿には反応できません", 403);
-    need(Number.isInteger(optionId) && optionId > 0, "optionId が不正です");
+    need(isId(optionId), "optionId が不正です");
     return {
       success: true,
       poll: vote(

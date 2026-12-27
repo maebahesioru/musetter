@@ -4,7 +4,7 @@ import { isIP } from "node:net";
 import { jwtVerify, SignJWT } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 
-import { fail, need, one, run, saveDb, val, type Row } from "./db";
+import { fail, must, need, one, run, saveDb, val, type Cols } from "./db";
 import { isSuspendedUser } from "./privacy";
 import { hashOpaqueToken } from "./tokenHash";
 import { parseDbDate } from "./utils/date";
@@ -39,17 +39,20 @@ export const getClientIp = (r: NextRequest) => {
         )
         .filter((ip) => isIP(ip)),
     fwd = ips("x-forwarded-for"),
-    last = fwd[fwd.length - 1];
+    last = fwd.at(-1) ?? "";
   if (TRUSTED.size) {
     const ip =
       ips("cf-connecting-ip")[0] ??
       (TRUSTED.has(last) ? fwd.findLast((x) => !TRUSTED.has(x)) : undefined);
     if (ip) return ip;
-  } else if (fwd.length > 1 && last === ips("x-real-ip")[0]) return fwd[fwd.length - 2];
+  } else if (fwd.length > 1 && last === ips("x-real-ip")[0]) return fwd.at(-2) ?? "unknown";
   return fwd.length === 1 ? last : "unknown";
 };
 
-const sign = (payload: Row, exp: string) =>
+type User = { userId: number; username: string };
+type Access = User & { type: "access"; sid: number };
+type Refresh = User & { type: "refresh"; jti: string };
+const sign = (payload: Access | Refresh, exp: string) =>
   new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -59,26 +62,28 @@ const refresh = (userId: number, username: string) =>
   sign({ userId, username, type: "refresh", jti: crypto.randomUUID() }, "7d");
 const access = (userId: number, username: string, sid: number) =>
   sign({ userId, username, type: "access", sid }, "15m");
-const verify = async (token: string): Promise<Row | null> => {
+const verify = async (token: string) => {
   try {
-    return (await jwtVerify(token, KEY)).payload;
+    return (await jwtVerify<Access | Refresh>(token, KEY)).payload;
   } catch {
     return null;
   }
 };
-const live = (s?: Row) => !!s && parseDbDate(s.expires_at) >= new Date();
-const validate = (p: Row) => {
+const live = (s: Cols<"sessions">) => parseDbDate(s.expires_at) >= new Date();
+const validate = (p: Access) => {
   const s = Number.isSafeInteger(p.sid)
     ? one("SELECT * FROM sessions WHERE id = ?", p.sid)
     : undefined;
-  return live(s) && s!.user_id === p.userId && !isSuspendedUser(p.userId) ? p : null;
+  return s && live(s) && s.user_id === p.userId && !isSuspendedUser(p.userId) ? p : null;
 };
 export const verifyAccessToken = async (r: NextRequest) => {
   const tokens = [
       r.headers.get("authorization")?.match(/^Bearer ([^]+)$/)?.[1],
       r.cookies.get("accessToken")?.value,
     ],
-    payloads = await Promise.all(tokens.map((token) => (token ? verify(token) : null))),
+    payloads = await Promise.all(
+      tokens.map((token) => (token ? verify(token) : Promise.resolve(null))),
+    ),
     p = payloads.find((x) => x?.type === "access");
   return p ? validate(p) : null;
 };
@@ -93,7 +98,7 @@ const in7Days = () => {
 };
 export const issueSession = async (u: number, username: string, ip?: string, ua?: string) => {
   const refreshToken = await refresh(u, username),
-    sid = val(
+    sid = must(
       "INSERT INTO sessions (user_id, refresh_token, ip_address, user_agent, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
       u,
       hashOpaqueToken(refreshToken),
@@ -136,10 +141,9 @@ export const refreshSession = async (
   const token = r.cookies.get("refreshToken")?.value || fail(missing, 401),
     p = await verify(token);
   need(p?.type === "refresh", bad, 401);
-  const session =
-    one("SELECT * FROM sessions WHERE refresh_token = ?", hashOpaqueToken(token)) ?? {};
-  need(!expired || (session.user_id === p.userId && live(session)), expired!, 401);
-  return { ...p, token, session } as Row;
+  const session = one("SELECT * FROM sessions WHERE refresh_token = ?", hashOpaqueToken(token));
+  need(!expired || (session?.user_id === p.userId && live(session)), expired ?? "", 401);
+  return { ...p, token, session };
 };
 export const endSessions = (where: string, ...p: (string | number)[]) => {
   run("DELETE FROM sessions WHERE " + where, ...p);

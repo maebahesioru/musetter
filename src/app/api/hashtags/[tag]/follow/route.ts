@@ -1,7 +1,7 @@
-import { api, claim, need, run, saveDb, self, toggle, val, type Row } from "@/lib/open";
+import { api, claim, need, run, saveDb, self, toggle, val, type Params } from "@/lib/open";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
-const tagOf = (p: Row) => safeDecodeURIComponent(p.tag).toLowerCase();
+const tagOf = (p: Params) => safeDecodeURIComponent(p.tag ?? "").toLowerCase();
 
 export const GET = api("Get hashtag follow error:", async (r, p, q) => ({
   isFollowing: !!val(

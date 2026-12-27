@@ -1,4 +1,18 @@
-import { ai, fail, need, one, page, read, run, saveDb, seeList, text, upload } from "@/lib/ai";
+import {
+  ai,
+  fail,
+  need,
+  one,
+  page,
+  read,
+  run,
+  saveDb,
+  seeList,
+  text,
+  upload,
+  type In,
+  type Tables,
+} from "@/lib/ai";
 import { deleteUploadIfUnused } from "@/lib/cleanup";
 import { visibleUserListSql } from "@/lib/privacy";
 
@@ -28,9 +42,9 @@ export const GET = read(
 export const PATCH = ai(
   "write",
   30,
-  (u, b, id) => {
+  (u, b: In<"name" | "description" | "is_private" | "cover_image_url">, id) => {
     need(getList(id, u).user_id === u, "自分のリストだけ編集できます", 403);
-    const set: Record<string, string | number | null> = {},
+    const set: Partial<Tables["lists"]> = {},
       name = text(b.name),
       description = text(b.description);
     if (typeof b.name === "string" && b.name.trim()) {
