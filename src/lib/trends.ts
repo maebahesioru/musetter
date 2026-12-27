@@ -55,17 +55,25 @@ export const trends = (q: In) => {
               w,
             ),
         )
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([title, n]) => ({
-          category: "トレンド",
-          title,
-          posts: `${n}件のポスト（直近24時間）`,
-        }));
+        .map(([title, n]) => ({ title, n }));
+    // Hashtags and plain keywords are merged into ONE list sorted by post
+    // count (desc). Concatenating two separately-sorted groups put a
+    // 23-post keyword below 1-post hashtags, which read as a broken order
+    // (feedback cycle 4: 7 reporters). Ties keep hashtags first.
     data = [
-      ...top(tags, 1, () => false),
-      ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)),
-    ].map((t, i) => ({ id: i + 1, ...t }));
+      ...top(tags, 1, () => false).map((t) => ({ ...t, tag: 1 })),
+      ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)).map(
+        (t) => ({ ...t, tag: 0 }),
+      ),
+    ]
+      .sort((a, b) => b.n - a.n || b.tag - a.tag)
+      .slice(0, 10)
+      .map(({ title, n }, i) => ({
+        id: i + 1,
+        category: "トレンド",
+        title,
+        posts: `${n}件のポスト（直近24時間）`,
+      }));
     if (data.length) cache = { data, at: Date.now() };
     else data = [{ category: "トレンド", title: NONE, posts: null }];
   }

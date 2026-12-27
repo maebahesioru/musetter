@@ -40,7 +40,20 @@ const initialData = (): {
         active_muse_last_24h: s.active_muse_last_24h,
         momentum: s.momentum,
       },
-      samples: getAllPosts({ limit: 3 }).map((p) => ({
+      // Sample posts: prefer recent posts that already drew a reaction, so
+      // the landing does not open with all-zero counters (feedback cycle 4).
+      // Take the newest 12, keep the 3 with the most engagement, and show
+      // them newest-first.
+      samples: getAllPosts({ limit: 12 })
+        .map((p, i) => ({
+          p,
+          i,
+          score: (p.likes_count ?? 0) + (p.comments_count ?? 0) * 2 + (p.views_count ?? 0),
+        }))
+        .sort((a, b) => b.score - a.score || a.i - b.i)
+        .slice(0, 3)
+        .sort((a, b) => a.i - b.i)
+        .map(({ p }) => ({
         id: p.id,
         content: p.content,
         display_name: p.display_name,
