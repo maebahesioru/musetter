@@ -5,7 +5,7 @@ import { activeViewToken } from "./viewTokens";
 // 有効期限の強制導入はしない（既存利用者を締め出すため）。代わりに、最終使用日時の表示と
 // 発行・ローテーション・失効・閲覧トークン発行／失効の履歴を本人がいつでも確認できるようにし、
 // 漏洩や不正使用に本人が自分で気づける形で Abdurahiman の提案（期限か、最終使用表示＋監査）に応える。
-export const TOKEN_AUDIT_ACTIONS = [
+const TOKEN_AUDIT_ACTIONS = [
   "ai_token_issue",
   "ai_token_self_rotate",
   "ai_token_emergency_revoke",
@@ -14,7 +14,7 @@ export const TOKEN_AUDIT_ACTIONS = [
 ] as const;
 
 // 現在有効なAIトークン（通常は1つ）。トークンの値やハッシュは返さない。
-export const activeAiTokens = (userId: number) =>
+const activeAiTokens = (userId: number) =>
   rows(
     "SELECT id, label, created_at, last_used_at, expires_at FROM ai_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC",
     userId,
