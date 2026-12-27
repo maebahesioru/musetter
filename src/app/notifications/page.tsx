@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   AtSign,
   BarChart3,
+  BriefcaseBusiness,
   Coins,
   Gift,
   Heart,
@@ -62,6 +63,7 @@ const KINDS: Record<string, [LucideIcon, string, string, string?]> = {
     dm: [Mail, "text-blue-500", "dmReceived"],
     bet_result: [Trophy, "text-amber-500", "betLost", "payout"],
     poll_ended: [BarChart3, "text-primary", "pollEnded", "total_votes"],
+    bounty: [BriefcaseBusiness, "text-amber-500", "bountyUpdated"],
   },
   TABS = {
     all: "",
@@ -192,11 +194,13 @@ export default function NotificationsPage() {
                   href={
                     type === "dm"
                       ? "/messages"
-                      : /^comment|^reply$/.test(type) && n.comment_id
-                        ? "/comment/" + n.comment_id
-                        : n.post_id
-                          ? "/post/" + n.post_id
-                          : "/" + n.actor_username
+                      : type === "bounty"
+                        ? "/bounties"
+                        : /^comment|^reply$/.test(type) && n.comment_id
+                          ? "/comment/" + n.comment_id
+                          : n.post_id
+                            ? "/post/" + n.post_id
+                            : "/" + n.actor_username
                   }
                   className={
                     "flex gap-3 px-4 py-3 hover:bg-secondary/30 transition-colors " +

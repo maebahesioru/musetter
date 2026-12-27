@@ -900,6 +900,16 @@ export const messages = {
     "s Wette ist entschieden (nicht getroffen)",
     ": resultado da aposta definido (sem acerto)",
   ],
+  "notifications.bountyUpdated": [
+    "：バウンティの状態が更新されました",
+    ": bounty status updated",
+    "：悬赏状态已更新",
+    ": 바운티 상태가 업데이트되었습니다",
+    ": se actualizó el estado de la recompensa",
+    " : le statut de la prime a été mis à jour",
+    ": Status des Kopfgelds aktualisiert",
+    ": status da recompensa atualizado",
+  ],
   "notifications.pollEnded": [
     "の投票が終了しました（{count}票）",
     "'s poll ended ({count} votes)",

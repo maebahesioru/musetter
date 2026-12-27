@@ -31,6 +31,8 @@ const STATUS: Record<string, string> = {
   active: "進行中",
   won: "的中",
   lost: "不的中",
+  settling: "精算中",
+  refunded: "返金済み",
   expired: "期限切れ",
 };
 
