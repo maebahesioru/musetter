@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { getJson } from "@/lib/apiAuth";
 import type { Trend } from "@/lib/contentTypes";
+import { parseDbDate } from "@/lib/utils/date";
 
 import { ExploreFrame } from "./ExploreFrame";
 
@@ -82,7 +83,7 @@ type Story = {
     url: string;
   }[];
 };
-const date = (s: string) => new Date(s).toLocaleString("ja-JP");
+const date = (s: string) => parseDbDate(s).toLocaleString("ja-JP");
 
 export function News() {
   const router = useRouter(),
