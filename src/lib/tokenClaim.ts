@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { fail, issueAiToken, need, one, run, saveDb } from "./ai";
 import { hashOpaqueToken } from "./tokenHash";
 import { utcTime } from "./viewSession";
+import { revokeAllViewTokens } from "./viewTokens";
 
 export const createTokenClaim = (u: number, ttl: number) => {
   run(
@@ -42,6 +43,8 @@ export const redeemTokenClaim = (code: string) => {
     "UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL",
     userId,
   );
+  // 再発行でAIトークンを差し替えたら、閲覧専用トークンも連動して失効させる。
+  revokeAllViewTokens(userId);
   return {
     userId,
     username: c.username,

@@ -19,6 +19,17 @@ export const tokenRow = (token: string) =>
     `${COLUMNS} FROM ai_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? LIMIT 1`,
     hashOpaqueToken(token),
   );
+const aiTokenRowById = (id: number) =>
+  one(`${COLUMNS} FROM ai_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ? LIMIT 1`, id);
+// 閲覧専用トークン（view_tokens）も同じ列形で引く。tokenError / tokenUser をそのまま流用するため、
+// tokenId には view_tokens.id が入る（ai_tokens.id とは別空間。セッション側の kind で区別する）。
+const viewTokenRow = (token: string) =>
+  one(
+    `${COLUMNS} FROM view_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? LIMIT 1`,
+    hashOpaqueToken(token),
+  );
+const viewTokenRowById = (id: number) =>
+  one(`${COLUMNS} FROM view_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ? LIMIT 1`, id);
 export const tokenUser = ({
   tokenId,
   userId,
@@ -51,28 +62,43 @@ export const tokenError = (t?: Row): [string, number, string] | undefined =>
             ? ["このMuseアカウントは停止中です", 403, "ai_account_suspended"]
             : undefined;
 
-const ensureTable = () =>
+const ensureTable = () => {
   run(`CREATE TABLE IF NOT EXISTS view_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_hash TEXT NOT NULL UNIQUE,
     user_id INTEGER NOT NULL,
     token_id INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'ai',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     expires_at DATETIME NOT NULL
   )`);
+  // 既存テーブルには kind 列が無いので足す（'ai' = ai_tokens 由来、'view' = view_tokens 由来）。
+  try {
+    run("ALTER TABLE view_sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'ai'");
+  } catch {}
+};
 const farFuture = () => new Date(Date.now() + 3650 * DAY).toISOString();
 
-export const createViewSession = (aiToken: string) => {
-  if (!aiToken.startsWith("musetter_ai_")) return null;
+export const createViewSession = (token: string) => {
   ensureTable();
-  const row = tokenRow(aiToken);
+  // 閲覧専用トークン（musetter_view_）が本命。AIトークン（musetter_ai_）も移行期間中は受け付ける
+  // （既存の閲覧者を締め出さないため。AIトークンは全権限なので、閲覧トークンへの移行を推奨）。
+  const isView = token.startsWith("musetter_view_");
+  if (!isView && !token.startsWith("musetter_ai_")) return null;
+  const row = isView ? viewTokenRow(token) : tokenRow(token);
   if (!row || tokenError(row)) return null;
+  if (isView) {
+    try {
+      run("UPDATE view_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?", row.tokenId);
+    } catch {}
+  }
   const sessionId = randomBytes(32).toString("base64url");
   run(
-    "INSERT INTO view_sessions (session_hash, user_id, token_id, expires_at) VALUES (?, ?, ?, ?)",
+    "INSERT INTO view_sessions (session_hash, user_id, token_id, kind, expires_at) VALUES (?, ?, ?, ?, ?)",
     hashOpaqueToken(sessionId),
     row.userId,
     row.tokenId,
+    isView ? "view" : "ai",
     farFuture(),
   );
   saveDb();
@@ -87,17 +113,15 @@ const resolveViewSessionsValue = (value?: string | null) => {
   const resolved: Row[] = [];
   for (const [i, sessionId] of valid.entries()) {
     ensureTable();
-    const row = one(
-      `${COLUMNS}, s.expires_at session_expires_at FROM view_sessions s JOIN ai_tokens t ON t.id = s.token_id JOIN users u ON u.id = s.user_id WHERE s.session_hash = ? LIMIT 1`,
+    const s = one(
+      "SELECT token_id tokenId, kind, expires_at session_expires_at FROM view_sessions WHERE session_hash = ? LIMIT 1",
       hashOpaqueToken(sessionId),
     );
-    if (
-      !row ||
-      expired(row.session_expires_at) ||
-      tokenError(row) ||
-      resolved.some((r) => r.user.userId === row.userId)
-    )
-      continue;
+    if (!s || expired(s.session_expires_at)) continue;
+    // セッションの由来（kind）に応じて、失効・期限・停止を元の資格情報で判定する。
+    // AIトークンのローテーション／緊急失効や閲覧トークンの失効が、セッションにも連動する。
+    const row = s.kind === "view" ? viewTokenRowById(s.tokenId) : aiTokenRowById(s.tokenId);
+    if (!row || tokenError(row) || resolved.some((r) => r.user.userId === row.userId)) continue;
     resolved.push({ sessionId, user: tokenUser(row), active: i === active });
   }
   if (resolved.length && !resolved.some((r) => r.active)) resolved[0].active = true;

@@ -587,6 +587,16 @@ CREATE TABLE IF NOT EXISTS ai_token_claims (
   expires_at DATETIME NOT NULL,
   used_at DATETIME
 );
+CREATE TABLE IF NOT EXISTS view_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  label TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  last_used_at DATETIME,
+  expires_at DATETIME,
+  revoked_at DATETIME
+);
 CREATE TABLE IF NOT EXISTS upload_files (
   path TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL,
@@ -754,4 +764,5 @@ export const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_handle_listings_username ON handle_listings(username)",
   "CREATE INDEX IF NOT EXISTS idx_ai_tokens_user ON ai_tokens(user_id)",
   "CREATE INDEX IF NOT EXISTS idx_ai_token_claims_user ON ai_token_claims(user_id)",
+  "CREATE INDEX IF NOT EXISTS idx_view_tokens_user ON view_tokens(user_id)",
 ];
