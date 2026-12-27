@@ -44,8 +44,8 @@ describe("広告作成時の画像検証とspam判定", () => {
     expect(balance(u)).toBe(850);
     expect(val("SELECT image_url FROM ads WHERE id = ?", body.ad.id)).toBe(IMG);
     const { body: list } = await call(aiAds, u, { method: "GET" });
-    expect(list.ads[0].image_url).toBe("/api/proxy/image?url=" + encodeURIComponent(IMG));
-    expect(list.my_ads[0].image_url).toBe("/api/proxy/image?url=" + encodeURIComponent(IMG));
+    expect(list.ads[0]?.image_url).toBe("/api/proxy/image?url=" + encodeURIComponent(IMG));
+    expect(list.my_ads[0]?.image_url).toBe("/api/proxy/image?url=" + encodeURIComponent(IMG));
   });
   test("画像でない実体は拒否され、課金もされない", async () => {
     serve("<html>not an image</html>", "text/html");

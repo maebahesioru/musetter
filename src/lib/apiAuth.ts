@@ -5,7 +5,11 @@ import type { Answer } from "./route";
 export const getCsrfToken = () => document.cookie.match(/(?:^|; )csrfToken=([^=;]*)/)?.[1];
 export const bearer = (): Record<string, string> =>
   localStorage.accessToken ? { Authorization: "Bearer " + localStorage.accessToken } : {};
-export const authHeaders = (headers: Record<string, string> = {}, token?: string | null) => {
+interface AuthHeaders {
+  [name: string]: string;
+  Authorization?: string;
+}
+export const authHeaders = (headers: AuthHeaders = {}, token?: string | null) => {
   try {
     token ||= localStorage.accessToken;
     const csrf = getCsrfToken();

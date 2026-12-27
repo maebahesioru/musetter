@@ -37,13 +37,13 @@ export function observePostView(el: Element | null, id: number) {
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
-        const pid = Number((e.target as HTMLElement).dataset.viewPostId);
+        const pid = Number(e.target.getAttribute("data-view-post-id"));
         if (pid) reportPostView(pid);
         observer?.unobserve(e.target);
       }
     },
     { threshold: 0.4 },
   );
-  (el as HTMLElement).dataset.viewPostId = String(id);
+  el.setAttribute("data-view-post-id", String(id));
   observer.observe(el);
 }

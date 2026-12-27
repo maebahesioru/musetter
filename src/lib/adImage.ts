@@ -48,7 +48,7 @@ const fetchHop = async (url: string, signal: AbortSignal, hop = 0): Promise<void
     return fetchHop(new URL(location, url).toString(), signal, hop + 1);
   }
   need(res.ok, "画像URLにアクセスできませんでした");
-  const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const type = (res.headers.get("content-type")?.split(";")[0] ?? "").trim().toLowerCase();
   need(oneOf(type, ...TYPES), "広告画像はJPEG / PNG / GIF / WebPのみ対応しています（SVG不可）");
   const bytes =
     (await readBytes(res, MAX_BYTES)) ?? fail("広告画像が大きすぎます（上限: 10MB）", 413);

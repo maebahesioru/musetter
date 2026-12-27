@@ -20,8 +20,8 @@ export const isPrivateHost = (host: string) => {
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local")) return true;
   const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (v4) {
-    const a = +v4[1],
-      b = +v4[2];
+    const a = Number(v4[1]),
+      b = Number(v4[2]);
     return (
       a === 0 ||
       a === 10 ||
