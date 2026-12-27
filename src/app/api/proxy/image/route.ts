@@ -2,16 +2,36 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { apiError } from "@/lib/apiResponse";
 import { readBytes } from "@/lib/body";
+import { getDb, val } from "@/lib/db";
 import { fail, guard, need } from "@/lib/route";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
-import { isProxied } from "@/lib/utils/imageProxy";
+import { isPrivateHost, isProxied } from "@/lib/utils/imageProxy";
 
-const allowed = (url: string) => {
-  const { hostname, protocol } = new URL(url);
-  return /^https?:$/.test(protocol) && isProxied(hostname);
+// Ad images live on arbitrary hosts, so they cannot pass the allowlist.
+// They are served through this proxy only when the exact URL is registered
+// as an ad's image_url; every fetch still goes through the size and
+// content-type checks below, so content swapped at the origin after
+// placement is re-validated on each display. Redirects of an authorized
+// ad URL stay authorized (viaAd), private hosts never do.
+const isAdImage = async (url: string) => {
+  try {
+    await getDb();
+    return !!val("SELECT 1 FROM ads WHERE image_url = ?", url);
+  } catch {
+    return false;
+  }
 };
-const load = async (url: string, signal: AbortSignal, hops = 3): Promise<Response> => {
-  need(allowed(url), "Domain not allowed", 403);
+const load = async (
+  url: string,
+  signal: AbortSignal,
+  hops = 3,
+  viaAd = false,
+): Promise<Response> => {
+  const { hostname, protocol } = new URL(url),
+    http = /^https?:$/.test(protocol),
+    proxied = http && isProxied(hostname),
+    ad = http && !isPrivateHost(hostname) && (viaAd || (await isAdImage(url)));
+  need(proxied || ad, "Domain not allowed", 403);
   const res = await fetch(url, {
       headers: {
         "User-Agent":
@@ -24,7 +44,7 @@ const load = async (url: string, signal: AbortSignal, hops = 3): Promise<Respons
     }),
     location = res.status >= 300 && res.status < 400 && res.headers.get("location"),
     next = location && new URL(location, url).toString();
-  return next && hops > 1 ? load(next, signal, hops - 1) : res;
+  return next && hops > 1 ? load(next, signal, hops - 1, ad) : res;
 };
 
 export const GET = (r: NextRequest) =>

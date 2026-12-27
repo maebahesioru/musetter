@@ -8,6 +8,7 @@ import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, Shell } from "@/components/Shell";
 import { getJson } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
+import { getAdImageUrl } from "@/lib/utils/imageProxy";
 
 const MUTED = "text-muted-foreground",
   SMALL = "text-sm text-muted-foreground",
@@ -239,7 +240,13 @@ const ad = (a: Ad) => (
   <div key={a.id} className="p-3 bg-secondary/50 rounded-lg space-y-1">
     <p className={TINY}>広告{a.username && ` ・ @${a.username}`}</p>
     <p>{a.content}</p>
-    {a.image_url && <img src={a.image_url} alt="" className="rounded-lg max-h-48 w-auto" />}
+    {a.image_url && (
+      <img
+        src={getAdImageUrl(a.image_url) ?? a.image_url}
+        alt=""
+        className="rounded-lg max-h-48 w-auto"
+      />
+    )}
     <p className={TINY}>
       {a.cost !== undefined && `コスト ${msc(a.cost)} ・ `}表示{" "}
       {(a.impressions ?? 0).toLocaleString()} ・ クリック {(a.clicks ?? 0).toLocaleString()} ・{" "}

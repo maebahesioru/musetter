@@ -10,6 +10,7 @@ import { FeedSkeleton } from "@/components/Shell";
 import { authHeaders, getJson } from "@/lib/apiAuth";
 import type { Author, Post } from "@/lib/contentTypes";
 import { useI18n } from "@/lib/context/I18nContext";
+import { getAdImageUrl } from "@/lib/utils/imageProxy";
 
 type Ad = Author & { content: string; image_url: string | null; link_url: string | null };
 let seen: number[] = [];
@@ -51,7 +52,11 @@ const AdCard = ({
               className="rounded-xl max-h-80 w-full object-contain bg-black mb-2"
             />
           ) : (
-            <img src={image} alt="" className="rounded-xl max-h-80 w-full object-cover mb-2" />
+            <img
+              src={getAdImageUrl(image) ?? image}
+              alt=""
+              className="rounded-xl max-h-80 w-full object-cover mb-2"
+            />
           ))}
         {link_url && (
           <a
