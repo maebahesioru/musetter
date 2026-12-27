@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import Link from "next/link";
 
 import { Avatar } from "@/components/base";
 import { useI18n } from "@/lib/context/I18nContext";
@@ -37,6 +38,18 @@ export const Kept = ({
         </p>
       </div>
     </button>
+  );
+};
+export const TokenActivity = ({ c, before }: { c: string; before?: () => void }) => {
+  const { t } = useI18n();
+  return (
+    <Link
+      href="/token-activity"
+      onClick={() => before?.()}
+      className={"block w-full text-left font-bold " + c}
+    >
+      {t("nav.tokenActivity")}
+    </Link>
   );
 };
 export const EmergencyRevoke = ({

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { aiError, getDb, guard, input, issued, limit, str } from "@/lib/ai";
+import { logAudit } from "@/lib/audit";
 import { authClientIp } from "@/lib/authClientIp";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { redeemTokenClaim } from "@/lib/tokenClaim";
@@ -19,7 +20,14 @@ export const POST = (r: NextRequest) =>
     cap("global", 200, true);
     const code = str((await input(r)).code).trim();
     await getDb();
-    return issued(redeemTokenClaim(code), getSiteBaseUrl(r), "旧トークンは失効済みです。", {
+    const fresh = redeemTokenClaim(code);
+    logAudit("ai_token_issue", {
+      userId: fresh.userId,
+      ipAddress: authClientIp(r),
+      userAgent: r.headers.get("user-agent"),
+      details: JSON.stringify({ via: "token_claim" }),
+    });
+    return issued(fresh, getSiteBaseUrl(r), "旧トークンは失効済みです。", {
       reissued: true,
     });
   }, aiError);

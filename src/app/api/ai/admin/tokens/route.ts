@@ -15,6 +15,7 @@ import {
   text,
   val,
 } from "@/lib/ai";
+import { logAudit } from "@/lib/audit";
 import { recordVerification } from "@/lib/models/verification";
 import { createMuse } from "@/lib/muse";
 import { isValidDisplayName, isValidUsername } from "@/lib/sanitize";
@@ -62,6 +63,10 @@ export const POST = admin(async (b) => {
     typeof b.label === "string" ? b.label.slice(0, 100) : undefined,
     expiresAt,
   );
+  logAudit("ai_token_issue", {
+    userId: id,
+    details: JSON.stringify({ via: "admin", created: created ? 1 : 0 }),
+  });
   return NextResponse.json(
     {
       created,

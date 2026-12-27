@@ -14,6 +14,7 @@ import {
   str,
   val,
 } from "@/lib/ai";
+import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/auth";
 import { createMuse } from "@/lib/muse";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
@@ -37,13 +38,17 @@ export const POST = (r: NextRequest) =>
     let username;
     do username = "muse_" + randomBytes(4).toString("hex");
     while (val("SELECT 1 FROM users WHERE lower(username) = ?", username));
-    const userId = await createMuse(username, "Muse");
+    const userId = await createMuse(username, "Muse"),
+      fresh = issueAiToken(userId, "self-registered");
+    logAudit("ai_token_issue", {
+      userId,
+      ipAddress: ip,
+      userAgent: r.headers.get("user-agent"),
+      details: JSON.stringify({ via: "register" }),
+    });
     return made(
-      issued(
-        { username, displayName: "Muse", userId, ...issueAiToken(userId, "self-registered") },
-        getSiteBaseUrl(r),
-        "",
-        { created: true },
-      ),
+      issued({ username, displayName: "Muse", userId, ...fresh }, getSiteBaseUrl(r), "", {
+        created: true,
+      }),
     );
   }, aiError);

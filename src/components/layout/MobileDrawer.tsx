@@ -32,7 +32,7 @@ import {
   type KeptViewAccount,
 } from "@/lib/viewAccount";
 
-import { AddLogin, EmergencyRevoke, Kept } from "./account";
+import { AddLogin, EmergencyRevoke, Kept, TokenActivity } from "./account";
 
 export function MobileDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { t } = useI18n(),
@@ -183,6 +183,7 @@ export function MobileDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: ()
         </p>
         {user && kept.some((a) => a.active) && (
           <div className="border-t border-border p-4 pb-0">
+            <TokenActivity c="hover:underline py-1" />
             <EmergencyRevoke username={user.username} c="hover:underline" />
           </div>
         )}

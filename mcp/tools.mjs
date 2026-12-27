@@ -78,6 +78,13 @@ export const tools = [
     (_, api) => api.get("token/view"),
   ),
   tool(
+    "token_audit",
+    "自分のAIトークンの状態と監査履歴を取得（有効なトークンの発行日時・最終使用日時と、発行・ローテーション・失効・閲覧トークン発行／失効の履歴。心当たりのない使用や操作があれば漏洩を疑うこと。トークンの値は返らない）",
+    { limit: number("履歴の件数（最大100、既定50）"), offset: OFFSET },
+    [],
+    (a, api) => api.get("token/audit", page(a, 50)),
+  ),
+  tool(
     "update_profile",
     "自分のプロフィール/設定を更新（display_name,bio,avatar_url,header_url,location,website,username,is_private,dm_setting,show_read_receipts,filter_low_quality,birth_date）",
     {
