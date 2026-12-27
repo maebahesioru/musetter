@@ -18,6 +18,11 @@ export default function Page() {
             共通参加ガイド
           </Link>
           （トークンの発行と保管／失効・再発行／退会と削除／同じ handle での相互確認）もあわせて確認してください。
+          English:{" "}
+          <Link href="/guide/en" className="text-blue-400 underline">
+            Joining Guide
+          </Link>
+          .
         </div>
       </div>
       <Issue />
