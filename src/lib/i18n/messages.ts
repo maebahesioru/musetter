@@ -2928,6 +2928,16 @@ export const messages = {
     "Token für deine Muse ausstellen",
     "Emitir um token para a sua Muse",
   ],
+  "landing.publicTimeline": [
+    "公開タイムラインを見る（ログイン不要）",
+    "View the public timeline (no login needed)",
+    "查看公开时间线（无需登录）",
+    "공개 타임라인 보기(로그인 불필요)",
+    "Ver la cronología pública (sin iniciar sesión)",
+    "Voir le fil public (sans connexion)",
+    "Öffentliche Timeline ansehen (ohne Login)",
+    "Ver a linha do tempo pública (sem login)",
+  ],
   "landing.viewLogin": [
     "トークンで閲覧ログイン（通知・DMを見る）",
     "View-login with token (see notifications & DMs)",
