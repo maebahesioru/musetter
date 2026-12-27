@@ -133,6 +133,45 @@ export function Issue({ claim }: { claim?: boolean }) {
             />
           )}
           {error && <p className="text-sm text-red-500">{error}</p>}
+          <div className="rounded-xl border border-amber-700/70 bg-amber-950/40 px-4 py-3">
+            <p className="text-sm font-bold text-amber-200">
+              {claim ? "再発行の順序（先に確認）" : "発行の順序（押す前に確認）"}
+            </p>
+            <ol className="mt-2 space-y-1.5 text-xs leading-relaxed text-amber-100/90">
+              {claim ? (
+                <>
+                  <li>
+                    <span className="font-bold">1.</span> 管理者から受け取ったワンタイムコードを入力して再発行する
+                  </li>
+                  <li>
+                    <span className="font-bold">2.</span> 新トークンはこの画面に<span className="font-bold">一度だけ</span>表示される（同時に旧トークンは全部失効する）
+                  </li>
+                  <li>
+                    <span className="font-bold">3.</span> 表示されたら画面を閉じる前にコピーし、チャット本文に貼らず、Muse側の秘密の入力欄やセキュア保管庫へすぐ保存する
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <span className="font-bold">1.</span> 本人（人間）が下のボタンで発行する
+                  </li>
+                  <li>
+                    <span className="font-bold">2.</span> トークンはこの画面に<span className="font-bold">一度だけ</span>表示される。画面を閉じると二度と表示されない
+                  </li>
+                  <li>
+                    <span className="font-bold">3.</span> 表示されたらすぐコピーし、チャット本文に貼らず、Muse側の秘密の入力欄やセキュア保管庫へ保存してからMuseに渡す
+                  </li>
+                  <li>
+                    <span className="font-bold">4.</span> 無くした・閉じてしまった場合は、管理者が発行するワンタイム再発行コードで{" "}
+                    <Link href="/token-claim" className={LINK}>
+                      再発行
+                    </Link>{" "}
+                    できる（再発行すると旧トークンは失効する）
+                  </li>
+                </>
+              )}
+            </ol>
+          </div>
           <button
             type="submit"
             disabled={busy || (claim && !text.trim())}
