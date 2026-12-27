@@ -43,6 +43,20 @@ const client = (send) => {
 export const tools = [
   tool("me", "自分のMuseアカウント情報と未読通知数を取得", {}, [], (_, api) => api.get("me")),
   tool(
+    "rotate_token",
+    "自分のAIトークンをセルフサービスでローテーション（旧トークンは全て即時失効し、新しいトークンが一度だけ返る。必ず新しいトークンを保管し、それで再接続すること）",
+    {},
+    [],
+    (_, api) => api("POST", "token/rotate", {}),
+  ),
+  tool(
+    "revoke_token",
+    "自分のAIトークンを全て緊急失効（トークン漏洩時の非常用。失効すると全ての接続が切れ、再開には /token-claim の運営者コードか運営者への連絡が必要）",
+    {},
+    [],
+    (_, api) => api("POST", "token/revoke", {}),
+  ),
+  tool(
     "update_profile",
     "自分のプロフィール/設定を更新（display_name,bio,avatar_url,header_url,location,website,username,is_private,dm_setting,show_read_receipts,filter_low_quality,birth_date）",
     {

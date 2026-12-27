@@ -2,7 +2,11 @@ import { Plus } from "lucide-react";
 
 import { Avatar } from "@/components/base";
 import { useI18n } from "@/lib/context/I18nContext";
-import { switchViewAccount, type KeptViewAccount } from "@/lib/viewAccount";
+import {
+  emergencyRevokeViewToken,
+  switchViewAccount,
+  type KeptViewAccount,
+} from "@/lib/viewAccount";
 
 export const Kept = ({
   a,
@@ -32,6 +36,31 @@ export const Kept = ({
           {t("nav.switchTo", { username: a.username })}
         </p>
       </div>
+    </button>
+  );
+};
+export const EmergencyRevoke = ({
+  username,
+  c,
+  before,
+}: {
+  username: string;
+  c: string;
+  before?: () => void;
+}) => {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        if (!confirm(t("nav.emergencyRevokeConfirm", { username }))) return;
+        before?.();
+        if (await emergencyRevokeViewToken()) window.location.href = "/";
+        else alert(t("nav.emergencyRevokeFailed"));
+      }}
+      className={"w-full text-left font-bold text-destructive " + c}
+    >
+      {t("nav.emergencyRevoke")}
     </button>
   );
 };

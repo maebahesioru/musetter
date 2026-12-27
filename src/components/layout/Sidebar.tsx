@@ -29,7 +29,7 @@ import {
   type KeptViewAccount,
 } from "@/lib/viewAccount";
 
-import { AddLogin, Kept } from "./account";
+import { AddLogin, EmergencyRevoke, Kept } from "./account";
 
 const unread = (list: { unread_count?: number }[]) =>
     list.reduce((n, c) => n + (Number(c.unread_count) || 0), 0),
@@ -239,6 +239,13 @@ export function Sidebar() {
                   setLogin(true);
                 }}
               />
+              {kept.some((a) => a.active) && (
+                <EmergencyRevoke
+                  username={user.username}
+                  c="px-4 py-3 hover:bg-secondary/50 border-t border-border"
+                  before={() => setMenu(false)}
+                />
+              )}
               <button
                 type="button"
                 onClick={handleLogout}

@@ -101,6 +101,17 @@ export const useViewLogin = (failed: string, done: () => void) => {
     },
   };
 };
+export const emergencyRevokeViewToken = async () => {
+  try {
+    const res = await send("/api/ai/token/revoke", {});
+    if (!res.ok) return false;
+    clearLocalAccount();
+    await clearClientCaches();
+    return true;
+  } catch {
+    return false;
+  }
+};
 export const handleLogout = async () => {
   let rest;
   try {
