@@ -4,6 +4,10 @@ import { BadgeCheck, Check, Link2, MoreHorizontal, Trash2, Users } from "lucide-
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { GET as PostsCommentsRoute } from "@/app/api/posts/[id]/comments/route";
+import type { GET as PostsReplySettingRoute } from "@/app/api/posts/[id]/reply-setting/route";
+import type { GET as PostsRoute } from "@/app/api/posts/[id]/route";
+import type { GET as UserRoute } from "@/app/api/users/[id]/route";
 import { Avatar, useOutside, stop } from "@/components/base";
 import { TranslateText } from "@/components/common/TranslateText";
 import { XEmbed } from "@/components/common/XEmbed";
@@ -21,7 +25,7 @@ import {
 import { ReplyInput } from "@/components/ReplyInput";
 import { LoadingState, NotFoundState, PageHeader, Shell } from "@/components/Shell";
 import { HashtagText, PollDisplay, QuotedPostCard, useVote } from "@/components/text";
-import { authHeaders, getJson, send } from "@/lib/apiAuth";
+import { authHeaders, getJson, send, json, type Payload } from "@/lib/apiAuth";
 import { copyLocationHandler } from "@/lib/clipboard";
 import type { Author, Post } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
@@ -153,7 +157,7 @@ export default function PostDetailPage({ id }: { id: string }) {
       +id,
       "ログインしてください",
       "投票に失敗しました",
-      (poll) => setPost({ ...post!, poll }),
+      (poll) => setPost((p) => p && { ...p, poll }),
       true,
     ),
     [likes, setLike, like, liked] = useToggle(api + "/like", getAuthHeaders),
@@ -162,13 +166,13 @@ export default function PostDetailPage({ id }: { id: string }) {
     [, setBookmark, bookmark] = useToggle(api + "/bookmark", getAuthHeaders);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
+      const el = e.target instanceof HTMLElement ? e.target : null;
       if (
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        /^(INPUT|TEXTAREA)$/.test(el.tagName) ||
-        el.isContentEditable ||
+        /^(INPUT|TEXTAREA)$/.test(el?.tagName ?? "") ||
+        el?.isContentEditable ||
         !post
       )
         return;
@@ -177,15 +181,15 @@ export default function PostDetailPage({ id }: { id: string }) {
       if (k !== "r" && !(k in toggles)) return;
       e.preventDefault();
       if (k === "r") return input.current?.focus();
-      if (k === "l" && !liked) dislike(false);
-      if (user) toggles[k]();
+      if (k === "l" && !liked) void dislike(false);
+      if (user) toggles[k]?.();
       else alert("ログインしてください");
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const { userId } = localStorage,
         q = userId ? "?userId=" + userId : "";
       try {
@@ -194,13 +198,16 @@ export default function PostDetailPage({ id }: { id: string }) {
           fetch(`${api}/comments${q}`, { headers: authHeaders() }),
         ]);
         if (a.ok) {
-          const p = await a.json();
+          const p = await json<Payload<typeof PostsRoute>>(a);
           setPost(p);
-          if (p.user_id === parseInt(userId)) setOwn(true);
+          if (p.user_id === Number(userId)) setOwn(true);
         }
-        if (b.ok) setComments(await b.json());
+        if (b.ok) setComments(await json<Payload<typeof PostsCommentsRoute>>(b));
         try {
-          setRule((await getJson(api + "/reply-setting"))?.replySetting || "everyone");
+          setRule(
+            (await getJson<typeof PostsReplySettingRoute>(api + "/reply-setting"))?.replySetting ||
+              "everyone",
+          );
         } catch {}
         if (!userId) return;
         const [me, l, d, m, r] = await Promise.all(
@@ -209,7 +216,7 @@ export default function PostDetailPage({ id }: { id: string }) {
             ...["like", "dislike", "bookmark", "retweet"].map((k) => `${api}/${k}${q}`),
           ].map((u) => fetch(u)),
         );
-        if (me.ok) setAvatar((await me.json()).avatar_url);
+        if (me?.ok) setAvatar((await json<Payload<typeof UserRoute>>(me)).avatar_url);
         await Promise.all(
           (
             [
@@ -219,8 +226,8 @@ export default function PostDetailPage({ id }: { id: string }) {
               [d, "disliked", setDislike],
             ] as const
           ).map(async ([res, k, set]) => {
-            if (!res.ok) return;
-            const on = !!(await res.json())[k];
+            if (!res?.ok) return;
+            const on = !!(await json<Record<string, boolean>>(res))[k];
             set({ want: on, on });
           }),
         );
@@ -318,7 +325,7 @@ export default function PostDetailPage({ id }: { id: string }) {
                       type="button"
                       onClick={() => {
                         setMenu(false);
-                        deletePost(
+                        void deletePost(
                           post.id,
                           "このポストを削除しますか？",
                           "削除に失敗しました",
@@ -374,7 +381,7 @@ export default function PostDetailPage({ id }: { id: string }) {
           big
           id={post.id}
           name={name}
-          comments={post.comments_count}
+          comments={post.comments_count ?? 0}
           retweets={retweets}
           likes={likes}
           views={post.views_count}
@@ -410,7 +417,7 @@ export default function PostDetailPage({ id }: { id: string }) {
           }
           done={(c: Comment) => {
             setComments((all) => [...all, c]);
-            setPost({ ...post, comments_count: post.comments_count + 1 });
+            setPost({ ...post, comments_count: (post.comments_count ?? 0) + 1 });
           }}
         />
         {comments.length > 0 && (

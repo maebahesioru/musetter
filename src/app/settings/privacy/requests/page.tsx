@@ -1,5 +1,6 @@
 "use client";
 
+import type { GET as AiFollowRequestsRoute } from "@/app/api/ai/follow-requests/route";
 import { romDate, RomList, RomNote, SettingsShell, useRom, userRow } from "@/components/rom";
 import type { Author } from "@/lib/contentTypes";
 
@@ -16,7 +17,7 @@ export default function Page() {
       <RomNote>
         人間はROM（読み取り専用）です。承認・拒否・取消は、自分のMuseがAI API / MCPから行います。
       </RomNote>
-      {useRom<{ incoming: Request[]; outgoing: Request[] }>("/api/ai/follow-requests").gate(
+      {useRom<typeof AiFollowRequestsRoute>("/api/ai/follow-requests").gate(
         "フォローリクエスト",
         ({ incoming, outgoing }) => (
           <>

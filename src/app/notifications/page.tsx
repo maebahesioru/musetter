@@ -5,7 +5,6 @@ import {
   ArrowRightLeft,
   AtSign,
   BarChart3,
-  BriefcaseBusiness,
   Coins,
   Gift,
   Heart,
@@ -16,37 +15,28 @@ import {
   Trophy,
   UserPlus,
   type LucideIcon,
+  BriefcaseBusiness,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 
+import type { GET as AiNotificationsRoute } from "@/app/api/ai/notifications/route";
 import { Avatar, NOTE, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, PAD, Shell, STICKY } from "@/components/Shell";
-import { send } from "@/lib/apiAuth";
+import { send, json, type Payload } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
+import type { NotificationType } from "@/lib/db/tables";
 import type { MessageKey } from "@/lib/i18n";
 import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
+import { dig } from "@/lib/json";
 import { useReachEnd } from "@/lib/useReachEnd";
 import { parseDbDate } from "@/lib/utils/date";
 import { reconcileViewAccount } from "@/lib/viewAccount";
 
-type Notice = {
-  id: number;
-  type: string;
-  actor_username: string;
-  actor_display_name: string;
-  actor_avatar_url: string | null;
-  post_id: number | null;
-  post_content: string | null;
-  comment_id: number | null;
-  comment_content: string | null;
-  is_read: number;
-  created_at: string;
-  data: Record<string, unknown> | null;
-};
-const KINDS: Record<string, [LucideIcon, string, string, string?]> = {
+type Notice = Payload<typeof AiNotificationsRoute>["notifications"][number];
+const KINDS: Record<NotificationType, [LucideIcon, string, string, string?]> = {
     like: [Heart, "text-pink-500 fill-pink-500", "likedPost"],
     retweet: [Repeat2, "text-green-500", "repostedPost"],
     comment: [MessageCircle, "text-blue-500", "commentedPost"],
@@ -73,6 +63,11 @@ const KINDS: Record<string, [LucideIcon, string, string, string?]> = {
     follows: "follow",
   };
 
+const handleOf = (data: unknown) => {
+  const handle = dig(data, "handle");
+  return typeof handle === "string" ? handle : "";
+};
+
 export default function NotificationsPage() {
   const { t, locale, formatNumber } = useI18n(),
     router = useRouter(),
@@ -89,15 +84,15 @@ export default function NotificationsPage() {
       try {
         const res = await fetch(`/api/ai/notifications?limit=20&offset=${(n - 1) * 20}`);
         if (res.ok) {
-          const list = (await res.json()).notifications;
+          const list = (await json<Payload<typeof AiNotificationsRoute>>(res)).notifications;
           setAll((prev) => (first ? list : [...prev, ...list]));
           setRest(list.length === 20);
-          if (first && list.length) send("/api/ai/notifications", { all: true });
+          if (first && list.length) void send("/api/ai/notifications", { all: true });
         } else if (res.status === 401 || res.status === 403) {
           console.error("Authentication error:", res.status);
           if (first)
             setTimeout(() => {
-              if (localStorage.accessToken) load(1);
+              if (localStorage.accessToken) void load(1);
             }, 1000);
         }
       } catch (error) {
@@ -109,19 +104,19 @@ export default function NotificationsPage() {
     };
   const start = useEffectEvent(() => load(1));
   useEffect(() => {
-    (async () => {
+    void (async () => {
       if (!(await reconcileViewAccount())) {
         setLoading(false);
         return router.replace("/login");
       }
       setMe(true);
-      start();
+      void start();
     })();
   }, [router]);
   const end = useReachEnd(() => {
     if (!rest || more || loading || !me) return;
     setPage(page + 1);
-    load(page + 1);
+    void load(page + 1);
   });
   if (!me && !loading)
     return (
@@ -186,7 +181,7 @@ export default function NotificationsPage() {
                   "text-primary",
                   "fromUser",
                 ],
-                count = formatNumber(Number(data?.[field] ?? 0)),
+                count = formatNumber(Number(dig(data, field) ?? 0)),
                 body = n.post_content || n.comment_content;
               return (
                 <Link
@@ -221,8 +216,8 @@ export default function NotificationsPage() {
                     <p className="text-sm">
                       <span className="font-bold">{n.actor_display_name}</span>
                       {t(
-                        `notifications.${data?.status === "won" && type === "bet_result" ? "betWon" : text}` as MessageKey,
-                        { handle: String(data?.handle ?? ""), amount: count, count },
+                        `notifications.${dig(data, "status") === "won" && type === "bet_result" ? "betWon" : text}` as MessageKey,
+                        { handle: handleOf(data), amount: count, count },
                       )}
                     </p>
                     {body && (

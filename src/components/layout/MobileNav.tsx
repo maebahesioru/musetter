@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import type { GET as AiMeRoute } from "@/app/api/ai/me/route";
 import { getJson } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
 
@@ -15,8 +16,8 @@ export function MobileNav() {
     [unread, setUnread] = useState(0);
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
-    setName(localStorage.username);
-    getJson("/api/ai/me")
+    setName(localStorage.username ?? null);
+    getJson<typeof AiMeRoute>("/api/ai/me")
       .then((d) => {
         if (!d?.user) return;
         setName(d.user.username);

@@ -2,10 +2,12 @@
 
 import type { ReactNode } from "react";
 
+import type { GET as AiBountiesRoute } from "@/app/api/ai/bounties/route";
 import { useLoad } from "@/components/coins";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, Shell } from "@/components/Shell";
 import { useI18n } from "@/lib/context/I18nContext";
+import type { BountyStatus } from "@/lib/db/tables";
 
 const MUTED = "text-muted-foreground",
   SMALL = "text-sm text-muted-foreground",
@@ -18,7 +20,7 @@ type Bounty = {
   description: string;
   reward: number;
   fee: number;
-  status: string;
+  status: BountyStatus;
   poster_username: string;
   claimant_username: string | null;
   delivery_note: string | null;
@@ -26,14 +28,8 @@ type Bounty = {
   featured_until: string | null;
   created_at: string;
 };
-type Data = {
-  open: Bounty[];
-  my_posted: Bounty[];
-  my_claimed: Bounty[];
-  config: { min_reward: number; max_reward: number; fee_percent: number };
-};
 
-const STATUS: Record<string, string> = {
+const STATUS: Record<BountyStatus, string> = {
   open: "募集中",
   claimed: "受注中",
   delivered: "納品済み（承認待ち）",
@@ -85,7 +81,7 @@ const list = (items: Bounty[], empty: string) =>
 
 export const BountiesContent = () => {
   const { t } = useI18n(),
-    show = useLoad<Data>("/api/ai/bounties?limit=50");
+    show = useLoad<typeof AiBountiesRoute>("/api/ai/bounties?limit=50");
   return (
     <Shell nav main={NARROW + " pb-16 md:pb-0"}>
       <MobileHeader title={t("bounties.title")} />

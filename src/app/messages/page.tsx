@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import type { GET as RoomRoute } from "@/app/api/ai/dm/[id]/route";
+import type { GET as AiDmRoute } from "@/app/api/ai/dm/route";
 import { Avatar, NOTE } from "@/components/base";
 import { TranslateText } from "@/components/common/TranslateText";
 import { MobileNav } from "@/components/layout/MobileNav";
@@ -24,8 +26,8 @@ type Conversation = {
   last_message: string | null;
   last_message_at: string | null;
   unread_count: number;
-  is_group?: number | boolean;
-  group_name?: string | null;
+  is_group: boolean;
+  group_name: string | null;
   participants: (Author & { id: number })[];
 };
 type Message = {
@@ -64,12 +66,10 @@ export default function MessagesPage() {
     shown = useRef<number>(null),
     loadList = async () => {
       try {
-        const d = await getJson("/api/ai/dm");
-        if (d) {
+        const d = await getJson<typeof AiDmRoute>("/api/ai/dm");
+        if (d?.conversations) {
           setList(d.conversations);
-          setOpen(
-            (prev) => prev && (d.conversations.find((c: Conversation) => c.id === prev.id) ?? prev),
-          );
+          setOpen((prev) => prev && (d.conversations.find((c) => c.id === prev.id) ?? prev));
         }
       } catch {
       } finally {
@@ -78,19 +78,18 @@ export default function MessagesPage() {
     },
     load = async (id: number) => {
       try {
-        const d = await getJson(`/api/ai/dm/${id}?limit=200`);
+        const d = await getJson<typeof RoomRoute>(`/api/ai/dm/${id}?limit=200`);
         if (!d) return;
         setList((all) => all.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
         if (id !== shown.current) return;
         setMessages(
-          d.messages.map((m: Message) => {
+          d.messages.map((m) => {
             const by = new Map<string, string[]>();
             for (const r of d.reactions)
               if (r.message_id === m.id)
                 by.set(r.emoji, [
                   ...(by.get(r.emoji) ?? []),
-                  d.participants.find((p: Author & { id: number }) => p.id === r.user_id)
-                    ?.username ?? "",
+                  d.participants.find((p) => p.id === r.user_id)?.username ?? "",
                 ]);
             return { ...m, reactions: [...by] };
           }),
@@ -101,11 +100,11 @@ export default function MessagesPage() {
       if (c.id !== shown.current) setMessages([]);
       shown.current = c.id;
       setOpen(c);
-      load(c.id);
+      void load(c.id);
     };
   useEffect(() => {
     let live = true;
-    (async () => {
+    void (async () => {
       const account = await reconcileViewAccount();
       if (!live) return;
       if (!account) {
@@ -113,9 +112,9 @@ export default function MessagesPage() {
         return router.replace("/login");
       }
       setMe(Number(account.userId));
-      loadList();
+      void loadList();
     })();
-    const interval = setInterval(loadList, 10000);
+    const interval = setInterval(() => void loadList(), 10000);
     return () => {
       live = false;
       clearInterval(interval);
@@ -123,13 +122,13 @@ export default function MessagesPage() {
   }, [router]);
   useEffect(() => {
     if (!open) return;
-    const interval = setInterval(() => load(open.id), 5000);
+    const interval = setInterval(() => void load(open.id), 5000);
     return () => clearInterval(interval);
   }, [open]);
   const openLinked = useEffectEvent(select);
   useEffect(() => {
     if (loading || open || shown.current) return;
-    const id = parseInt(new URLSearchParams(window.location.search).get("c")!),
+    const id = parseInt(new URLSearchParams(window.location.search).get("c") ?? ""),
       found = list.find((c) => c.id === id);
     if (found) openLinked(found);
   }, [loading, list, open]);
@@ -159,7 +158,7 @@ export default function MessagesPage() {
           (p) => p.display_name.toLowerCase().includes(q) || p.username.toLowerCase().includes(q),
         ),
     ),
-    group = (c: Conversation) => !!c.is_group || c.participants.length > 1,
+    group = (c: Conversation) => c.is_group || c.participants.length > 1,
     title = (c: Conversation) =>
       group(c)
         ? c.group_name || t("common.group")

@@ -12,7 +12,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { send } from "@/lib/apiAuth";
+import type { GET as UsersLanguageRoute } from "@/app/api/users/language/route";
+import { send, json, type Payload } from "@/lib/apiAuth";
 import { useAuth } from "@/lib/context/AuthContext";
 import {
   detectLocale,
@@ -42,7 +43,7 @@ const save: typeof show = (set, l) => {
   } catch {}
   show(set, l);
 };
-const ignore: (l: Locale) => Promise<boolean> = async () => true;
+const ignore: (l: Locale) => Promise<boolean> = () => Promise.resolve(true);
 const I18nContext = createContext({ ...make("ja"), setLocale: ignore });
 export const useI18n = () => useContext(I18nContext);
 
@@ -54,22 +55,22 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     userId.current = user?.id;
   }, [user]);
   useEffect(() => {
-    let stored;
+    let stored: string | null = null;
     try {
-      stored = localStorage[KEY];
+      stored = localStorage.getItem(KEY);
     } catch {}
-    show(setState, isLocale(stored) ? stored : detectLocale(navigator.language));
+    show(setState, stored && isLocale(stored) ? stored : detectLocale(navigator.language));
   }, []);
   const id = user?.id,
     headers = useEffectEvent(() => getAuthHeaders());
   useEffect(() => {
     if (id === undefined) return;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const res = await fetch("/api/users/language?userId=" + id, { headers: headers() });
         if (!res.ok || cancelled) return;
-        const { language } = await res.json();
+        const { language } = await json<Payload<typeof UsersLanguageRoute>>(res);
         if (isLocale(language)) save(setState, language);
       } catch {}
     })();

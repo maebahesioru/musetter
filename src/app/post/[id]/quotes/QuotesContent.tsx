@@ -4,6 +4,8 @@ import { Check, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import type { GET as PostsQuotesRoute } from "@/app/api/posts/[id]/quotes/route";
+import type { GET as PostsRetweetUsersRoute } from "@/app/api/posts/[id]/retweet/users/route";
 import { Avatar, Back, NOTE, useOutside } from "@/components/base";
 import { card } from "@/components/PostCard";
 import { Shell, STICKY } from "@/components/Shell";
@@ -24,19 +26,27 @@ export default function QuotesPage({ id }: { id: string }) {
     quoted = tab === "引用";
   useEffect(() => {
     let live = true;
-    (async () => {
+    void (async () => {
       setLoading(true);
-      let list;
+      let found: Post[] | null = null,
+        reposters: User[] | null = null;
       try {
-        const { userId } = localStorage;
-        list = await getJson(
-          `/api/posts/${id}/${quoted ? "quotes" : "retweet/users"}?${quoted && userId ? `userId=${userId}&` : ""}sort=${sort}`,
-        );
+        const { userId } = localStorage,
+          api = "/api/posts/" + id;
+        if (quoted)
+          found = await getJson<typeof PostsQuotesRoute>(
+            `${api}/quotes?${userId ? `userId=${userId}&` : ""}sort=${sort}`,
+          );
+        else
+          reposters = await getJson<typeof PostsRetweetUsersRoute>(
+            `${api}/retweet/users?sort=${sort}`,
+          );
       } catch (error) {
         console.error("Failed to fetch data:", error);
       }
       if (!live) return;
-      (quoted ? setQuotes : setUsers)(list ?? []);
+      if (quoted) setQuotes(found ?? []);
+      else setUsers(reposters ?? []);
       setLoading(false);
     })();
     return () => {
@@ -65,10 +75,12 @@ export default function QuotesPage({ id }: { id: string }) {
                 <div className="px-4 py-2 text-sm font-bold text-muted-foreground">
                   エンゲージメントを並べ替え
                 </div>
-                {[
-                  ["relevant", "話題のポスト"],
-                  ["latest", "最新"],
-                ].map(([k, label]) => (
+                {(
+                  [
+                    ["relevant", "話題のポスト"],
+                    ["latest", "最新"],
+                  ] as const
+                ).map(([k, label]) => (
                   <button
                     key={k}
                     type="button"

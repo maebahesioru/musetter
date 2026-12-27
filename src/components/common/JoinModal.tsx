@@ -19,7 +19,7 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
   if (!isOpen) return null;
   const login = () => {
     if (issued)
-      view.login(issued.token, {
+      void view.login(issued.token, {
         userId: issued.user.id,
         username: issued.user.username,
         displayName: issued.user.display_name,

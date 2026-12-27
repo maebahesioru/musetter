@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, NOTE } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, PAD, Shell } from "@/components/Shell";
+import { json, type Payload, type Route } from "@/lib/apiAuth";
 import type { Author } from "@/lib/contentTypes";
 import { useI18n } from "@/lib/context/I18nContext";
 import { parseDbDate } from "@/lib/utils/date";
@@ -63,7 +64,8 @@ export const RomNote = ({ children }: { children?: ReactNode }) => {
     </p>
   );
 };
-export const useRom = <T,>(url: string | null) => {
+export const useRom = <R extends Route>(url: string | null) => {
+  type T = Payload<R>;
   const { t } = useI18n(),
     [{ data, loading, denied }, setState] = useState<{
       data?: T;
@@ -77,8 +79,8 @@ export const useRom = <T,>(url: string | null) => {
       try {
         const res = await fetch(url, { credentials: "same-origin" }),
           refused = res.status === 401 || res.status === 403;
-        if (!res.ok && !refused) throw 0;
-        const next = refused ? { denied: true } : { data: await res.json() };
+        if (!res.ok && !refused) throw new Error("HTTP " + res.status);
+        const next = refused ? { denied: true } : { data: await json<T>(res) };
         if (live) setState(next);
       } catch {
         if (!live) return;
@@ -87,7 +89,7 @@ export const useRom = <T,>(url: string | null) => {
         if (live) return load(n + 1);
       }
     };
-    load(1);
+    void load(1);
     return () => {
       live = false;
     };

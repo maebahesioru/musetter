@@ -11,7 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 
-type Toast = { id: number; message: string; ok?: boolean };
+type Toast = { id: number; message: string; ok?: boolean | undefined };
 const ToastContext = createContext<(message: string, ok?: boolean) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 

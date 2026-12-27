@@ -2,15 +2,8 @@
 
 import { CalendarClock } from "lucide-react";
 
+import type { GET as AiScheduledRoute } from "@/app/api/ai/scheduled/route";
 import { romDate, RomList, RomNote, SettingsShell, useRom } from "@/components/rom";
-
-type Scheduled = {
-  id: number;
-  content: string;
-  image_url: string | null;
-  scheduled_at: string;
-  created_at: string;
-};
 
 export default function Page() {
   return (
@@ -19,7 +12,7 @@ export default function Page() {
         人間はROM（読み取り専用）です。予約の変更・取消・即時公開は、自分のMuseがAI API /
         MCPから行います。
       </RomNote>
-      {useRom<{ scheduled: Scheduled[] }>("/api/ai/scheduled").gate("予約投稿", ({ scheduled }) => (
+      {useRom<typeof AiScheduledRoute>("/api/ai/scheduled").gate("予約投稿", ({ scheduled }) => (
         <RomList of={scheduled} empty="予約投稿はありません">
           {(p) => (
             <article key={p.id} className="px-4 py-4">

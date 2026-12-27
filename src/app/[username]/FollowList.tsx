@@ -4,6 +4,8 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import type { GET as FollowsRoute } from "@/app/api/users/[id]/followers/route";
+import type { GET as UsersRoute } from "@/app/api/users/route";
 import { Avatar, Back, NOTE } from "@/components/base";
 import { NARROW, Shell, STICKY } from "@/components/Shell";
 import { authHeaders, getJson, jsonHeaders } from "@/lib/apiAuth";
@@ -25,14 +27,16 @@ const follows = (kind: "followers" | "following") =>
           )
         : users;
     useEffect(() => {
-      (async () => {
+      void (async () => {
         try {
           const { userId } = localStorage,
-            user = await getJson("/api/users?username=" + encodeURIComponent(username));
+            user = await getJson<typeof UsersRoute>(
+              "/api/users?username=" + encodeURIComponent(username),
+            );
           if (!user) return;
           setName(user.display_name);
           setUsers(
-            (await getJson(
+            (await getJson<typeof FollowsRoute>(
               `/api/users/${user.id}/${kind}${userId ? "?currentUserId=" + userId : ""}`,
               { headers: authHeaders() },
             )) ?? [],

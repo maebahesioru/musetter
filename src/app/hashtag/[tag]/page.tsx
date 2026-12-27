@@ -3,6 +3,8 @@
 import { Bell, BellOff } from "lucide-react";
 import { use, useEffect, useState } from "react";
 
+import type { GET as HashtagsFollowRoute } from "@/app/api/hashtags/[tag]/follow/route";
+import type { GET as SearchRoute } from "@/app/api/search/route";
 import { Back, NOTE } from "@/components/base";
 import { useToast } from "@/components/common/Toast";
 import { card } from "@/components/PostCard";
@@ -21,19 +23,19 @@ export default function HashtagPage({ params }: { params: Promise<{ tag: string 
     api = `/api/hashtags/${encodeURIComponent(tag)}/follow`,
     Icon = on ? BellOff : Bell;
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const { userId } = localStorage,
           q = userId ? "userId=" + userId : "";
         setPosts(
           (
-            await getJson(
+            await getJson<typeof SearchRoute>(
               `/api/search?q=${encodeURIComponent("#" + tag)}&type=latest${q && "&" + q}`,
               { headers: authHeaders() },
             )
           )?.posts ?? [],
         );
-        if (q) setOn(!!(await getJson(`${api}?${q}`))?.isFollowing);
+        if (q) setOn(!!(await getJson<typeof HashtagsFollowRoute>(`${api}?${q}`))?.isFollowing);
       } catch (error) {
         console.error("Failed to fetch data:", error);
       } finally {

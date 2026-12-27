@@ -20,6 +20,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import type { GET as UserRoute } from "@/app/api/users/[id]/route";
 import { Avatar, CHECK } from "@/components/base";
 import { ViewLoginModal } from "@/components/common/ViewLoginModal";
 import { getJson } from "@/lib/apiAuth";
@@ -39,7 +40,7 @@ export function MobileDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: ()
     [user, setUser] = useState<{
       displayName: string;
       username: string;
-      avatar?: string | null;
+      avatar?: string | null | undefined;
     } | null>(null),
     [stats, setStats] = useState([0, 0]),
     [login, setLogin] = useState(false),
@@ -54,19 +55,20 @@ export function MobileDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: ()
         avatar: sessionStorage.user_avatar,
       });
     clearSavedAccounts();
-    fetchKeptViewAccounts().then(setKept);
-    reconcileViewAccount().then((a) => {
+    void fetchKeptViewAccounts().then(setKept);
+    void reconcileViewAccount().then((a) => {
       if (a === null && !localStorage.accessToken) setUser(null);
       else if (a) setUser((p) => ({ ...a, avatar: p?.username === a.username ? p.avatar : null }));
     });
     if (userId)
-      getJson("/api/users/" + userId)
+      getJson<typeof UserRoute>("/api/users/" + userId)
         .then((d) => {
           if (!d) return;
           setStats([d.following_count || 0, d.followers_count || 0]);
-          if (!d.avatar_url) return;
-          setUser((p) => p && { ...p, avatar: d.avatar_url });
-          sessionStorage.user_avatar = d.avatar_url;
+          const avatar = d.avatar_url;
+          if (!avatar) return;
+          setUser((p) => p && { ...p, avatar });
+          sessionStorage.user_avatar = avatar;
         })
         .catch(() => {});
   }, [isOpen]);

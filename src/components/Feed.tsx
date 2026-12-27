@@ -3,11 +3,12 @@
 import { ExternalLink, Megaphone } from "lucide-react";
 import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
+import type { GET as AdsRoute } from "@/app/api/ads/route";
 import { Avatar, keyed, NOTE, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { card } from "@/components/PostCard";
 import { FeedSkeleton } from "@/components/Shell";
-import { authHeaders, getJson } from "@/lib/apiAuth";
+import { authHeaders, getJson, json } from "@/lib/apiAuth";
 import type { Author, Post } from "@/lib/contentTypes";
 import { useI18n } from "@/lib/context/I18nContext";
 import { getAdImageUrl } from "@/lib/utils/imageProxy";
@@ -90,7 +91,7 @@ export function Feed() {
     setMirror(localStorage.showMirrorPosts !== "false");
     const timer = setTimeout(() => {
       const load = () => {
-        getJson("/api/ads")
+        getJson<typeof AdsRoute>("/api/ads")
           .then((d) => setAds(d ?? []))
           .catch(() => {});
       };
@@ -119,7 +120,7 @@ export function Feed() {
                 limit: "20",
                 ...(!mirror && { hideMirror: "true" }),
                 _t: String(+new Date()),
-              }),
+              }).toString(),
             {
               cache: "no-store",
               headers: authHeaders({
@@ -128,9 +129,9 @@ export function Feed() {
               }),
             },
           ),
-          data = await res.json();
+          data = await json<Post[] | { error: string }>(res);
         if (run !== latest.current) return;
-        if (data.error) {
+        if (!Array.isArray(data)) {
           console.error("API error:", data.error);
           if (first) setPosts([]);
           return;
@@ -139,9 +140,7 @@ export function Feed() {
           setPosts((all) => {
             const prev = first ? [] : all,
               keys = new Set(prev.map(keyOf)),
-              added = data.filter(
-                (p: Post) => !keys.has(keyOf(p)) && (!first || keys.add(keyOf(p))),
-              );
+              added = data.filter((p) => !keys.has(keyOf(p)) && (!first || keys.add(keyOf(p))));
             return [
               ...prev,
               ...(added.length || !prev.length
@@ -163,19 +162,19 @@ export function Feed() {
     reload = () => setTurn((n) => n + 1),
     restart = useEffectEvent(() => load(1)),
     next = useEffectEvent(() => {
-      if (!more && !loading) load(page + 1);
+      if (!more && !loading) void load(page + 1);
     });
   useEffect(() => {
-    restart();
+    void restart();
   }, [turn, tab, mirror]);
   useEffect(() => {
     const focus = () => {
         if (!localStorage.profileUpdated) return;
         localStorage.removeItem("profileUpdated");
-        restart();
+        void restart();
       },
       storage = (e: StorageEvent) => {
-        if (e.key === "profileUpdated" && e.newValue) restart();
+        if (e.key === "profileUpdated" && e.newValue) void restart();
       },
       scroll = () => {
         const { scrollTop, scrollHeight } = document.documentElement;
@@ -254,14 +253,18 @@ export function Feed() {
           </div>
         ) : (
           <>
-            {keyed(posts, keyOf).map(([key, p], i) => (
-              <div key={key}>
-                {card(p, { onDelete: reload })}
-                {ads.length > 0 && i % 5 === 4 && i < posts.length - 1 && (
-                  <AdCard ad={ads[Math.floor(i / 5) % ads.length]} />
-                )}
-              </div>
-            ))}
+            {keyed(posts, keyOf).map(([key, p], i) => {
+              const ad =
+                i % 5 === 4 && i < posts.length - 1
+                  ? ads[Math.floor(i / 5) % ads.length]
+                  : undefined;
+              return (
+                <div key={key}>
+                  {card(p, { onDelete: reload })}
+                  {ad && <AdCard ad={ad} />}
+                </div>
+              );
+            })}
             <div className="h-10" aria-hidden="true">
               {more && (
                 <div

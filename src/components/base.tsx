@@ -17,7 +17,7 @@ export const keyed = <T,>(items: readonly T[], keyOf: (x: T) => unknown) => {
     const id = keyOf(x),
       n = (seen.get(id) ?? 0) + 1;
     seen.set(id, n);
-    return [`${id}#${n}`, x] as const;
+    return [`${String(id)}#${n}`, x] as const;
   });
 };
 
@@ -27,7 +27,7 @@ export const Avatar = ({
   c = "h-10 w-10 rounded-full object-cover",
   go,
 }: {
-  src?: string | null;
+  src?: string | null | undefined;
   alt?: string;
   c?: string;
   go?: string;
@@ -54,7 +54,7 @@ export const useOutside = (open: boolean, setOpen: (open: boolean) => void) => {
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (e.target instanceof Node && ref.current?.contains(e.target) === false) setOpen(false);
     };
     document.addEventListener("mousedown", down);
     return () => document.removeEventListener("mousedown", down);

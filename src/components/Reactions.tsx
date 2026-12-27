@@ -18,15 +18,19 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import type { GET as BookmarksFoldersRoute } from "@/app/api/bookmarks/folders/route";
+import type { GET as UsersSearchRoute } from "@/app/api/users/search/route";
 import { Avatar, ITEM, stop, useOutside } from "@/components/base";
-import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
+import { authHeaders, getJson, jsonHeaders, send, json } from "@/lib/apiAuth";
 import { copyToClipboard } from "@/lib/clipboard";
 import type { Author } from "@/lib/contentTypes";
+import { detached } from "@/lib/detached";
 import { ago, formatCount } from "@/lib/utils/format";
 
 export type Reaction = "like" | "dislike" | "retweet" | "bookmark";
-export type Reactions = Record<"likes_count" | "dislikes_count" | "retweets_count", number> &
-  Partial<Record<"isLiked" | "isDisliked" | "isRetweeted" | "isBookmarked", boolean>>;
+export type Reactions = Record<"likes_count" | "retweets_count", number> & {
+  dislikes_count?: number;
+} & Partial<Record<"isLiked" | "isDisliked" | "isRetweeted" | "isBookmarked", boolean>>;
 export const FLAG = {
   like: "isLiked",
   dislike: "isDisliked",
@@ -42,10 +46,10 @@ export const updateReaction = <T extends Reactions>(x: T, k: Reaction, on: boole
   return {
     ...x,
     [FLAG[k]]: on,
-    [k + "s_count"]: x[`${k}s_count`] + n,
+    [k + "s_count"]: (x[`${k}s_count`] ?? 0) + n,
     ...(clear && {
       [FLAG[other]]: false,
-      [other + "s_count"]: Math.max(0, x[`${other}s_count`] - 1),
+      [other + "s_count"]: Math.max(0, (x[`${other}s_count`] ?? 0) - 1),
     }),
   };
 };
@@ -61,6 +65,7 @@ export const Byline = ({ p }: { p: Author & { created_at: string } }) => (
 
 type User = Author & { id: number };
 type Folder = { id: number; name: string; bookmark_count: number };
+class Refused extends Error {}
 function Share({
   big,
   postId,
@@ -70,7 +75,7 @@ function Share({
   big?: boolean;
   postId: number;
   text: string;
-  path?: string;
+  path?: string | undefined;
 }) {
   const [open, setOpen] = useState(false),
     [mode, setMode] = useState<"dm" | "folder" | null>(null),
@@ -86,16 +91,22 @@ function Share({
     // oxlint-disable-next-line react/set-state-in-effect
     if (!q) return setUsers([]);
     let live = true;
-    const timer = setTimeout(async () => {
-      try {
-        const d = await getJson(`/api/users/search?q=${encodeURIComponent(q)}&limit=8`, {
-          headers: authHeaders(),
-        });
-        if (live && d) setUsers(d);
-      } catch (e) {
-        console.error("Failed to search users:", e);
-      }
-    }, 300);
+    const timer = setTimeout(
+      detached(async () => {
+        try {
+          const d = await getJson<typeof UsersSearchRoute>(
+            `/api/users/search?q=${encodeURIComponent(q)}&limit=8`,
+            {
+              headers: authHeaders(),
+            },
+          );
+          if (live && d) setUsers(d);
+        } catch (e) {
+          console.error("Failed to search users:", e);
+        }
+      }),
+      300,
+    );
     return () => {
       live = false;
       clearTimeout(timer);
@@ -103,11 +114,16 @@ function Share({
   }, [mode, query]);
   useEffect(() => {
     if (mode === "folder" && localStorage.userId)
-      getJson("/api/bookmarks/folders?userId=" + localStorage.userId, { headers: authHeaders() })
+      getJson<typeof BookmarksFoldersRoute>(
+        "/api/bookmarks/folders?userId=" + localStorage.userId,
+        {
+          headers: authHeaders(),
+        },
+      )
         .then((d) => {
           if (d) setFolders(d);
         })
-        .catch((e) => console.error("Failed to fetch folders:", e));
+        .catch((e: unknown) => console.error("Failed to fetch folders:", e));
   }, [mode]);
   const go = (next: typeof mode) => {
       setMode(next);
@@ -129,7 +145,7 @@ function Share({
         go(null);
         alert(done);
       } catch (e) {
-        if (typeof e === "string") return setError(e);
+        if (e instanceof Refused) return setError(e.message);
         console.error(log, e);
         setError(failed);
       } finally {
@@ -138,27 +154,27 @@ function Share({
     },
     call = async (to: string, body: unknown, failed: string, method?: string) => {
       const res = await send(to, body, method, jsonHeaders()),
-        data = await res.json().catch(() => ({}));
-      if (!res.ok) throw data.error || failed;
+        data = await json<{ error?: string; conversationId?: number }>(res).catch(() => null);
+      if (!res.ok) throw new Refused(data?.error || failed);
       return data;
     },
     sendDM = (u: User) => {
-      const userId = parseInt(localStorage.userId),
+      const userId = Number(localStorage.userId),
         failed = "メッセージの送信に失敗しました";
       if (!userId) return setError("ログインが必要です");
-      attempt(failed, "Failed to send DM:", async () => {
-        const { conversationId } = await call(
+      void attempt(failed, "Failed to send DM:", async () => {
+        const created = await call(
           "/api/messages",
           { userId, participantId: u.id },
           "会話の作成に失敗しました",
         );
-        await call("/api/messages/" + conversationId, { userId, content: url() }, failed);
+        await call(`/api/messages/${created?.conversationId}`, { userId, content: url() }, failed);
         return u.display_name + " さんにポストを送信しました";
       });
     },
     file = (folderId: number | null) => {
       const failed = "フォルダへの追加に失敗しました";
-      attempt(failed, "Failed to add bookmark to folder:", async () => {
+      void attempt(failed, "Failed to add bookmark to folder:", async () => {
         await call(`/api/posts/${postId}/bookmark/folder`, { folderId }, failed, "PATCH");
         return folderId === null ? "フォルダから外しました" : "フォルダに追加しました";
       });
@@ -388,7 +404,7 @@ function Toggle({
   k: Reaction;
   x: Reactions;
   big?: boolean;
-  kana?: boolean;
+  kana?: boolean | undefined;
   tint?: string;
   onClick: (e: React.MouseEvent) => void;
 }) {
@@ -397,7 +413,7 @@ function Toggle({
     label = kana ? "ﾀﾀﾅｲ" : name,
     tone = on ? color : "text-muted-foreground " + hover,
     mark = k === "bookmark",
-    n = k !== "bookmark" ? x[`${k}s_count`] : 0,
+    n = k !== "bookmark" ? (x[`${k}s_count`] ?? 0) : 0,
     icon = (
       <Icon
         className={
@@ -455,7 +471,7 @@ export function ReactionBar({ x, postId, parent, react, reply }: Bar) {
         <div className="rounded-full p-2 group-hover:bg-primary/10">
           <MessageCircle className="h-[18px] w-[18px]" />
         </div>
-        {parent && <span className="text-[13px]">{formatCount(x.comments_count!)}</span>}
+        {parent && <span className="text-[13px]">{formatCount(x.comments_count ?? 0)}</span>}
       </button>
       <div className="relative flex-1" ref={ref} onClick={stop}>
         <Toggle
@@ -509,7 +525,13 @@ export function ReactionBar({ x, postId, parent, react, reply }: Bar) {
     </div>
   );
 }
-export function BigReactionBar({ x, postId, react, reply, remove }: Bar & { remove?: () => void }) {
+export function BigReactionBar({
+  x,
+  postId,
+  react,
+  reply,
+  remove,
+}: Bar & { remove?: (() => void) | undefined }) {
   const [menu, setMenu] = useState(false),
     icon = "h-[22px] w-[22px]",
     hit = (k: Reaction) => () => react(k);

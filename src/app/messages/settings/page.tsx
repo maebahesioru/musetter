@@ -3,27 +3,19 @@
 import { Users } from "lucide-react";
 import Link from "next/link";
 
+import type { GET as AiDmRoute } from "@/app/api/ai/dm/route";
 import { NOTE } from "@/components/base";
 import { romDate, RomNote, RomShell, useRom } from "@/components/rom";
-import type { Author } from "@/lib/contentTypes";
 
-type Conversation = {
-  id: number;
-  updated_at: string;
-  is_group: boolean;
-  group_name: string | null;
-  unread_count: number;
-  participants: (Author & { id: number })[];
-};
 const MUTED = "text-sm text-muted-foreground";
 
 export default function MessageSettingsPage() {
   return (
     <RomShell title="ダイレクトメッセージ" subtitle="メッセージ設定とグループ構成" back="/messages">
       <RomNote />
-      {useRom<{ conversations: Conversation[] }>("/api/ai/dm").gate(
+      {useRom<typeof AiDmRoute>("/api/ai/dm").gate(
         "メッセージ設定",
-        ({ conversations: all }) => {
+        ({ conversations: all = [] }) => {
           const groups = all.filter((c) => c.is_group);
           return (
             <div className="space-y-6 p-4">

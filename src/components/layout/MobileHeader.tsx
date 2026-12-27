@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import type { GET as UserRoute } from "@/app/api/users/[id]/route";
 import { getJson } from "@/lib/apiAuth";
 
 import { MobileDrawer } from "./MobileDrawer";
@@ -15,7 +16,7 @@ export function MobileHeader({ title }: { title?: string }) {
     // oxlint-disable-next-line react/set-state-in-effect
     if (cached) setAvatar(cached);
     else if (userId)
-      getJson("/api/users/" + userId)
+      getJson<typeof UserRoute>("/api/users/" + userId)
         .then((d) => {
           if (d?.avatar_url) setAvatar((sessionStorage.user_avatar = d.avatar_url));
         })

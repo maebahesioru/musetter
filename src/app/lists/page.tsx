@@ -4,10 +4,11 @@ import { ListPlus, Lock, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import type { GET as ListsRoute } from "@/app/api/lists/route";
 import { Avatar, Back, NOTE } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, PAD, Shell, STICKY } from "@/components/Shell";
-import { getJson } from "@/lib/apiAuth";
+import { getJson, json } from "@/lib/apiAuth";
 import type { Author } from "@/lib/contentTypes";
 
 type List = Author & {
@@ -31,7 +32,7 @@ const row = (l: List, mine: boolean) => (
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-1">
         <span className="font-bold">{l.name}</span>
-        {mine && !!l.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
+        {mine && l.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
         <span className="text-muted-foreground text-sm">· {l.member_count}人のメンバー</span>
       </div>
       <div className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -58,15 +59,15 @@ export default function ListsPage() {
     [shown, setShown] = useState(3),
     hits = mine.filter((l) => l.name.toLowerCase().includes(query.toLowerCase()));
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const [a, b] = await Promise.all([fetch("/api/ai/lists?mine=1"), fetch("/api/ai/lists")]);
         if (a.ok && b.ok) {
-          const own: List[] = (await a.json()).lists,
-            all: List[] = (await b.json()).lists;
+          const own: List[] = (await json<{ lists: List[] }>(a)).lists,
+            all: List[] = (await json<{ lists: List[] }>(b)).lists;
           setMine(own);
           setOthers(all.filter((l) => !l.is_private && !own.some((m) => m.id === l.id)));
-        } else setOthers((await getJson("/api/lists?type=discover")) ?? []);
+        } else setOthers((await getJson<typeof ListsRoute>("/api/lists?type=discover")) ?? []);
       } catch (error) {
         console.error("Failed to fetch lists:", error);
       } finally {

@@ -10,6 +10,7 @@ import SearchContent from "@/app/search/SearchContent";
 import { Feed } from "@/components/Feed";
 import { useRom } from "@/components/rom";
 import { PollDisplay } from "@/components/text";
+import type { Answer } from "@/lib/route";
 
 vi.mock("next/navigation", () => {
   const router = { push: () => {}, replace: () => {}, back: () => {} };
@@ -38,10 +39,10 @@ const show = (node: ReactNode) => act(async () => root.render(node));
 const asked = (part: string) => pending.some((p) => p.url.includes(part));
 const answer = (part: string, body: unknown, status = 200) => {
   const i = pending.findIndex((p) => p.url.includes(part));
-  if (i < 0) throw new Error(`${part} は待っていません: ${pending.map((p) => p.url)}`);
-  const [{ resolve }] = pending.splice(i, 1);
+  if (i < 0) throw new Error(`${part} は待っていません: ${pending.map((p) => p.url).join()}`);
+  const [sent] = pending.splice(i, 1);
   return act(async () =>
-    resolve({ ok: status < 400, status, json: async () => structuredClone(body) }),
+    sent?.resolve({ ok: status < 400, status, json: async () => structuredClone(body) }),
   );
 };
 const click = (text: string, tag = "button") =>
@@ -133,7 +134,7 @@ test("リンクから開いた会話も、戻るボタンで閉じられる", as
   });
   const back = () => page.querySelector<HTMLElement>("[aria-label=戻る]");
   expect(back()).not.toBeNull();
-  await act(async () => back()!.click());
+  await act(async () => back()?.click());
   expect(back()).toBeNull();
 });
 
@@ -165,7 +166,7 @@ describe("タイムライン", () => {
     await answer(FOLLOWING, posts("フォロー中"));
     await answer("page=2", posts("おすすめ", 21, 40));
     expect(texts()).toHaveLength(20);
-    expect(texts().every((x) => x!.startsWith("フォロー中"))).toBe(true);
+    expect(texts().every((x) => x?.startsWith("フォロー中"))).toBe(true);
   });
   test("投稿を消して読み直したら、続きは 2 ページ目から読む", async () => {
     await show(<Feed />);
@@ -235,7 +236,7 @@ describe("ブックマーク", () => {
   });
   test("前のフォルダの続きが混ざらない", async () => {
     await answer(ALL, list("すべて"));
-    await act(async () => reach[0]());
+    await act(async () => reach[0]?.());
     await click("仕事");
     await answer(FOLDER, list("仕事", 1, 1));
     await answer("offset=20", list("すべて", 21, 40));
@@ -244,12 +245,12 @@ describe("ブックマーク", () => {
   test("続きを読めなかったら、間を空けて同じところから読み直す", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     await answer(ALL, list("すべて"));
-    await act(async () => reach[0]());
+    await act(async () => reach[0]?.());
     await answer("offset=20", {}, 500);
-    await act(async () => reach[0]());
+    await act(async () => reach[0]?.());
     expect(asked("offset=")).toBe(false);
     await act(async () => void vi.advanceTimersByTime(3000));
-    await act(async () => reach[0]());
+    await act(async () => reach[0]?.());
     await answer("offset=20", list("すべて", 21, 30));
     expect(texts()).toHaveLength(30);
   });
@@ -263,7 +264,7 @@ describe("ブックマーク", () => {
 
 describe("useRom", () => {
   const Rom = () => {
-    const { data, denied } = useRom<{ name: string }>("/api/rom");
+    const { data, denied } = useRom<() => Promise<Answer<{ name: string }>>>("/api/rom");
     return <p>{denied ? "ログインが必要" : (data?.name ?? "なし")}</p>;
   };
   const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));

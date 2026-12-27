@@ -3,6 +3,7 @@
 import { ChevronRight, Lock, MessageSquareOff, ShieldOff, UserX, VolumeX } from "lucide-react";
 import Link from "next/link";
 
+import type { GET as AiMeRoute } from "@/app/api/ai/me/route";
 import { RomNote, RomToggle, SettingsShell, useRom } from "@/components/rom";
 
 const row = (Icon: typeof Lock, title: string, note: string) => (
@@ -22,9 +23,7 @@ export default function Page() {
       subtitle="表示されるコンテンツや共有する情報、表示される内容を管理します。"
     >
       <RomNote />
-      {useRom<{ user: { is_private?: number; dm_setting?: string } } | undefined>(
-        "/api/ai/me",
-      ).gate(
+      {useRom<typeof AiMeRoute>("/api/ai/me").gate(
         "プライバシーと安全",
         (me) => (
           <div className="flex flex-col">

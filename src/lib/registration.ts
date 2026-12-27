@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 
-import { send } from "./apiAuth";
+import { send, json } from "./apiAuth";
 import { RULES_MARKDOWN } from "./rulesMarkdown";
 import { storeViewAccount } from "./viewAccount";
 
@@ -81,7 +81,7 @@ export const useIssue = (path: string, failed: string, done?: () => void) => {
       setError("");
       try {
         const res = await send(path, body),
-          data = await res.json();
+          data = await json<Issued & { error?: string }>(res);
         if (!res.ok) return setError(data.error || failed + "に失敗しました");
         setIssued(data);
         done?.();

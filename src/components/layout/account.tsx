@@ -21,7 +21,7 @@ export const Kept = ({
       type="button"
       onClick={() => {
         before?.();
-        switchViewAccount(a.userId);
+        void switchViewAccount(a.userId);
       }}
       className={"w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 " + c}
     >

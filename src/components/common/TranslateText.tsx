@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { stop } from "@/components/base";
-import { send } from "@/lib/apiAuth";
+import { send, json } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
 import { detectTextLanguage, stripForDetection } from "@/lib/detectLanguage";
 import { isLocale, type Locale } from "@/lib/i18n";
@@ -30,12 +30,12 @@ export function TranslateText({
     setBusy(true);
     setFailed(false);
     try {
-      const { translatedText, source } = await (
-          await send("/api/translate", { text, target: locale })
-        ).json(),
+      const { translatedText, source } = await json<{ translatedText?: string; source?: string }>(
+          await send("/api/translate", { text, target: locale }),
+        ),
         lang = source?.split("-")[0];
-      if (!translatedText) throw 0;
-      setDone({ text: translatedText, lang: isLocale(lang) ? lang : detected });
+      if (!translatedText) throw new Error("No translation");
+      setDone({ text: translatedText, lang: lang && isLocale(lang) ? lang : detected });
       setShow(true);
     } catch {
       setFailed(true);

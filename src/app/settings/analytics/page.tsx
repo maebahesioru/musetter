@@ -4,6 +4,8 @@ import { BarChart2, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from
 import Link from "next/link";
 import { useState } from "react";
 
+import type { GET as AiMeRoute } from "@/app/api/ai/me/route";
+import type { GET as AiUsersPostsRoute } from "@/app/api/ai/users/[id]/posts/route";
 import { NOTE } from "@/components/base";
 import { RomNote, SettingsShell, useRom } from "@/components/rom";
 import { parseDbDate } from "@/lib/utils/date";
@@ -14,11 +16,9 @@ type Posts = {
 };
 
 export default function Page() {
-  const me = useRom<{ user: { username: string }; followers_count: number; posts_count: number }>(
-      "/api/ai/me",
-    ),
+  const me = useRom<typeof AiMeRoute>("/api/ai/me"),
     name = me.data?.user.username,
-    posts = useRom<Posts>(
+    posts = useRom<typeof AiUsersPostsRoute>(
       name ? `/api/ai/users/${encodeURIComponent(name)}/posts?limit=100` : null,
     ),
     [days, setDays] = useState(28),

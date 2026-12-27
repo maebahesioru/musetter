@@ -5,18 +5,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import type { GET as SearchHistoryRoute } from "@/app/api/search/history/route";
+import type { GET as SearchRoute } from "@/app/api/search/route";
 import { Avatar, Back, NOTE, stop } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { card } from "@/components/PostCard";
 import { NARROW, Shell, STICKY } from "@/components/Shell";
 import { SMALL, Tabs } from "@/components/Tabs";
-import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
+import { authHeaders, getJson, jsonHeaders, send, json } from "@/lib/apiAuth";
 import type { Author, Post } from "@/lib/contentTypes";
 
 type User = Author & { id: number; bio: string | null };
 const HISTORY = "/api/search/history",
   save = (query?: string, method?: string) =>
-    send(HISTORY, { userId: parseInt(localStorage.userId), query }, method, jsonHeaders());
+    send(HISTORY, { userId: Number(localStorage.userId), query }, method, jsonHeaders());
 
 export default function SearchContent({ q: query }: { q: string }) {
   const router = useRouter(),
@@ -31,10 +33,13 @@ export default function SearchContent({ q: query }: { q: string }) {
     loadHistory = async () => {
       if (!localStorage.userId) return;
       try {
-        const list = await getJson(`${HISTORY}?userId=${localStorage.userId}`, {
-          headers: authHeaders(),
-        });
-        if (list) setHistory(list.map((h: { query: string }) => h.query));
+        const list = await getJson<typeof SearchHistoryRoute>(
+          `${HISTORY}?userId=${localStorage.userId}`,
+          {
+            headers: authHeaders(),
+          },
+        );
+        if (list) setHistory(list.map((h) => h.query));
       } catch (e) {
         console.error("Failed to fetch search history:", e);
       }
@@ -54,11 +59,11 @@ export default function SearchContent({ q: query }: { q: string }) {
     setLoading(!!query);
     if (!query) return;
     let live = true;
-    (async () => {
+    void (async () => {
       let found;
       try {
         const { userId } = localStorage;
-        found = await getJson(
+        found = await getJson<typeof SearchRoute>(
           `/api/search?q=${encodeURIComponent(query)}&type=${tab}${userId ? "&userId=" + userId : ""}`,
           { headers: authHeaders() },
         );
@@ -70,11 +75,11 @@ export default function SearchContent({ q: query }: { q: string }) {
       setPosts(found?.posts ?? []);
       setLoading(false);
     })();
-    (async () => {
+    void (async () => {
       if (!localStorage.userId) return;
       try {
         await save(query);
-        loadHistory();
+        void loadHistory();
       } catch (e) {
         console.error("Failed to save search history:", e);
       }
@@ -84,7 +89,7 @@ export default function SearchContent({ q: query }: { q: string }) {
     };
   }, [query, tab]);
   useEffect(() => {
-    loadHistory();
+    void loadHistory();
   }, []);
   return (
     <Shell main={NARROW}>
@@ -140,7 +145,7 @@ export default function SearchContent({ q: query }: { q: string }) {
                       type="button"
                       onClick={(e) => {
                         stop(e);
-                        forget(q);
+                        void forget(q);
                       }}
                       className="text-muted-foreground hover:text-foreground p-1"
                       aria-label="削除"
@@ -211,7 +216,11 @@ export default function SearchContent({ q: query }: { q: string }) {
                                 jsonHeaders(),
                               );
                               if (res.ok) setUsers((all) => all.filter((x) => x.id !== u.id));
-                              else alert((await res.json().catch(() => ({}))).error || failed);
+                              else
+                                alert(
+                                  (await json<{ error?: string }>(res).catch(() => null))?.error ||
+                                    failed,
+                                );
                             } catch (err) {
                               console.error("Follow error:", err);
                               alert(failed);

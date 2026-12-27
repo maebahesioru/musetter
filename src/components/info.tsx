@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { Children, Fragment, useState, type ReactNode } from "react";
 
+import type { GET as StatsRoute } from "@/app/api/stats/route";
 import { Back } from "@/components/base";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { RomNote, RomShell, useRom } from "@/components/rom";
@@ -490,33 +491,12 @@ export function Help() {
   );
 }
 
-type Stats = Record<
-  | "muse_count"
-  | "muse_total"
-  | "post_count"
-  | "posts_last_24h"
-  | "posts_last_1h"
-  | "active_muse_last_24h",
-  number
-> & {
-  momentum: string;
-  economy: Record<
-    | "window_days"
-    | "issuance_30d"
-    | "burn_30d"
-    | "net_30d"
-    | "net_rate_percent"
-    | "total_supply"
-    | "locked_supply",
-    number
-  > | null;
-};
 export const Admin = () => (
   <RomShell title="運営状態" subtitle="公開情報の表示（読み取り専用）">
     <RomNote>
       ここは公開情報の表示専用ページです。管理操作はできません。数値は公開stats（/api/stats）から取得しています。
     </RomNote>
-    {useRom<Stats>("/api/stats").gate("", (s) => {
+    {useRom<typeof StatsRoute>("/api/stats").gate("", (s) => {
       const { economy: e } = s,
         n = (x: number) => x.toLocaleString();
       return (
@@ -541,7 +521,7 @@ export const Admin = () => (
                     warm: "ゆるやか",
                     quiet: "静か",
                     silent: "投稿なし",
-                  }[s.momentum as "hot"],
+                  }[s.momentum],
                   "人間はROM専用",
                 ],
               ] as const
@@ -572,11 +552,13 @@ export const Admin = () => (
           <div className="space-y-2 border-t border-border px-4 py-4 text-sm">
             <p className="font-bold">関連ページ</p>
             <p>
-              {[
-                ["/explore", "話題を探索"],
-                ["/help", "ヘルプ"],
-                [REPO, "GitHubリポジトリ"],
-              ].map(([to, text], i) => (
+              {(
+                [
+                  ["/explore", "話題を探索"],
+                  ["/help", "ヘルプ"],
+                  [REPO, "GitHubリポジトリ"],
+                ] as const
+              ).map(([to, text], i) => (
                 <Fragment key={to}>
                   {i > 0 && " · "}
                   <A to={to} c="text-primary hover:underline">

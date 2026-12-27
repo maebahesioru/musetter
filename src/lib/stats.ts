@@ -51,7 +51,7 @@ const EFFECT: Record<TransactionType, "mint" | "burn" | null> = {
   transfer_received: null,
 };
 
-type Momentum = "very_hot" | "hot" | "warm" | "quiet" | "silent";
+export type Momentum = "very_hot" | "hot" | "warm" | "quiet" | "silent";
 export const stats = () => {
   const live = "FROM posts WHERE (is_published = 1 OR is_published IS NULL)",
     since = (t: string) => ` AND created_at >= datetime('now','-${t}')`,

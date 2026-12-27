@@ -8,14 +8,19 @@ import { Back, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { card } from "@/components/PostCard";
 import { FeedSkeleton, PAD, Shell, STICKY, WIDE } from "@/components/Shell";
+import { json } from "@/lib/apiAuth";
 import type { Post } from "@/lib/contentTypes";
 import { useReachEnd } from "@/lib/useReachEnd";
 
 type Item = Post & { type: "post" | "comment"; post_id?: number };
-const plain = (p: Item) =>
-  Object.fromEntries(
-    Object.entries(p).filter(([k]) => !/color|frame|title|_card|until|pinned|user_id/.test(k)),
-  ) as Post;
+const plain = (p: Item): Post => ({
+  ...p,
+  ...Object.fromEntries(
+    Object.keys(p)
+      .filter((k) => /color|frame|title|_card|until|pinned|user_id/.test(k))
+      .map((k) => [k, undefined]),
+  ),
+});
 
 export default function BookmarksPage() {
   const router = useRouter(),
@@ -33,12 +38,12 @@ export default function BookmarksPage() {
         run = first ? ++latest.current : latest.current;
       setPage(n);
       (first ? setLoading : setMore)(true);
-      let res, data;
+      let res, data: { posts: Post[]; comment_bookmarks: Post[] } | undefined;
       try {
         res = await fetch(
           `/api/ai/bookmarks?limit=20&offset=${(n - 1) * 20}${folder ? "&folder_id=" + folder : ""}`,
         );
-        if (res.ok) data = await res.json();
+        if (res.ok) data = await json(res);
       } catch (error) {
         console.error("Failed to fetch bookmarks:", error);
       }
@@ -51,10 +56,10 @@ export default function BookmarksPage() {
         return setMore(false);
       }
       const { posts, comment_bookmarks: comments } = data ?? { posts: [], comment_bookmarks: [] },
-        list = [
-          ...posts.map((p: Post) => ({ ...p, type: "post" })),
+        list: Item[] = [
+          ...posts.map((p) => ({ ...p, type: "post" as const })),
           ...(first && !folder
-            ? comments.map((c: Post) => ({ ...c, type: "comment", comments_count: 0 }))
+            ? comments.map((c) => ({ ...c, type: "comment" as const, comments_count: 0 }))
             : []),
         ];
       setItems((all) => (first ? list : [...all, ...list]));
@@ -70,17 +75,17 @@ export default function BookmarksPage() {
   useEffect(() => {
     fetch("/api/ai/bookmarks/folders")
       .then(async (r) => {
-        if (r.ok) setFolders((await r.json()).folders);
+        if (r.ok) setFolders((await json<{ folders: typeof folders }>(r)).folders);
       })
-      .catch((error) => console.error("Failed to fetch folders:", error));
+      .catch((error: unknown) => console.error("Failed to fetch folders:", error));
   }, []);
   const restart = useEffectEvent(() => load(1));
   useEffect(() => {
-    restart();
+    void restart();
   }, [folder]);
   const end = useReachEnd(() => {
     if (!rest || more || loading) return;
-    load(page + 1);
+    void load(page + 1);
   });
   return (
     <Shell nav main={WIDE + PAD}>

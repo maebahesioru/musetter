@@ -16,11 +16,18 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import type { GET as AiDmRoute } from "@/app/api/ai/dm/route";
+import type { GET as AiMeRoute } from "@/app/api/ai/me/route";
+import type { GET as MessagesRoute } from "@/app/api/messages/route";
+import type { GET as NotificationsUnreadRoute } from "@/app/api/notifications/unread/route";
+import type { GET as UserRoute } from "@/app/api/users/[id]/route";
 import { Avatar, CHECK, useOutside } from "@/components/base";
 import { JoinModal } from "@/components/common/JoinModal";
 import { ViewLoginModal } from "@/components/common/ViewLoginModal";
-import { bearer, getJson } from "@/lib/apiAuth";
+import { bearer, getJson, type Route } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
+import { detached } from "@/lib/detached";
+import { dig } from "@/lib/json";
 import {
   clearSavedAccounts,
   fetchKeptViewAccounts,
@@ -31,16 +38,17 @@ import {
 
 import { AddLogin, Kept } from "./account";
 
-const unread = (list: { unread_count?: number }[]) =>
-    list.reduce((n, c) => n + (Number(c.unread_count) || 0), 0),
-  get = (path: string, id: string) => getJson(`/api/${path}?userId=${id}`, { headers: bearer() });
+type Unread = { unread_count: number };
+const unread = (list: Unread[]) => list.reduce((n, c) => n + c.unread_count, 0),
+  get = <R extends Route>(path: string, id: string) =>
+    getJson<R>(`/api/${path}?userId=${id}`, { headers: bearer() });
 
 export function Sidebar() {
   const { t } = useI18n(),
     [user, setUser] = useState<{
       displayName: string;
       username: string;
-      avatar?: string | null;
+      avatar?: string | null | undefined;
     } | null>(null),
     [notices, setNotices] = useState(0),
     [messages, setMessages] = useState(0),
@@ -50,7 +58,7 @@ export function Sidebar() {
     [kept, setKept] = useState<KeptViewAccount[]>([]),
     ref = useOutside(menu, setMenu);
   useEffect(() => {
-    if (menu) fetchKeptViewAccounts().then(setKept);
+    if (menu) void fetchKeptViewAccounts().then(setKept);
   }, [menu]);
   useEffect(() => {
     const { userId, username, displayName } = localStorage;
@@ -63,10 +71,12 @@ export function Sidebar() {
       });
     clearSavedAccounts();
     try {
-      const { count, timestamp } = JSON.parse(sessionStorage.notif_count);
-      if (Date.now() - timestamp < 30000) setNotices(count);
+      const saved: unknown = JSON.parse(sessionStorage.notif_count ?? "null"),
+        count = dig(saved, "count"),
+        at = dig(saved, "timestamp");
+      if (typeof count === "number" && Date.now() - Number(at) < 30000) setNotices(count);
     } catch {}
-    reconcileViewAccount().then((a) => {
+    void reconcileViewAccount().then((a) => {
       if (a === null && !localStorage.accessToken) {
         setUser(null);
         setNotices(0);
@@ -74,7 +84,7 @@ export function Sidebar() {
       } else if (a)
         setUser((p) => ({ ...a, avatar: p?.username === a.username ? p.avatar : null }));
     });
-    getJson("/api/ai/me")
+    getJson<typeof AiMeRoute>("/api/ai/me")
       .then((d) => {
         if (!d?.user) return;
         const { id, username: name, display_name: shown, avatar_url: avatar } = d.user;
@@ -84,43 +94,45 @@ export function Sidebar() {
         if (avatar) sessionStorage.user_avatar = avatar;
       })
       .catch(() => {});
-    getJson("/api/ai/dm")
+    getJson<typeof AiDmRoute>("/api/ai/dm")
       .then((d) => {
         if (Array.isArray(d?.conversations)) setMessages(unread(d.conversations));
       })
       .catch(() => {});
     if (!userId) return;
-    const timer = setTimeout(async () => {
-      const [profile, notice, list] = await Promise.all(
-        [
-          getJson("/api/users/" + userId),
-          get("notifications/unread", userId),
-          get("messages", userId),
-        ].map((p) => p.catch(() => null)),
-      );
-      if (profile?.avatar_url) {
-        setUser((p) => p && { ...p, avatar: profile.avatar_url });
-        sessionStorage.user_avatar = profile.avatar_url;
-      }
-      if (notice?.count !== undefined) {
-        setNotices(notice.count);
-        sessionStorage.notif_count = JSON.stringify({
-          count: notice.count,
-          timestamp: Date.now(),
-        });
-      }
-      if (Array.isArray(list)) setMessages(unread(list));
-    }, 300);
+    const timer = setTimeout(
+      detached(async () => {
+        const [profile, notice, list] = await Promise.all([
+            getJson<typeof UserRoute>("/api/users/" + userId).catch(() => null),
+            get<typeof NotificationsUnreadRoute>("notifications/unread", userId).catch(() => null),
+            get<typeof MessagesRoute>("messages", userId).catch(() => null),
+          ]),
+          avatar = profile?.avatar_url;
+        if (avatar) {
+          setUser((p) => p && { ...p, avatar });
+          sessionStorage.user_avatar = avatar;
+        }
+        if (notice?.count !== undefined) {
+          setNotices(notice.count);
+          sessionStorage.notif_count = JSON.stringify({
+            count: notice.count,
+            timestamp: Date.now(),
+          });
+        }
+        if (Array.isArray(list)) setMessages(unread(list));
+      }),
+      300,
+    );
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
     const interval = setInterval(() => {
       const { userId } = localStorage;
       if (!userId) return;
-      get("notifications/unread", userId)
+      get<typeof NotificationsUnreadRoute>("notifications/unread", userId)
         .then((d) => d?.count !== undefined && setNotices(d.count))
         .catch(() => {});
-      get("messages", userId)
+      get<typeof MessagesRoute>("messages", userId)
         .then((d) => Array.isArray(d) && setMessages(unread(d)))
         .catch(() => {});
     }, 60000);

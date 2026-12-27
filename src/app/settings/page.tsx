@@ -3,6 +3,7 @@
 import { BarChart2, Bell, CalendarClock, ChevronRight, FileEdit, Shield, User } from "lucide-react";
 import Link from "next/link";
 
+import type { GET as AiMeRoute } from "@/app/api/ai/me/route";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { RomNote, useRom } from "@/components/rom";
 import { LanguageSelector } from "@/components/settings/LanguageSelector";
@@ -22,14 +23,14 @@ const ROWS = [
 
 export default function SettingsPage() {
   const { t, formatNumber } = useI18n(),
-    { gate } = useRom<Me>("/api/ai/me"),
+    { gate } = useRom<typeof AiMeRoute>("/api/ai/me"),
     title = t("settings.title"),
     rows = (me?: Me) => (
       <div className="flex flex-col">
         {ROWS.map(([Icon, name, desc], i) => (
           <Link
             key={name}
-            href={i ? MENU[i][1] : me ? "/" + me.user.username : "/settings"}
+            href={i ? (MENU[i]?.[1] ?? "/settings") : me ? "/" + me.user.username : "/settings"}
             className="flex items-center gap-4 px-4 py-4 hover:bg-secondary/50 transition-colors"
           >
             <Icon className="h-5 w-5 text-muted-foreground flex-shrink-0" />

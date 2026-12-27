@@ -14,12 +14,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 
+import type { GET as UsersBlockRoute } from "@/app/api/users/[id]/block/route";
+import type { GET as UsersFollowRoute } from "@/app/api/users/[id]/follow/route";
+import type { GET as UsersLikesRoute } from "@/app/api/users/[id]/likes/route";
+import type { GET as UsersMuteRoute } from "@/app/api/users/[id]/mute/route";
+import type { GET as UsersPostsRoute } from "@/app/api/users/[id]/posts/route";
+import type { GET as UsersRepliesRoute } from "@/app/api/users/[id]/replies/route";
+import type { GET as UsersRoute } from "@/app/api/users/route";
 import { Back, NOTE } from "@/components/base";
 import { avatarFrame, badgeColor, giftText, nameColor } from "@/components/decor";
 import { card } from "@/components/PostCard";
 import { STICKY } from "@/components/Shell";
 import { Tabs } from "@/components/Tabs";
-import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
+import { authHeaders, getJson, jsonHeaders, send, json, type Payload } from "@/lib/apiAuth";
 import type { Author, Post } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
@@ -77,7 +84,7 @@ export default function ProfileView({ username }: { username: string }) {
     { t, formatNumber, formatDate } = useI18n(),
     [user, setUser] = useState<User | null>(null),
     [posts, setPosts] = useState<Post[]>([]),
-    [replies, setReplies] = useState<(Post & { parent_post?: Post })[]>([]),
+    [replies, setReplies] = useState<(Post & { parent_post?: Post | undefined })[]>([]),
     [likes, setLikes] = useState<Post[]>([]),
     [tab, setTab] = useState("posts"),
     [loading, setLoading] = useState(true),
@@ -102,30 +109,32 @@ export default function ProfileView({ username }: { username: string }) {
     id: auth?.id || localStorage.userId,
   }));
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
-        const u = await getJson("/api/users?username=" + encodeURIComponent(username));
+        const u = await getJson<typeof UsersRoute>(
+          "/api/users?username=" + encodeURIComponent(username),
+        );
         if (!u) return;
         setUser(u);
         const { name, id } = viewer(),
           q = id ? "?currentUserId=" + id : "",
           api = "/api/users/" + u.id;
         setMine(name === username);
-        if (id) setMe(parseInt(id));
+        if (id) setMe(Number(id));
         const [followRes, postsRes] = await Promise.all([
           fetch(`${api}/follow${q}`),
           fetch(`${api}/posts${q}`),
         ]);
-        if (followRes.ok) setFollow(await followRes.json());
-        if (postsRes.ok) setPosts(await postsRes.json());
+        if (followRes.ok) setFollow(await json<Payload<typeof UsersFollowRoute>>(followRes));
+        if (postsRes.ok) setPosts(await json<Payload<typeof UsersPostsRoute>>(postsRes));
         if (!id || name === username) return;
         const [mute, block] = await Promise.all(
           ["mute", "block"].map((k) =>
             fetch(`${api}/${k}?userId=${id}`, { headers: authHeaders() }),
           ),
         );
-        if (mute.ok) setMuted((await mute.json()).muted);
-        if (block.ok) setBlocked((await block.json()).blocked);
+        if (mute?.ok) setMuted((await json<Payload<typeof UsersMuteRoute>>(mute)).muted);
+        if (block?.ok) setBlocked((await json<Payload<typeof UsersBlockRoute>>(block)).blocked);
       } catch {
       } finally {
         setLoading(false);
@@ -135,11 +144,11 @@ export default function ProfileView({ username }: { username: string }) {
   useEffect(() => {
     if (!user) return;
     if (tab === "replies" && !replies.length)
-      getJson(`/api/users/${user.id}/replies`)
+      getJson<typeof UsersRepliesRoute>(`/api/users/${user.id}/replies`)
         .then((d) => setReplies(d ?? []))
         .catch(() => {});
     if (tab === "likes" && !likes.length)
-      getJson(`/api/users/${user.id}/likes`)
+      getJson<typeof UsersLikesRoute>(`/api/users/${user.id}/likes`)
         .then((d) => setLikes(d ?? []))
         .catch(() => {});
   }, [tab, user, replies.length, likes.length]);
@@ -164,7 +173,7 @@ export default function ProfileView({ username }: { username: string }) {
           jsonHeaders(),
         );
         if (res.ok) done();
-        else alert((await res.json().catch(() => ({}))).error || failed);
+        else alert((await json<{ error?: string }>(res).catch(() => null))?.error || failed);
       } catch (error) {
         console.error(`Failed to toggle ${k}:`, error);
         alert(failed);
@@ -177,19 +186,19 @@ export default function ProfileView({ username }: { username: string }) {
         REASONS[
           prompt(
             "報告理由を選択してください:\n1. スパム\n2. 嫌がらせ\n3. ヘイトスピーチ\n4. 暴力的なコンテンツ\n5. 誤情報\n6. なりすまし\n7. その他\n\n番号を入力:",
-          )!
+          ) ?? ""
         ];
       if (reason)
         try {
           const description = prompt("詳細を入力してください（任意）:"),
-            data = await (
+            data = await json<{ message?: string; error?: string }>(
               await send(
                 "/api/reports",
                 { reporterId: me, reportedUserId: user.id, reason, description },
                 "POST",
                 jsonHeaders(),
-              )
-            ).json();
+              ),
+            );
           alert(data.message || data.error);
         } catch {
           alert("報告に失敗しました");
@@ -403,14 +412,13 @@ export default function ProfileView({ username }: { username: string }) {
           (!list.length ? (
             <div className={NOTE}>
               {t(
-                (
-                  {
-                    posts: "profile.noPosts",
-                    replies: "profile.noReplies",
-                    media: "profile.noMedia",
-                    likes: "profile.noLikes",
-                  } as const
-                )[tab as "posts"],
+                tab === "replies"
+                  ? "profile.noReplies"
+                  : tab === "media"
+                    ? "profile.noMedia"
+                    : tab === "likes"
+                      ? "profile.noLikes"
+                      : "profile.noPosts",
               )}
             </div>
           ) : (

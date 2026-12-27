@@ -4,6 +4,9 @@ import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import type { GET as ListsMembersRoute } from "@/app/api/lists/[id]/members/route";
+import type { GET as ListsPostsRoute } from "@/app/api/lists/[id]/posts/route";
+import type { GET as ListsRoute } from "@/app/api/lists/[id]/route";
 import { Avatar, Back, NOTE } from "@/components/base";
 import { card } from "@/components/PostCard";
 import { NARROW, PAD, Shell, STICKY } from "@/components/Shell";
@@ -15,7 +18,7 @@ import type { Author, Post } from "@/lib/contentTypes";
 type List = Author & {
   name: string;
   description: string | null;
-  is_private: boolean;
+  is_private: number;
   cover_image_url: string | null;
   member_count: number;
   follower_count: number;
@@ -31,17 +34,17 @@ export default function ListDetailPage({ id }: { id: string }) {
     [tab, setTab] = useState("posts"),
     api = "/api/lists/" + id;
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const { userId } = localStorage;
       try {
-        setList(await getJson(api + (userId ? "?userId=" + userId : "")));
-        const found: Member[] | null = await getJson(api + "/members");
+        setList(await getJson<typeof ListsRoute>(api + (userId ? "?userId=" + userId : "")));
+        const found: Member[] | null = await getJson<typeof ListsMembersRoute>(api + "/members");
         if (!found) return;
         setMembers(found);
         if (found.length)
           setPosts(
-            (await getJson(
-              `${api}/posts?memberIds=${found.map((m) => m.id)}${userId ? "&userId=" + userId : ""}`,
+            (await getJson<typeof ListsPostsRoute>(
+              `${api}/posts?memberIds=${found.map((m) => m.id).join()}${userId ? "&userId=" + userId : ""}`,
             )) ?? [],
           );
       } catch {

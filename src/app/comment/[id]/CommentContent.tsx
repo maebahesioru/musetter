@@ -4,6 +4,11 @@ import { Check, MoreHorizontal, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import type { GET as CommentsRepliesRoute } from "@/app/api/comments/[id]/replies/route";
+import type { GET as CommentsRoute } from "@/app/api/comments/[id]/route";
+import type { GET as PostsBookmarkRoute } from "@/app/api/posts/[id]/bookmark/route";
+import type { GET as PostsLikeRoute } from "@/app/api/posts/[id]/like/route";
+import type { GET as UserRoute } from "@/app/api/users/[id]/route";
 import { Avatar } from "@/components/base";
 import { MediaDisplay } from "@/components/Media";
 import {
@@ -17,7 +22,7 @@ import {
 } from "@/components/Reactions";
 import { ReplyInput } from "@/components/ReplyInput";
 import { LoadingState, NotFoundState, PageHeader, Shell } from "@/components/Shell";
-import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
+import { authHeaders, getJson, jsonHeaders, send, json, type Payload } from "@/lib/apiAuth";
 import { copyLocationHandler } from "@/lib/clipboard";
 import type { Author } from "@/lib/contentTypes";
 import { formatCount, formatDate } from "@/lib/utils/format";
@@ -34,24 +39,24 @@ type Parent = Author &
     id: number;
     content: string;
     created_at: string;
-    comments_count: number;
+    comments_count?: number;
     views_count: number;
   };
-type Comment = Reply & Parent & { post_id: number; parent_post?: Parent };
+type Comment = Reply & Parent & { post_id: number; parent_post?: Parent | undefined };
 const FAILED = "返信の削除に失敗しました";
 const remove = async (path: string, log: string, done: () => void) => {
   if (!confirm("この返信を削除しますか？")) return;
   try {
     const res = await fetch("/api/comments/" + path, { method: "DELETE", headers: authHeaders() });
     if (res.ok) done();
-    else alert((await res.json().catch(() => ({}))).error || FAILED);
+    else alert((await json<{ error?: string }>(res).catch(() => null))?.error || FAILED);
   } catch (e) {
     console.error(log, e);
     alert(FAILED);
   }
 };
 
-function ReplyItem({ r, onDelete }: { r: Reply; onDelete?: () => void }) {
+function ReplyItem({ r, onDelete }: { r: Reply; onDelete?: (() => void) | undefined }) {
   return (
     <article className="border-b border-border px-4 py-3 hover:bg-secondary/50 transition-colors">
       <div className="flex gap-3">
@@ -102,18 +107,18 @@ export default function CommentDetailPage({ id }: { id: string }) {
     [copied, setCopied] = useState(false),
     input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const { userId } = localStorage,
         q = "?userId=" + userId,
         api = "/api/comments/" + id;
-      setMe(parseInt(userId));
+      setMe(parseInt(userId ?? ""));
       try {
         const [a, b] = await Promise.all([
           fetch(userId ? api + q : api),
           fetch(api + "/replies", { headers: authHeaders() }),
         ]);
         if (a.ok) {
-          const c = await a.json();
+          const c: Comment = await json<Payload<typeof CommentsRoute>>(a);
           setComment(c);
           if (c.parent_post) {
             if (userId) {
@@ -121,14 +126,19 @@ export default function CommentDetailPage({ id }: { id: string }) {
                 fetch(`/api/posts/${c.post_id}/like${q}`),
                 fetch(`/api/posts/${c.post_id}/bookmark${q}`),
               ]);
-              if (like.ok) c.parent_post.isLiked = (await like.json()).liked;
-              if (mark.ok) c.parent_post.isBookmarked = (await mark.json()).bookmarked;
+              if (like.ok)
+                c.parent_post.isLiked = (await json<Payload<typeof PostsLikeRoute>>(like)).liked;
+              if (mark.ok)
+                c.parent_post.isBookmarked = (
+                  await json<Payload<typeof PostsBookmarkRoute>>(mark)
+                ).bookmarked;
             }
             setParent(c.parent_post);
           }
         }
-        if (b.ok) setReplies(await b.json());
-        if (userId) setAvatar((await getJson("/api/users/" + userId))?.avatar_url);
+        if (b.ok) setReplies(await json<Payload<typeof CommentsRepliesRoute>>(b));
+        if (userId)
+          setAvatar((await getJson<typeof UserRoute>("/api/users/" + userId))?.avatar_url ?? null);
       } catch {
       } finally {
         setLoading(false);
@@ -155,7 +165,8 @@ export default function CommentDetailPage({ id }: { id: string }) {
             )
           ).ok
         )
-          (x === comment ? setComment : setParent)(updateReaction(x, k, on) as never);
+          if (x === comment) setComment(updateReaction(comment, k, on));
+          else if (parent) setParent(updateReaction(parent, k, on));
       } catch {}
       return true;
     },

@@ -2,12 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import {
-  Landing,
-  type LandingSample,
-  type LandingStats,
-  type LandingTrend,
-} from "@/components/dark";
+import { Landing, type LandingSample, type LandingStats } from "@/components/dark";
+import type { Trend } from "@/lib/contentTypes";
 import { getAllPosts } from "@/lib/models/post";
 import { stats } from "@/lib/stats";
 import { trends } from "@/lib/trends";
@@ -27,7 +23,7 @@ export const dynamic = "force-dynamic";
 const initialData = (): {
   stats: LandingStats | null;
   samples: LandingSample[];
-  trends: LandingTrend[];
+  trends: Trend[];
 } => {
   try {
     const s = stats();

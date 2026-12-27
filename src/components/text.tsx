@@ -2,7 +2,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Avatar, keyed, stop } from "@/components/base";
-import { jsonHeaders, send } from "@/lib/apiAuth";
+import { jsonHeaders, send, json } from "@/lib/apiAuth";
 import type { Poll } from "@/lib/models/poll";
 import type { QuotedPost } from "@/lib/models/post";
 import { parseDbDate } from "@/lib/utils/date";
@@ -103,7 +103,7 @@ export const useVote = (
             "POST",
             jsonHeaders(),
           ),
-          data = await res.json();
+          data = await json<{ poll: Poll; error?: string }>(res);
         if (res.ok) onPoll(data.poll);
         else alert(data.error || failed);
       } catch (e) {

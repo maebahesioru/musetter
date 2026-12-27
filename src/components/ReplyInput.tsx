@@ -1,9 +1,10 @@
 import { useState, type Ref } from "react";
 
 import { Avatar } from "@/components/base";
+import { json } from "@/lib/apiAuth";
 
 const FAILED = "返信の投稿に失敗しました";
-export function ReplyInput({
+export function ReplyInput<T>({
   ref,
   avatar,
   send,
@@ -13,7 +14,7 @@ export function ReplyInput({
   ref: Ref<HTMLInputElement>;
   avatar: string | null;
   send: (content: string) => Promise<Response> | void;
-  done: (reply: never) => void;
+  done: (reply: T) => void;
   soft?: boolean;
 }) {
   const [text, setText] = useState(""),
@@ -38,14 +39,14 @@ export function ReplyInput({
           setBusy(true);
           try {
             const res = await sent,
-              data = await res.json().catch((e) => {
+              data = await json<T & { error?: string }>(res).catch((e: unknown) => {
                 if (res.ok || !soft) throw e;
-                return {};
+                return null;
               });
-            if (res.ok) {
-              done(data as never);
+            if (res.ok && data) {
+              done(data);
               setText("");
-            } else alert(data.error || FAILED);
+            } else alert(data?.error || FAILED);
           } catch (e) {
             console.error("Failed to submit reply:", e);
             alert(FAILED);

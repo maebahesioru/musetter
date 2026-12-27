@@ -1,14 +1,15 @@
-import { authHeaders } from "./apiAuth";
+import { authHeaders, json } from "./apiAuth";
 
 export const AUTH_TOKEN_REFRESHED_EVENT = "auth:token-refreshed";
-type Refreshed = { token?: string; status?: number };
+type Refreshed = { token?: string | undefined; status?: number };
 let send: typeof fetch | undefined,
   pending: Promise<Refreshed> | null = null;
 
 const refresh = async (): Promise<Refreshed> => {
+  if (!send) return {};
   try {
-    const res = await send!("/api/auth/refresh", { method: "POST", credentials: "include" }),
-      token = res.ok ? (await res.json())?.accessToken : undefined;
+    const res = await send("/api/auth/refresh", { method: "POST", credentials: "include" }),
+      token = res.ok ? (await json<{ accessToken?: string }>(res)).accessToken : undefined;
     if (token) {
       try {
         localStorage.accessToken = token;
@@ -35,7 +36,7 @@ export const installAuthFetchInterceptor = () => {
   if (send) return;
   const raw = (send = window.fetch.bind(window));
   window.fetch = async (input, init) => {
-    const url = (input as Request).url ?? String(input),
+    const url = input instanceof Request ? input.url : input.toString(),
       res = await raw(input, init);
     if (
       res.status !== 401 ||

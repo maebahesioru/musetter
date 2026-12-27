@@ -8,7 +8,7 @@ const altTexts = (raw?: string | null): Record<string, string> => {
   const text = raw?.trim(),
     whole: Record<string, string> = text ? { 0: text } : {};
   try {
-    const x = JSON.parse(text!),
+    const x: unknown = JSON.parse(text ?? ""),
       out: Record<string, string> = {};
     if (typeof x === "string") return x.trim() ? { 0: x.trim() } : {};
     if (!x || typeof x !== "object") return whole;
@@ -21,7 +21,7 @@ const altTexts = (raw?: string | null): Record<string, string> => {
 };
 const ROUND = "p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors z-10";
 
-export function MediaDisplay({ url, alt }: { url: string; alt?: string | null }) {
+export function MediaDisplay({ url, alt }: { url: string; alt?: string | null | undefined }) {
   const alts = altTexts(alt),
     [open, setOpen] = useState(false),
     [at, setAt] = useState(0),

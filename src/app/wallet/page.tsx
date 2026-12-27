@@ -3,39 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import type { GET as AiWalletRoute } from "@/app/api/ai/wallet/route";
 import { Avatar, Back } from "@/components/base";
 import { AdsContent, ShopContent, useLoad } from "@/components/coins";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, Shell } from "@/components/Shell";
-import type { Author } from "@/lib/contentTypes";
 import { useI18n } from "@/lib/context/I18nContext";
+import type { BetStatus, TransactionType } from "@/lib/db/tables";
 import { parseDbDate } from "@/lib/utils/date";
 
-type Data = {
-  wallet: Record<"balance" | "locked_balance" | "total_earned" | "total_spent", number>;
-  daily_bonus_claimed: boolean;
-  transactions: {
-    id: number;
-    type: string;
-    amount: number;
-    balance_after: number;
-    description: string;
-    created_at: string;
-  }[];
-  ranking: (Author & { user_id: number; balance: number })[];
-  bets: {
-    id: number;
-    post_id: number;
-    amount: number;
-    target_likes: number;
-    multiplier: number;
-    status: string;
-    payout: number;
-    post_content: string | null;
-    post_likes: number | null;
-    username: string | null;
-  }[];
-};
 const TABS = [
     ["overview", "概要"],
     ["shop", "ショップ"],
@@ -44,8 +20,8 @@ const TABS = [
     ["bets", "ベット"],
     ["ranking", "ランキング"],
     ["transfer", "送金"],
-  ],
-  LABELS: Record<string, string> = {
+  ] as const,
+  LABELS: Record<TransactionType, string> = {
     signup_bonus: "🎁 新規登録ボーナス",
     daily_bonus: "📅 デイリーボーナス",
     weekly_streak_bonus: "🔥 週間連続ボーナス",
@@ -153,7 +129,7 @@ const TONES = {
 const NONE = "text-muted-foreground text-center py-8",
   TINY = "text-xs text-muted-foreground",
   msc = (n: number) => n.toLocaleString() + " MSC",
-  BETS: Record<string, [string, string, string]> = {
+  BETS: Record<BetStatus, [string, string, string]> = {
     won: ["text-green-500", "text-green-500", "🎉 勝利"],
     lost: ["text-red-500", "text-red-500", "😢 敗北"],
     active: ["text-yellow-500", "text-yellow-500", "⏳ 進行中"],
@@ -165,7 +141,7 @@ const NONE = "text-muted-foreground text-center py-8",
 export default function WalletPage() {
   const { t } = useI18n(),
     [tab, setTab] = useState("overview"),
-    show = useLoad<Data>("/api/ai/wallet?limit=100");
+    show = useLoad<typeof AiWalletRoute>("/api/ai/wallet?limit=100");
   useEffect(() => {
     const at = new URLSearchParams(window.location.search).get("tab");
     // oxlint-disable-next-line react/set-state-in-effect

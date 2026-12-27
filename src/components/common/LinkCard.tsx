@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import type { GET as OgpRoute } from "@/app/api/ogp/route";
 import { stop } from "@/components/base";
 import { getJson } from "@/lib/apiAuth";
 import type { OGPData } from "@/lib/contentTypes";
@@ -17,7 +18,7 @@ export function LinkCard({ url }: { url: string }) {
     // oxlint-disable-next-line react/set-state-in-effect
     if (cache.has(url)) setOgp(cache.get(url));
     else
-      getJson("/api/ogp?url=" + encodeURIComponent(url))
+      void getJson<typeof OgpRoute>("/api/ogp?url=" + encodeURIComponent(url))
         .catch(() => null)
         .then((d) => {
           if (!d) return setFailed(true);

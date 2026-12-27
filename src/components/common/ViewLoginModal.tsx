@@ -18,7 +18,7 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          login(token.trim());
+          void login(token.trim());
         }}
         className="space-y-4"
       >

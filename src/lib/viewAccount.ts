@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { authHeaders, send } from "./apiAuth";
+import { authHeaders, json, send } from "./apiAuth";
+import { dig } from "./json";
 
 export type ViewAccount = { userId: string; username: string; displayName: string };
 export type KeptViewAccount = ViewAccount & { avatarUrl: string | null; active: boolean };
@@ -9,17 +10,12 @@ const drop = (keys: string, store = "localStorage" as "localStorage" | "sessionS
     for (const k of keys.split(" ")) window[store].removeItem(k);
   } catch {}
 };
-const account = (
-  body?: { user?: Record<string, unknown> | null } | null,
-): ViewAccount | undefined => {
-  const u = body?.user;
-  return u?.userId && u.username
-    ? {
-        userId: String(u.userId),
-        username: String(u.username),
-        displayName: String(u.displayName || u.username),
-      }
-    : undefined;
+const account = (body: unknown): ViewAccount | undefined => {
+  const [id, name, label] = ["userId", "username", "displayName"].map((k) => {
+    const v = dig(body, "user", k);
+    return typeof v === "string" || typeof v === "number" ? String(v) : "";
+  });
+  return id && name ? { userId: id, username: name, displayName: label || name } : undefined;
 };
 export const clearSavedAccounts = () => drop("savedAccounts");
 const clearViewCaches = () =>
@@ -56,13 +52,12 @@ export const reconcileViewAccount = async () => {
     }
     if (res.ok) return storeViewAccount(account(await res.json()));
   } catch {}
+  return undefined;
 };
 export const fetchKeptViewAccounts = async (): Promise<KeptViewAccount[]> => {
   try {
-    return (await (await session()).json()).accounts.map((a: KeptViewAccount) => ({
-      ...a,
-      displayName: a.displayName || a.username,
-    }));
+    const { accounts } = await json<{ accounts: KeptViewAccount[] }>(await session());
+    return accounts.map((a) => ({ ...a, displayName: a.displayName || a.username }));
   } catch {
     return [];
   }
@@ -82,15 +77,15 @@ export const useViewLogin = (failed: string, done: () => void) => {
   return {
     busy,
     error,
-    login: async (token: string, user?: Record<string, unknown>) => {
+    login: async (token: string, user?: object) => {
       setBusy(true);
       setError("");
       try {
         const res = await send("/api/ai/session", { token }),
-          data = await res.json().catch(() => ({}));
+          data = await json<{ error?: string; user?: object }>(res).catch(() => null);
         if (!res.ok)
-          return setError(data.error || failed + "に失敗しました。今のログインはそのままです。");
-        storeViewAccount(account({ user: data.user ?? user }));
+          return setError(data?.error || failed + "に失敗しました。今のログインはそのままです。");
+        storeViewAccount(account({ user: data?.user ?? user }));
         clearViewCaches();
         done();
       } catch {

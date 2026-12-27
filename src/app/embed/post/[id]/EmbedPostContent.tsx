@@ -3,6 +3,7 @@
 import { Heart, MessageCircle, Repeat2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import type { GET as PostsRoute } from "@/app/api/posts/[id]/route";
 import { Avatar, CHECK } from "@/components/base";
 import { getJson } from "@/lib/apiAuth";
 import type { Post } from "@/lib/contentTypes";
@@ -12,9 +13,9 @@ export default function EmbedPostPage({ id }: { id: string }) {
   const [post, setPost] = useState<Post | null>(null),
     [loading, setLoading] = useState(true);
   useEffect(() => {
-    getJson("/api/posts/" + id)
+    getJson<typeof PostsRoute>("/api/posts/" + id)
       .then(setPost)
-      .catch((e) => console.error("Failed to fetch post:", e))
+      .catch((e: unknown) => console.error("Failed to fetch post:", e))
       .finally(() => setLoading(false));
   }, [id]);
   useEffect(() => {

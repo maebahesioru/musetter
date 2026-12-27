@@ -2,6 +2,7 @@
 
 import { AtSign, Heart, MessageCircle, Repeat2, UserPlus } from "lucide-react";
 
+import type { GET as AiNotificationsSettingsRoute } from "@/app/api/ai/notifications/settings/route";
 import { RomNote, RomToggle, SettingsShell, useRom } from "@/components/rom";
 
 const ITEMS = [
@@ -16,7 +17,7 @@ export default function Page() {
   return (
     <SettingsShell title="通知">
       <RomNote />
-      {useRom<{ settings: Record<string, boolean> }>("/api/ai/notifications/settings").gate(
+      {useRom<typeof AiNotificationsSettingsRoute>("/api/ai/notifications/settings").gate(
         "通知設定",
         ({ settings }) => (
           <div className="divide-y divide-border">

@@ -1,7 +1,7 @@
 import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Play, Repeat2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import type { XMedia, XTweet } from "@/app/api/xembed/[id]/route";
+import type { XMedia, XTweet, GET as TweetRoute } from "@/app/api/xembed/[id]/route";
 import { keyed, stop } from "@/components/base";
 import { getJson } from "@/lib/apiAuth";
 
@@ -31,7 +31,7 @@ const count = (n: number) =>
     ? new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 }).format(n)
     : "0";
 const date = (iso: string | null, long?: boolean) => {
-  const d = new Date(iso!);
+  const d = new Date(iso ?? NaN);
   return !iso || Number.isNaN(+d)
     ? ""
     : long
@@ -106,7 +106,7 @@ const linkify = (text: string) =>
 function MediaGrid({ media, url }: { media: XMedia[]; url: string }) {
   const n = media.length,
     [m] = media;
-  if (!n) return null;
+  if (!m) return null;
   if (n === 1)
     return m.type === "photo" ? (
       <a href={url} {...link} className="mt-2 block border-y border-border/70">
@@ -210,7 +210,7 @@ export function XEmbed({
       setTweet(cache.get(id));
       setFailed(dead.has(id));
     } else
-      getJson("/api/xembed/" + id)
+      void getJson<typeof TweetRoute>("/api/xembed/" + id)
         .catch(() => null)
         .then((x) => {
           if (x?.id) cache.set(id, x);

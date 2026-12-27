@@ -24,7 +24,7 @@ const score = (p: NewsPost) =>
 const live = (p: string) => `(${p}.is_published = 1 OR ${p}.is_published IS NULL)`;
 const HASHTAG = /#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g;
 
-type Story = {
+export type Story = {
   id: string;
   category: string;
   headline: string;

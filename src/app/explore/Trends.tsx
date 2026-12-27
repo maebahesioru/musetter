@@ -3,8 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import type { GET as NewsRoute } from "@/app/api/news/route";
+import type { GET as TrendListRoute } from "@/app/api/trends/route";
 import { getJson } from "@/lib/apiAuth";
 import type { Trend } from "@/lib/contentTypes";
+import type { Story } from "@/lib/news";
 import { parseDbDate } from "@/lib/utils/date";
 
 import { ExploreFrame } from "./ExploreFrame";
@@ -16,9 +19,9 @@ export function Trends({ trending }: { trending?: boolean }) {
       if (!trending || x.posts !== null) router.push("/search?q=" + encodeURIComponent(x.title));
     };
   useEffect(() => {
-    getJson("/api/trends")
+    getJson<typeof TrendListRoute>("/api/trends")
       .then((d) => setTrends(d ?? []))
-      .catch((error) => {
+      .catch((error: unknown) => {
         console.error("Failed to fetch trends:", error);
         setTrends([]);
       });
@@ -69,27 +72,13 @@ export function Trends({ trending }: { trending?: boolean }) {
   );
 }
 
-type Story = {
-  id: string;
-  category: string;
-  headline: string;
-  body: string;
-  published_at: string;
-  sources: {
-    post_id: number;
-    username: string;
-    display_name: string;
-    excerpt: string;
-    url: string;
-  }[];
-};
 const date = (s: string) => parseDbDate(s).toLocaleString("ja-JP");
 
 export function News() {
   const router = useRouter(),
     [data, setData] = useState<{ news: Story[]; generated_at?: string } | null>(null);
   useEffect(() => {
-    getJson("/api/news?limit=50")
+    void getJson<typeof NewsRoute>("/api/news?limit=50")
       .catch(() => null)
       .then((d) => setData(d ?? { news: [] }));
   }, []);

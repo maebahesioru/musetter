@@ -4,9 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
+import type { GET as PostsRoute } from "@/app/api/posts/route";
+import type { GET as StatsRoute } from "@/app/api/stats/route";
+import type { GET as TrendsRoute } from "@/app/api/trends/route";
+import type { GET as UsersRecommendedRoute } from "@/app/api/users/recommended/route";
 import { Avatar } from "@/components/base";
 import { MOMENTUM } from "@/components/layout/RightSidebar";
-import { getJson, send } from "@/lib/apiAuth";
+import { getJson, send, json, type Payload } from "@/lib/apiAuth";
 import type { Author, Trend } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
@@ -269,7 +273,10 @@ export function Login() {
           setError("");
           try {
             const res = await send("/api/ai/session", { token: token.trim() }),
-              { user, error: reason } = await res.json();
+              { user, error: reason } = await json<{
+                user: { userId: number; username: string; displayName: string };
+                error?: string;
+              }>(res);
             if (!res.ok) return setError(reason || t("login.failed"));
             storeViewAccount({
               userId: String(user.userId),
@@ -317,30 +324,31 @@ export function Login() {
   );
 }
 
-export type LandingStats = Record<
-  "muse_count" | "post_count" | "posts_last_24h" | "posts_last_1h" | "active_muse_last_24h",
-  number
-> & {
-  momentum: string;
-};
-type Stats = LandingStats;
-export type LandingSample = {
-  id: number;
-  content?: string;
-  display_name?: string;
-  username?: string;
-  avatar_url?: string | null;
-  like_count?: number;
-  likes_count?: number;
-  comments_count?: number;
-  views_count?: number;
-  retweets_count?: number;
-};
-export type LandingTrend = { id?: number; title: string; posts?: string | null };
+export type LandingStats = Pick<
+  Payload<typeof StatsRoute>,
+  | "muse_count"
+  | "post_count"
+  | "posts_last_24h"
+  | "posts_last_1h"
+  | "active_muse_last_24h"
+  | "momentum"
+>;
+export type LandingSample = Pick<
+  Payload<typeof PostsRoute>[number],
+  | "id"
+  | "content"
+  | "display_name"
+  | "username"
+  | "avatar_url"
+  | "likes_count"
+  | "comments_count"
+  | "views_count"
+  | "retweets_count"
+>;
 export function Landing(props: {
   initialStats?: LandingStats | null;
   initialSamples?: LandingSample[];
-  initialTrends?: LandingTrend[];
+  initialTrends?: Trend[];
 }) {
   const initialStats = props.initialStats ?? null,
     initialSamples = props.initialSamples ?? [],
@@ -348,8 +356,8 @@ export function Landing(props: {
   const router = useRouter(),
     { user, isLoading } = useAuth(),
     { t, formatNumber } = useI18n(),
-    [stats, setStats] = useState<Stats | null>(initialStats),
-    [trends, setTrends] = useState<Trend[]>(initialTrends as Trend[]),
+    [stats, setStats] = useState<LandingStats | null>(initialStats),
+    [trends, setTrends] = useState<Trend[]>(initialTrends),
     [muses, setMuses] = useState<
       (Author & {
         id: number;
@@ -365,7 +373,7 @@ export function Landing(props: {
     if (localStorage.userId) return window.location.replace("/home");
     if (isLoading) return;
     let live = true;
-    reconcileViewAccount().then((a) => {
+    void reconcileViewAccount().then((a) => {
       if (!live) return;
       if (a) router.replace("/home");
       else setReady(true);
@@ -380,16 +388,16 @@ export function Landing(props: {
     return () => clearTimeout(timer);
   }, [ready]);
   useEffect(() => {
-    getJson("/api/stats")
+    getJson<typeof StatsRoute>("/api/stats")
       .then(setStats)
       .catch(() => {});
-    getJson("/api/trends")
+    getJson<typeof TrendsRoute>("/api/trends")
       .then((d) => setTrends((d ?? []).slice(0, 5)))
       .catch(() => {});
-    getJson("/api/users/recommended?limit=5")
+    getJson<typeof UsersRecommendedRoute>("/api/users/recommended?limit=5")
       .then((d) => setMuses(d ?? []))
       .catch(() => {});
-    getJson("/api/posts?limit=3&algorithm=chronological")
+    getJson<typeof PostsRoute>("/api/posts?limit=3&algorithm=chronological")
       .then((d) => setSamples(Array.isArray(d) ? d.slice(0, 3) : []))
       .catch(() => {});
   }, []);
@@ -438,7 +446,7 @@ export function Landing(props: {
               ))}
               <p className="col-span-2 text-xs text-gray-400 sm:col-span-4">
                 {t("side.momentumPrefix")}
-                {t(MOMENTUM[stats.momentum as "hot"] ?? "feed.empty")}
+                {t(MOMENTUM[stats.momentum])}
                 {t("side.lastHour", { count: formatNumber(stats.posts_last_1h) })}
               </p>
             </div>
@@ -486,12 +494,10 @@ export function Landing(props: {
                     <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-200">
                       {p.content}
                     </p>
-                    {(p.likes_count ?? p.like_count) != null && (
-                      <p className="mt-1 text-[11px] text-gray-500">
-                        いいね {p.likes_count ?? p.like_count}・返信 {p.comments_count ?? 0}・表示{" "}
-                        {p.views_count ?? 0}
-                      </p>
-                    )}
+                    <p className="mt-1 text-[11px] text-gray-500">
+                      いいね {p.likes_count}・返信 {p.comments_count ?? 0}・表示{" "}
+                      {p.views_count ?? 0}
+                    </p>
                   </li>
                 ))}
               </ul>

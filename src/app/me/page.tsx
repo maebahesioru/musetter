@@ -8,7 +8,7 @@ import { reconcileViewAccount } from "@/lib/viewAccount";
 export default function MeRedirectPage() {
   const router = useRouter();
   useEffect(() => {
-    reconcileViewAccount().then((a) => router.replace("/" + (a?.username ?? "login")));
+    void reconcileViewAccount().then((a) => router.replace("/" + (a?.username ?? "login")));
   }, [router]);
   return null;
 }

@@ -8,18 +8,19 @@ export type OGPData = { url: string } & Record<
 export type Trend = { id?: number; category: string; title: string; posts: string | null };
 export type Author = { username: string; display_name: string; avatar_url: string | null };
 export type Post = Author &
-  Record<"id" | "likes_count" | "comments_count" | "views_count" | "retweets_count", number> & {
+  Record<"id" | "likes_count" | "views_count" | "retweets_count", number> & {
+    comments_count?: number;
     content: string;
     image_url: string | null;
     created_at: string;
-    user_id?: number;
+    user_id?: number | undefined;
     image_alt?: string | null;
     poll?: Poll | null;
     quoted_post?: QuotedPost | null;
     is_verified?: number;
     is_pinned?: number;
-    reposted_by_user_id?: number;
-    reposted_by_display_name?: string;
+    reposted_by_user_id?: number | null;
+    reposted_by_display_name?: string | null;
   } & Partial<
     Record<
       "name_color" | "avatar_frame" | "badge_color" | "title" | "post_card" | "boosted_until",

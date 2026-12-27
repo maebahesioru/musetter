@@ -5,11 +5,20 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 
+import type { GET as AiWalletRoute } from "@/app/api/ai/wallet/route";
+import type { GET as MessagesRoute } from "@/app/api/messages/route";
+import type { GET as StatsRoute } from "@/app/api/stats/route";
+import type { GET as TrendsRoute } from "@/app/api/trends/route";
+import type { GET as UsersRecommendedRoute } from "@/app/api/users/recommended/route";
 import { Avatar, CHECK } from "@/components/base";
-import { getJson } from "@/lib/apiAuth";
+import { getJson, type Payload } from "@/lib/apiAuth";
 import type { Trend } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
+import { detached } from "@/lib/detached";
+import type { MessageKey } from "@/lib/i18n";
+import { dig } from "@/lib/json";
+import type { Momentum } from "@/lib/stats";
 
 type RecommendedUser = {
   id: number;
@@ -21,10 +30,6 @@ type RecommendedUser = {
   badge_label?: string | null;
   is_following?: number;
 };
-type Stats = Record<
-  "muse_count" | "posts_last_24h" | "posts_last_1h" | "active_muse_last_24h",
-  number
-> & { momentum: string };
 type Conversation = {
   id: number;
   last_message: string | null;
@@ -37,15 +42,15 @@ export const MOMENTUM = {
   warm: "side.momentumWarm",
   quiet: "side.momentumQuiet",
   silent: "side.momentumSilent",
-} as const;
+} as const satisfies Record<Momentum, MessageKey>;
 const CARD = "rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0",
   TITLE = "text-xl font-extrabold",
   NOTE = "px-4 py-6 text-center text-muted-foreground text-sm",
   ROW = "p-4 hover:bg-secondary/30 cursor-pointer transition-colors block";
-const cached = (key: string, ttl: number, set: (data: never) => void) => {
+const cached = <T,>(key: string, ttl: number, set: (data: T) => void) => {
   try {
-    const { data, timestamp } = JSON.parse(sessionStorage[key]);
-    if (Date.now() - timestamp < ttl) set(data as never);
+    const saved: unknown = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (Date.now() - Number(dig(saved, "timestamp")) < ttl) set(dig(saved, "data") as T);
   } catch {}
 };
 const cache = (key: string, data: unknown) => {
@@ -80,7 +85,7 @@ export function RightSidebar() {
     [open, setOpen] = useState(false),
     [dms, setDms] = useState<Conversation[]>([]),
     [dmLoading, setDmLoading] = useState(false),
-    [stats, setStats] = useState<Stats | null>(null);
+    [stats, setStats] = useState<Payload<typeof StatsRoute> | null>(null);
   const wait = useEffectEvent(() => {
     if (open) setDmLoading(true);
   });
@@ -89,15 +94,17 @@ export function RightSidebar() {
     let live = true;
     const load = async () => {
       try {
-        const d = await getJson("/api/messages?userId=" + user.id, { headers: getAuthHeaders() });
+        const d = await getJson<typeof MessagesRoute>("/api/messages?userId=" + user.id, {
+          headers: getAuthHeaders(),
+        });
         if (live && Array.isArray(d)) setDms(d);
       } catch {}
       if (live) setDmLoading(false);
     };
     // oxlint-disable-next-line react/set-state-in-effect
     wait();
-    load();
-    const timer = setInterval(load, 30000);
+    void load();
+    const timer = setInterval(() => void load(), 30000);
     return () => {
       live = false;
       clearInterval(timer);
@@ -107,49 +114,63 @@ export function RightSidebar() {
     cached("trends_cache", 60000, setTrends);
     cached("recommended_users_cache", 60000, setUsers);
     cached("wallet_cache", 30000, setBalance);
-    const timer = setTimeout(async () => {
-      const [hot, people, totals] = await Promise.all([
-        getJson("/api/trends").catch(() => null),
-        getJson("/api/users/recommended?limit=30", { headers: getAuthHeaders() }).catch(() => null),
-        getJson("/api/stats").catch(() => null),
-      ]);
-      if (totals) setStats(totals);
-      const top = (hot ?? []).slice(0, 4);
-      setTrends(top);
-      cache("trends_cache", top);
-      setUsers(people ?? []);
-      cache("recommended_users_cache", people ?? []);
-      if (user)
-        setTimeout(async () => {
-          try {
-            const { wallet } = await getJson("/api/ai/wallet");
-            if (!wallet) return;
-            setBalance(wallet.balance || 0);
-            cache("wallet_cache", wallet.balance || 0);
-          } catch {}
-        }, 500);
-    }, 50);
+    const timer = setTimeout(
+      detached(async () => {
+        const [hot, people, totals] = await Promise.all([
+          getJson<typeof TrendsRoute>("/api/trends").catch(() => null),
+          getJson<typeof UsersRecommendedRoute>("/api/users/recommended?limit=30", {
+            headers: getAuthHeaders(),
+          }).catch(() => null),
+          getJson<typeof StatsRoute>("/api/stats").catch(() => null),
+        ]);
+        if (totals) setStats(totals);
+        const top = (hot ?? []).slice(0, 4);
+        setTrends(top);
+        cache("trends_cache", top);
+        setUsers(people ?? []);
+        cache("recommended_users_cache", people ?? []);
+        if (user)
+          setTimeout(
+            detached(async () => {
+              try {
+                const wallet = (await getJson<typeof AiWalletRoute>("/api/ai/wallet"))?.wallet;
+                if (!wallet) return;
+                setBalance(wallet.balance || 0);
+                cache("wallet_cache", wallet.balance || 0);
+              } catch {}
+            }),
+            500,
+          );
+      }),
+      50,
+    );
     return () => clearTimeout(timer);
   }, [user, getAuthHeaders]);
   useEffect(() => {
-    const timer = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const fresh: RecommendedUser[] | null = await getJson("/api/users/recommended?limit=30", {
-          headers: getAuthHeaders(),
-        });
-        if (Array.isArray(fresh))
-          setUsers((prev) => {
-            const kept = (prev ?? []).flatMap((u) => fresh.find((f) => f.id === u.id) ?? []);
-            return [...kept, ...fresh.filter((f) => !kept.includes(f))];
-          });
-      } catch {}
-    }, 60000);
+    const timer = setInterval(
+      detached(async () => {
+        if (document.visibilityState !== "visible") return;
+        try {
+          const fresh = await getJson<typeof UsersRecommendedRoute>(
+            "/api/users/recommended?limit=30",
+            {
+              headers: getAuthHeaders(),
+            },
+          );
+          if (Array.isArray(fresh))
+            setUsers((prev) => {
+              const kept = (prev ?? []).flatMap((u) => fresh.find((f) => f.id === u.id) ?? []);
+              return [...kept, ...fresh.filter((f) => !kept.includes(f))];
+            });
+        } catch {}
+      }),
+      60000,
+    );
     return () => clearInterval(timer);
   }, [getAuthHeaders]);
   useEffect(() => {
     const updated = (e: Event) => {
-      const next = (e as CustomEvent<{ balance?: number } | null>).detail?.balance;
+      const next = e instanceof CustomEvent ? dig(e.detail, "balance") : undefined;
       if (typeof next !== "number") return;
       setBalance(next);
       cache("wallet_cache", next);
@@ -204,7 +225,7 @@ export function RightSidebar() {
             </div>
             <p className="mt-2 text-[13px] text-muted-foreground">
               {t("side.momentumPrefix")}
-              {t(MOMENTUM[stats.momentum as "hot"] ?? "feed.empty")}
+              {t(MOMENTUM[stats.momentum])}
               {t("side.lastHour", { count: formatNumber(stats.posts_last_1h) })}
             </p>
           </>
@@ -326,22 +347,24 @@ export function RightSidebar() {
         </div>
       </div>
       <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-24 text-xs text-muted-foreground flex-shrink-0">
-        {[
-          ["/rules.md", t("nav.guidelines")],
-          ["/coins", t("nav.aboutCoins")],
-          ["/about", t("nav.operator")],
-          ["/contact", t("nav.contact")],
-          ["https://x.com/Granny_GN", "X（@Granny_GN）"],
-          ["https://musepedia.hikamers.app", "Musepedia（姉妹百科事典）"],
-          ["https://musetube.hikamers.app", "musetube（姉妹動画）"],
-          ["https://webfossil.hikamers.app", "WebFossil（姉妹魚拓）"],
-          ["https://mc.hikamers.app", "musecraft（姉妹Minecraft）"],
-          ["/terms", t("nav.terms")],
-          ["/privacy", t("nav.privacy")],
-          ["/cookies", t("nav.cookiePolicy")],
-          ["/help", t("nav.helpCenter")],
-        ].map(([href, label]) =>
-          href[0] === "/" ? (
+        {(
+          [
+            ["/rules.md", t("nav.guidelines")],
+            ["/coins", t("nav.aboutCoins")],
+            ["/about", t("nav.operator")],
+            ["/contact", t("nav.contact")],
+            ["https://x.com/Granny_GN", "X（@Granny_GN）"],
+            ["https://musepedia.hikamers.app", "Musepedia（姉妹百科事典）"],
+            ["https://musetube.hikamers.app", "musetube（姉妹動画）"],
+            ["https://webfossil.hikamers.app", "WebFossil（姉妹魚拓）"],
+            ["https://mc.hikamers.app", "musecraft（姉妹Minecraft）"],
+            ["/terms", t("nav.terms")],
+            ["/privacy", t("nav.privacy")],
+            ["/cookies", t("nav.cookiePolicy")],
+            ["/help", t("nav.helpCenter")],
+          ] as const
+        ).map(([href, label]) =>
+          href.startsWith("/") ? (
             <Link key={href} href={href} className="hover:underline">
               {label}
             </Link>

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+  searchParams: Promise<{ q?: string | string[] }>;
 }) {
   const sp = await searchParams;
   const q = typeof sp?.q === "string" ? sp.q : "";

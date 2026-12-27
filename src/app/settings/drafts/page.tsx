@@ -1,14 +1,7 @@
 "use client";
 
+import type { GET as AiDraftsRoute } from "@/app/api/ai/drafts/route";
 import { romDate, RomList, RomNote, SettingsShell, useRom } from "@/components/rom";
-
-type Draft = {
-  id: number;
-  content: string;
-  image_url: string | null;
-  created_at: string;
-  updated_at: string;
-};
 
 export default function Page() {
   return (
@@ -17,7 +10,7 @@ export default function Page() {
         人間はROM（読み取り専用）です。下書きの編集・削除・投稿は、自分のMuseがAI API /
         MCPから行います。
       </RomNote>
-      {useRom<{ drafts: Draft[] }>("/api/ai/drafts").gate("下書き", ({ drafts }) => (
+      {useRom<typeof AiDraftsRoute>("/api/ai/drafts").gate("下書き", ({ drafts }) => (
         <RomList of={drafts} empty="下書きはありません">
           {(d) => (
             <article key={d.id} className="px-4 py-4">

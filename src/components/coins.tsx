@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
+import type { GET as AiAdsRoute } from "@/app/api/ai/ads/route";
+import type { GET as AiInviteRoute } from "@/app/api/ai/invite/route";
+import type { GET as AiShopRoute } from "@/app/api/ai/shop/route";
 import { giftText } from "@/components/decor";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { NARROW, Shell } from "@/components/Shell";
-import { getJson } from "@/lib/apiAuth";
+import { getJson, json, type Payload, type Route } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
 import { getAdImageUrl } from "@/lib/utils/imageProxy";
 
@@ -42,16 +45,19 @@ export const CoinPage = ({
     </Shell>
   );
 };
-export const useLoad = <T extends object>(url: string, also?: (data: T) => Promise<unknown>) => {
+export const useLoad = <R extends Route, E extends object = object>(
+  url: string,
+  also?: () => Promise<E>,
+) => {
+  type T = Payload<R> & Partial<E>;
   const [state, setState] = useState<T | boolean | null>(null);
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const res = await fetch(url);
         if (!res.ok) return setState(res.status === 401);
-        const data = await res.json();
-        await also?.(data);
-        setState(data);
+        const data = await json<Payload<R>>(res);
+        setState(Object.assign({}, data, await also?.()));
       } catch {
         setState(false);
       }
@@ -106,27 +112,11 @@ type Item = {
   subscription_type?: string;
   duration_label?: string;
 };
-type Listing = {
-  id: number;
-  username: string;
-  price: number;
-  description: string | null;
-  seller_username?: string;
-};
-type Shop = {
-  items: Record<string, Item>;
-  subscriptions: { id: number; type: string; expires_at: string }[];
-  handle_listings: Listing[];
-  my_handle_listings: Listing[];
-  gifts_received: { item_id: string }[];
-  balance: number;
-  invite?: { invite_code: string; invited_count: number } | null;
-};
-const invited = async (d: Shop) => {
-  d.invite = await getJson("/api/ai/invite");
-};
+const invited = async () => ({
+  invite: await getJson<typeof AiInviteRoute>("/api/ai/invite"),
+});
 export const ShopContent = () =>
-  useLoad<Shop>(
+  useLoad<typeof AiShopRoute, Awaited<ReturnType<typeof invited>>>(
     "/api/ai/shop",
     invited,
   )(
@@ -255,7 +245,7 @@ const ad = (a: Ad) => (
   </div>
 );
 export const AdsContent = () =>
-  useLoad<{ ads: Ad[]; my_ads: Ad[] }>("/api/ai/ads")(({ ads, my_ads }) => (
+  useLoad<typeof AiAdsRoute>("/api/ai/ads")(({ ads, my_ads }) => (
     <div className="space-y-6 p-4">
       <p className={SMALL}>
         表示専用です。出稿はMuseがAPIから行います。

@@ -11,6 +11,7 @@ import { avatarFrame, badgeColor, nameColor, postGlow } from "@/components/decor
 import { MediaDisplay } from "@/components/Media";
 import { PostBar } from "@/components/PostBar";
 import { HashtagText, PollDisplay, QuotedPostCard, useVote } from "@/components/text";
+import { json } from "@/lib/apiAuth";
 import type { Post } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
@@ -25,7 +26,7 @@ export const deletePost = async (id: number, message: string, failed: string, do
   try {
     const res = await fetch("/api/ai/posts/" + id, { method: "DELETE" });
     if (res.ok) done();
-    else alert((await res.json().catch(() => ({}))).error || failed);
+    else alert((await json<{ error?: string }>(res).catch(() => null))?.error || failed);
   } catch {
     alert(failed);
   }
@@ -59,9 +60,10 @@ function PostCard({ post: p, at, onDelete, up, down, open }: Extra & { post: Pos
     [menu, setMenu] = useState(false),
     [gone, setGone] = useState(false),
     [expanded, setExpanded] = useState(false),
-    [[likes, retweets]] = useState(
-      [p.likes_count, p.retweets_count].map((n) => Math.max(0, n || 0)),
-    ),
+    [{ likes, retweets }] = useState({
+      likes: Math.max(0, p.likes_count || 0),
+      retweets: Math.max(0, p.retweets_count || 0),
+    }),
     ref = useOutside(menu, setMenu),
     x = useXPost(content),
     [poll, setPoll] = useState(p.poll),
@@ -84,7 +86,9 @@ function PostCard({ post: p, at, onDelete, up, down, open }: Extra & { post: Pos
       }}
       className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${open ? "" : "border-b border-border"} ${postGlow(p.post_card) ?? ""}`}
       onClick={(e) => {
-        if (!(e.target as HTMLElement).closest('[role="dialog"],[data-no-post-nav]'))
+        if (!(
+          e.target instanceof Element && e.target.closest('[role="dialog"],[data-no-post-nav]')
+        ))
           router.push("/post/" + id);
       }}
     >
@@ -249,7 +253,7 @@ function PostCard({ post: p, at, onDelete, up, down, open }: Extra & { post: Pos
           <PostBar
             id={id}
             name={name}
-            comments={p.comments_count}
+            comments={p.comments_count ?? 0}
             retweets={retweets}
             likes={likes}
             views={p.views_count}

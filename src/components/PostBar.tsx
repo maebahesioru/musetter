@@ -14,8 +14,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import type { GET as AiWalletRoute } from "@/app/api/ai/wallet/route";
 import { ITEM, stop } from "@/components/base";
+import { json, type Payload } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
+import type { BetStatus } from "@/lib/db/tables";
 import { formatCount } from "@/lib/utils/format";
 
 type Bet = {
@@ -24,10 +27,10 @@ type Bet = {
   amount: number;
   target_likes: number;
   multiplier: number;
-  status: string;
+  status: BetStatus;
   payout: number;
 };
-const STATUS: Record<string, string> = {
+const STATUS: Record<BetStatus, string> = {
   active: "進行中",
   won: "的中",
   lost: "不的中",
@@ -57,15 +60,15 @@ function CoinModal({
   useEffect(() => {
     if (!open) return;
     let live = true;
-    (async () => {
+    void (async () => {
       try {
         const res = await fetch("/api/ai/wallet");
         if (live && (res.status === 401 || res.status === 403)) setDenied(true);
         if (!live || !res.ok) return;
-        const { wallet, bets: all } = await res.json();
+        const { wallet, bets: all } = await json<Payload<typeof AiWalletRoute>>(res);
         if (!live) return;
         setBalance((wallet?.balance ?? 0).toLocaleString() + " MSC");
-        setBets(all.filter((b: Bet) => b.post_id === id));
+        setBets(all.filter((b) => b.post_id === id));
       } catch {}
     })();
     return () => {
@@ -131,12 +134,14 @@ function CoinModal({
             {bet ? (
               <>
                 <div className="grid grid-cols-2 gap-2">
-                  {[
-                    [10, 1.4],
-                    [50, 1.8],
-                    [100, 2.5],
-                    [500, 4],
-                  ].map(([goal, rate]) => {
+                  {(
+                    [
+                      [10, 1.4],
+                      [50, 1.8],
+                      [100, 2.5],
+                      [500, 4],
+                    ] as const
+                  ).map(([goal, rate]) => {
                     const done = goal <= likes;
                     return (
                       <div
