@@ -75,8 +75,12 @@ const nextConfig: NextConfig = {
         source: "/api/uploads/:path*",
         headers: [
           {
+            // Upload names are unique and never overwritten, so let clients
+            // and the CDN cache them long-term. This rule previously forced
+            // max-age=0, overriding the uploads route handler and making
+            // every icon pay a revalidation round trip on every view.
             key: "Cache-Control",
-            value: "public, max-age=0, must-revalidate",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
