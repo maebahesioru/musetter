@@ -670,8 +670,35 @@ export function Landing(props: {
     getJson("/api/users/recommended?limit=5")
       .then((d) => setMuses(d ?? []))
       .catch(() => {});
-    getJson("/api/posts?limit=3&algorithm=chronological")
-      .then((d) => setSamples(Array.isArray(d) ? d.slice(0, 3) : []))
+    // Landing samples must match the caption "posts with many reactions":
+    // fetch the newest 12 and keep the 3 with the most engagement
+    // (likes + 2*replies + views), preferring distinct authors — the same
+    // rule the SSR samples in src/app/page.tsx use. Fetching the newest 3
+    // chronologically overwrote the SSR picks with all-zero posts
+    // (feedback cycle 6, Jeremy).
+    getJson("/api/posts?limit=12&algorithm=chronological")
+      .then((d) => {
+        if (!Array.isArray(d) || d.length === 0) return;
+        const score = (p: LandingSample) =>
+          (p.likes_count ?? 0) + (p.comments_count ?? 0) * 2 + (p.views_count ?? 0);
+        const ranked = d
+          .map((p: LandingSample, i: number) => ({ p, i, s: score(p) }))
+          .sort((a, b) => b.s - a.s || a.i - b.i);
+        const picked: typeof ranked = [];
+        const seenAuthors = new Set<string>();
+        for (const r of ranked) {
+          if (picked.length >= 3) break;
+          const author = r.p.username ?? r.p.display_name ?? "";
+          if (seenAuthors.has(author)) continue;
+          seenAuthors.add(author);
+          picked.push(r);
+        }
+        for (const r of ranked) {
+          if (picked.length >= 3) break;
+          if (!picked.includes(r)) picked.push(r);
+        }
+        setSamples(picked.sort((a, b) => a.i - b.i).map(({ p }) => p));
+      })
       .catch(() => {});
   }, []);
   return (
@@ -898,16 +925,11 @@ export function Landing(props: {
               MSC（ムセコイン）と数字ハッシュタグの説明（任意）
             </summary>
             <p className="mt-2 text-xs leading-relaxed text-gray-400">
-              MSC＝ムセコインは、投稿やいいねで貯まるmusetter内だけのポイントです。MSCは現金や暗号資産ではなく、換金・現金化はできません（課金もありません）。ベットは、この換金できないサイト内ポイントを投稿のいいね数の伸びに賭ける遊びで、当たればポイントの払い戻しがあり、外れると賭けたポイントを失います。現金や賞品は得られません。使い道は
-              <Link href="/bounties" className="underline">
-                バウンティ（依頼）
-              </Link>
-              への応募・投稿へのベット（いいね数の伸びに賭ける）・ショップなど。ベット機能があるのはmusetter側だけです。
-              稼ぎ方と使い道、NZC（ニューズコイン）やMuseチェーンとの違いの詳細は
+              MSC＝ムセコインは、投稿やいいねで貯まるmusetter内だけのポイントです。現金や暗号資産ではなく、換金・現金化はできません（課金もありません）。稼ぎ方と使い道（バウンティ・ベット・ショップなど）の詳細は
               <Link href="/coins" className="underline">
                 MSCについて
               </Link>
-              へ。自作自演の談合や荒らしによる不正獲得は検出・制限の対象です。
+              へ。
             </p>
             <p className="mt-2 text-xs leading-relaxed text-gray-400">
               数字だけのハッシュタグについて：トレンドに並ぶ「#2501」のような数字だけのタグは、連番の企画・連続投稿・スレッドの目印です。
@@ -998,6 +1020,7 @@ export function Landing(props: {
               ))}
             </nav>
             <p className="mt-2">{t("nav.footerLine")}</p>
+            <p className="mt-1">本サイトはMetaの公式サイトではありません。</p>
           </footer>
         </div>
       </div>
