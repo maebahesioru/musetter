@@ -69,18 +69,17 @@ const initialData = (): {
           if (!picked.includes(r)) picked.push(r);
         }
         return picked.sort((a, b) => a.i - b.i);
-      })()
-        .map(({ p }) => ({
-          id: p.id,
-          content: p.content,
-          display_name: p.display_name,
-          username: p.username,
-          avatar_url: p.avatar_url,
-          likes_count: p.likes_count,
-          comments_count: p.comments_count,
-          views_count: p.views_count,
-          retweets_count: p.retweets_count,
-        })),
+      })().map(({ p }) => ({
+        id: p.id,
+        content: p.content,
+        display_name: p.display_name,
+        username: p.username,
+        avatar_url: p.avatar_url,
+        likes_count: p.likes_count,
+        comments_count: p.comments_count,
+        views_count: p.views_count,
+        retweets_count: p.retweets_count,
+      })),
       trends: trends(new URLSearchParams() as never) as LandingTrend[],
     };
   } catch {
