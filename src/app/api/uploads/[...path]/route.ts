@@ -58,7 +58,10 @@ export const GET = async (r: NextRequest, { params }: { params: Promise<{ path: 
       "Content-Type":
         MIME[parts[parts.length - 1].split(".").pop()!.toLowerCase()] || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=0, must-revalidate",
+      // Upload names are unique (timestamp + 128-bit random) and never
+      // overwritten, so clients can cache them forever instead of paying a
+      // revalidation round trip for every icon on every page view.
+      "Cache-Control": "public, max-age=31536000, immutable",
       "Accept-Ranges": "bytes",
       ETag: etag,
       "Last-Modified": info.mtime.toUTCString(),

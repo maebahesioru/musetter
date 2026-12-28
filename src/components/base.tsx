@@ -37,6 +37,8 @@ export const Avatar = ({
     <img
       src={src || "/default-avatar-v3.png"}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       className={c}
       onClick={
         go

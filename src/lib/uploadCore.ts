@@ -36,6 +36,30 @@ const MAGIC: [RegExp, string][] = [
 const MB = 1024 * 1024,
   MAX_BODY = 55 * MB,
   MAX_USER = Math.max(1, Number(process.env.SIK_MAX_USER_UPLOAD_BYTES) || 500 * MB);
+
+// Avatars render at 20-48px but were stored and served at full size (up to
+// 5MB / 10000px), so a timeline downloaded megabytes of icons. Shrink avatar
+// uploads to at most 256px WebP. Returns null (keep the original bytes)
+// whenever the image is already small or cannot be decoded, so optimization
+// never breaks an upload.
+const AVATAR_MAX = 256;
+export const optimizeAvatar = async (buf: Buffer): Promise<Buffer | null> => {
+  try {
+    const sharp = (await import("sharp")).default,
+      img = sharp(buf, { animated: true }),
+      meta = await img.metadata();
+    if (!meta.width || !meta.height) return null;
+    if (meta.width <= AVATAR_MAX && meta.height <= AVATAR_MAX && buf.length <= 100 * 1024)
+      return null;
+    const out = await img
+      .resize(AVATAR_MAX, AVATAR_MAX, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer();
+    return out.length < buf.length ? out : null;
+  } catch {
+    return null;
+  }
+};
 const used = new Map<number, { count: number; reset: number }>();
 
 export const handleUpload = (r: Request, u: number, recheck?: () => unknown) =>
@@ -78,7 +102,15 @@ export const handleUpload = (r: Request, u: number, recheck?: () => unknown) =>
         `Invalid file content. File must be a valid ${media ? "video or audio file" : "image"}.`,
       );
       need(file.type.startsWith(kind), "Invalid file content. File type mismatch.");
-      const out = cleanMedia(buffer, real);
+      let out = cleanMedia(buffer, real),
+        ext = EXT[real];
+      if (type === "avatar" && kind === "image") {
+        const opt = await optimizeAvatar(out);
+        if (opt) {
+          out = opt;
+          ext = "webp";
+        }
+      }
       need(
         val("SELECT COALESCE(SUM(bytes), 0) FROM upload_files WHERE user_id = ?", u) + out.length <=
           MAX_USER,
@@ -86,7 +118,7 @@ export const handleUpload = (r: Request, u: number, recheck?: () => unknown) =>
         413,
       );
       const dir = path.join(process.cwd(), "data", "uploads", type),
-        name = `${now}-${randomBytes(16).toString("hex")}.${EXT[real]}`;
+        name = `${now}-${randomBytes(16).toString("hex")}.${ext}`;
       let free = Infinity;
       fs.mkdirSync(dir, { recursive: true });
       try {
