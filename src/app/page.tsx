@@ -54,7 +54,11 @@ const initialData = (): {
             i,
             score: (p.likes_count ?? 0) + (p.comments_count ?? 0) * 2 + (p.views_count ?? 0),
           }))
-          .sort((a, b) => b.score - a.score || a.i - b.i);
+          .sort((a, b) => {
+            const ra = (a.p.likes_count ?? 0) + (a.p.comments_count ?? 0) > 0 ? 1 : 0;
+            const rb = (b.p.likes_count ?? 0) + (b.p.comments_count ?? 0) > 0 ? 1 : 0;
+            return rb - ra || b.score - a.score || a.i - b.i;
+          });
         const picked: typeof ranked = [];
         const seenAuthors = new Set<string>();
         for (const r of ranked) {

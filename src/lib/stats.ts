@@ -26,12 +26,15 @@ export const stats = () => {
     net = issuance - burn;
   return {
     ...s,
+    // Momentum labels are keyed to BOTH windows so the label cannot
+    // outrun the numbers shown next to it (feedback cycle 6, qi bin:
+    // "very hot" beside 7 posts in the last hour read as exaggeration).
     momentum:
-      day >= 100
+      day >= 300 || (day >= 150 && s.posts_last_1h >= 15)
         ? "very_hot"
-        : day >= 30
+        : day >= 100
           ? "hot"
-          : day >= 10
+          : day >= 30
             ? "warm"
             : day >= 1
               ? "quiet"

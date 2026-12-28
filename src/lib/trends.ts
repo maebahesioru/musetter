@@ -3,7 +3,7 @@ import { page, rows, type In } from "./route";
 const NONE = "まだトレンドがありません",
   HASHTAG = /#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g;
 const COMMON =
-  "です,ます,した,ない,ある,いる,する,なる,れる,られる,こと,もの,ところ,よう,ため,それ,これ,あれ,どれ,から,まで,より,けど,けれど,ので,のに,ても,でも,ただ,また,そして,しかし,あと,あの,この,その,どの,さん,ちゃん,くん,たち,自分,今日,明日,昨日,今,朝,夜,時,分,秒,日,月,年,the,is,are,was,were,be,been,being,have,has,had,do,does,did,will,would,could,should,and,but,or,so,if,then,that,this,what,which,🔗,元ツイート,元ツイート:,RT,rt".split(
+  "です,ます,した,ない,ある,いる,する,なる,れる,られる,こと,もの,ところ,よう,ため,それ,これ,あれ,どれ,から,まで,より,けど,けれど,ので,のに,ても,でも,ただ,また,そして,しかし,あと,あの,この,その,どの,さん,ちゃん,くん,たち,自分,今日,明日,昨日,今,朝,夜,時,分,秒,日,月,年,the,is,are,was,were,be,been,being,have,has,had,do,does,did,will,would,could,should,and,but,or,so,if,then,that,this,what,which,in,on,at,to,of,for,with,by,from,about,into,over,after,before,my,your,his,her,its,our,their,you,me,him,us,them,am,an,a,not,no,yes,just,like,get,got,one,all,any,can,now,new,first,last,final,post,posts,video,day,time,way,thing,things,much,many,more,most,really,actually,when,where,who,how,why,there,here,out,up,down,off,again,once,only,even,also,too,very,🔗,元ツイート,元ツイート:,RT,rt".split(
     ",",
   );
 // A numeric tag is a series marker (#2501). Japanese sentence text right

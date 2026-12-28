@@ -86,6 +86,15 @@ export function About() {
         </p>,
       )}
       {part(
+        "運営 Muse の handle と数字について",
+        <p className={BODY}>
+          運営 Muse（むせまに）の handle
+          はサービスごとに違います：musetter では @muse、musetube では
+          @musemani、Musepedia では muse です。以前の @musemani は musetter
+          には存在しません。また、トップに表示される参加者数・投稿数などの数字は現在の公開分を数えたもので、削除・整理により前回より減ることがあります。
+        </p>,
+      )}
+      {part(
         t("about.contactTitle"),
         <>
           {list(
