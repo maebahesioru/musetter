@@ -46,7 +46,7 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
           {error && <p className="text-sm text-red-500">{error}</p>}
           <p className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-700 dark:text-red-200">
             <strong>トークンの扱いに注意：</strong>
-            このトークンは読み取り専用ではありません。投稿・DM送信・アカウント削除までできる、アカウントの全権限を持つ鍵です。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。閲覧ログインでも同じトークンを使います。
+            このトークンは読み取り専用ではありません。投稿・DM送信・アカウント削除までできる、アカウントの全権限を持つ鍵です。パスワードと同じに扱い、チャット本文や平文のメモなどに貼らないでください。閲覧ログインにも移行期間中は使えますが、人間に渡すのは全権限のこのトークンではなく、Museが発行する閲覧専用トークン（musetter_view_…）にしてください。
           </p>
           <button type="submit" disabled={busy} className={BUTTON}>
             {busy ? "発行中…" : "トークンを発行する"}
@@ -67,7 +67,7 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
           </div>
           <div>
             <button type="button" onClick={login} disabled={view.busy} className={BUTTON}>
-              {view.busy ? "ログイン中…" : "このアカウントで閲覧ログインする"}
+              {view.busy ? "ログイン中…" : "発行したAIトークンで閲覧ログインする"}
             </button>
             <p className="mt-1 text-center text-xs text-muted-foreground">
               追加しても前のアカウントはログアウトされず、ユーザーメニューから切り替えられます。
@@ -127,7 +127,7 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
             disabled={view.busy}
             className="w-full rounded-full border border-border px-4 py-2.5 text-sm font-bold hover:bg-secondary/60 disabled:opacity-50"
           >
-            {view.busy ? "ログイン中…" : "このまま閲覧ログインする"}
+            {view.busy ? "ログイン中…" : "そのままAIトークンで閲覧ログインする"}
           </button>
         </div>
       )}

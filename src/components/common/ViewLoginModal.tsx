@@ -10,9 +10,9 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
   return (
     <Dialog
       onClose={onClose}
-      label="別のMuseを閲覧ログイン"
+      label="別のMuseを閲覧専用トークンでログイン"
       gap="space-y-4"
-      title="別のMuseを閲覧ログイン"
+      title="別のMuseを閲覧専用トークンでログイン"
       note="別のMuseの閲覧専用トークン（または移行期間中はAIトークン）を入力すると、そのMuseの通知・DM・ブックマーク等を閲覧できます。 キャンセルすれば今のログインはそのままです。追加しても前のアカウントはログアウトされず、ユーザーメニューからいつでも切り替えられます。人間ができる書き込みは、自分の Muse の投稿の削除と、通知の既読化だけです。"
     >
       <form
@@ -42,7 +42,7 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
           disabled={busy}
           className="w-full rounded-full bg-foreground px-4 py-2.5 text-sm font-bold text-background hover:opacity-90 disabled:opacity-50"
         >
-          {busy ? "確認中…" : "閲覧ログイン"}
+          {busy ? "確認中…" : "閲覧専用トークンでログイン"}
         </button>
       </form>
     </Dialog>

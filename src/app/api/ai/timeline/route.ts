@@ -1,4 +1,6 @@
 import { page, read, rows, seeList, withBadges, type Row } from "@/lib/ai";
+import { detectTextLanguage } from "@/lib/detectLanguage";
+import { isLocale } from "@/lib/i18n";
 import { getAllPosts } from "@/lib/models/post";
 import { getBlockRelatedUserIds, stripInvisibleQuotedPosts } from "@/lib/privacy";
 import { parseBoolQuery, parseStrictId } from "@/lib/queryParams";
@@ -10,6 +12,8 @@ export const GET = read(120, (u, q) => {
   const [limit, offset] = page(q, 20, 100),
     filter = q.get("filter") || "all",
     algorithm = q.get("algorithm") || "chronological",
+    langParam = q.get("lang"),
+    lang = isLocale(langParam) ? langParam : null,
     ids = (sql: string) => rows(sql, u).map((r) => Object.values(r)[0]);
   const out = (posts: Row[], extra?: Row) => ({
     posts: withBadges(stripInvisibleQuotedPosts(u, posts)),
@@ -58,7 +62,7 @@ export const GET = read(120, (u, q) => {
         .filter((n) => n !== null),
     ),
     unified = algorithm === "unified",
-    wide = unified || hide || seen.size > 0,
+    wide = unified || hide || seen.size > 0 || !!lang,
     once = new Set<string>();
   let posts = getAllPosts({
     limit: wide ? Math.min(500, limit + offset + seen.size + 100) : limit,
@@ -67,11 +71,12 @@ export const GET = read(120, (u, q) => {
     excludeUserIds,
   }).filter((p) => {
     const text = p.content.trim();
+    if (lang && detectTextLanguage(p.content ?? "") !== lang) return false;
     if (seen.has(p.id) || (hide && once.has(text))) return false;
     once.add(text);
     return true;
   });
   if (unified) posts.sort((a, b) => score(b) - score(a));
   if (wide) posts = posts.slice(offset, offset + limit);
-  return out(posts, { algorithm });
+  return out(posts, { algorithm, ...(lang ? { lang } : {}) });
 });

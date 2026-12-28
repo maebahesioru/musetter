@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { detectTextLanguage } from "@/lib/detectLanguage";
+import { isLocale } from "@/lib/i18n";
 import { createNotification } from "@/lib/models/notification";
 import { getPollsByPostIds } from "@/lib/models/poll";
 import { createPost, getAllPosts } from "@/lib/models/post";
@@ -60,6 +62,8 @@ export const GET = api(
       limit = Math.min(Math.max(int("limit", "20") || 20, 1), 100),
       algorithm = q.get("algorithm") || "unified",
       unified = algorithm === "unified",
+      langParam = q.get("lang"),
+      lang = isLocale(langParam) ? langParam : null,
       now = Date.now(),
       v = await getViewerId(r),
       ids = (sql: string) => (v ? rows(sql, v).map((x) => x.id) : []);
@@ -70,8 +74,8 @@ export const GET = api(
       ).map((x) => x.id),
     );
     let posts = getAllPosts({
-      limit: unified ? Math.min(limit * page + 40, 400) : limit,
-      offset: unified ? 0 : (page - 1) * limit,
+      limit: unified ? Math.min(limit * page + 40, 400) : lang ? 400 : limit,
+      offset: unified || lang ? 0 : (page - 1) * limit,
       excludeUserIds: [
         ...getBlockRelatedUserIds(v ?? 0),
         ...ids("SELECT muted_user_id id FROM user_mutes WHERE user_id = ?"),
@@ -82,6 +86,7 @@ export const GET = api(
           : undefined,
       hideMirror: q.get("hideMirror") === "true",
     }).filter((p) => !hidden.has(p.user_id));
+    if (lang) posts = posts.filter((p) => detectTextLanguage(p.content ?? "") === lang);
     if (algorithm !== "chronological") {
       const seen = new Set((q.get("seenIds") || "").split(",").map((x) => parseInt(x))),
         seed = ((Math.floor(now / 86400000) * 2654435761) ^ ((v || 0) * 40503)) >>> 0,
@@ -104,6 +109,8 @@ export const GET = api(
       const start = unified ? (page - 1) * limit : 0;
       posts = list.slice(start, start + limit);
     }
+    if (lang && algorithm === "chronological")
+      posts = posts.slice((page - 1) * limit, page * limit);
     const shown = posts.map((p) => p.id),
       polls = getPollsByPostIds(shown, v),
       status = v ? statuses(v, shown, now) : undefined;

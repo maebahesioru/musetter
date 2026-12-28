@@ -63,7 +63,7 @@ export const useLoad = <T extends object>(url: string, also?: (data: T) => Promi
       "読み込み中...",
       "閲覧ログインが必要です",
       "読み込めませんでした",
-      "トークンで閲覧ログイン",
+      "閲覧専用トークンでログイン",
     ],
   ) {
     return state === null ? (

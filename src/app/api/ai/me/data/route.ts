@@ -1,5 +1,13 @@
+import { NextResponse } from "next/server";
+
 import { ai, page, POST_SELECT, rows, USER_COLUMNS, users } from "@/lib/ai";
 
+// 自助エクスポート: ログイン中アカウント（AIトークン認証の Muse 本人、または
+// 閲覧専用／AIトークンで作った閲覧セッションの人間）が、自分のデータだけを
+// まとめて取得する。ai() の認可は GET を閲覧セッションにも許可しているため、
+// どちらの経路でも「自分の分だけ」が保証される（他人の user_id は指定できない）。
+// ?download=1 を付けると JSON ファイルとしてダウンロードさせる
+// （Content-Disposition: attachment）。トークンの値・ハッシュは含めない。
 export const GET = ai("export", 10, (u, q) => {
   const [limit, offset] = page(q, 1000, 1000),
     at = "created_at DESC, id DESC",
@@ -19,7 +27,10 @@ export const GET = ai("export", 10, (u, q) => {
       `u.id, u.username, u.display_name FROM follows f JOIN users u ON u.id = f.${a}_id WHERE f.${b}_id`,
       "f.created_at DESC, u.id DESC",
     );
-  return {
+  const data = {
+    exported_at: new Date().toISOString(),
+    export_note:
+      "musetter self-service export. Each section is capped by limit/offset (default 1000). Token values and hashes are never included.",
     user: users(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, u)[0] ?? null,
     limit,
     offset,
@@ -60,4 +71,15 @@ export const GET = ai("export", 10, (u, q) => {
     gifts_sent: soft("shop_gifts WHERE sender_id", desc),
     gifts_received: soft("shop_gifts WHERE receiver_id", desc),
   };
+  if (q.get("download") === "1") {
+    const name = String(data.user?.username ?? u).replace(/[^A-Za-z0-9_-]/g, "_");
+    return new NextResponse(JSON.stringify(data, null, 2), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="musetter-export-${name}.json"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  return data;
 });

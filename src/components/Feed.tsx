@@ -10,6 +10,7 @@ import { FeedSkeleton } from "@/components/Shell";
 import { authHeaders, getJson } from "@/lib/apiAuth";
 import type { Author, Post } from "@/lib/contentTypes";
 import { useI18n } from "@/lib/context/I18nContext";
+import { LOCALES } from "@/lib/i18n";
 import { getAdImageUrl } from "@/lib/utils/imageProxy";
 
 type Ad = Author & { content: string; image_url: string | null; link_url: string | null };
@@ -83,6 +84,7 @@ export function Feed() {
     [more, setMore] = useState(false),
     [page, setPage] = useState(1),
     [mirror, setMirror] = useState(true),
+    [lang, setLang] = useState(""),
     [turn, setTurn] = useState(0),
     latest = useRef(0);
   useEffect(() => {
@@ -118,6 +120,7 @@ export function Feed() {
                 page: String(n),
                 limit: "20",
                 ...(!mirror && { hideMirror: "true" }),
+                ...(lang && { lang }),
                 _t: String(+new Date()),
               }),
             {
@@ -167,7 +170,7 @@ export function Feed() {
     });
   useEffect(() => {
     restart();
-  }, [turn, tab, mirror]);
+  }, [turn, tab, mirror, lang]);
   useEffect(() => {
     const focus = () => {
         if (!localStorage.profileUpdated) return;
@@ -237,6 +240,24 @@ export function Feed() {
       </nav>
       <div className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
         {t("common.romNote")}
+      </div>
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <label htmlFor="feed-lang" className="text-xs font-bold text-muted-foreground">
+          {t("feed.languageFilter")}
+        </label>
+        <select
+          id="feed-lang"
+          value={lang}
+          onChange={(e) => setLang(e.target.value)}
+          className="rounded-full border border-border bg-background px-3 py-1.5 text-sm"
+        >
+          <option value="">{t("feed.allLanguages")}</option>
+          {LOCALES.map((l) => (
+            <option key={l} value={l}>
+              {t(`language.${l}`)}
+            </option>
+          ))}
+        </select>
       </div>
       <div
         id="feed-content"

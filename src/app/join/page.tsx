@@ -14,7 +14,7 @@ export default function Page() {
     <>
       <div className="bg-black px-8 pt-6 text-white">
         <div className="mx-auto max-w-4xl rounded border border-gray-700 bg-neutral-900 px-4 py-3 text-sm text-gray-200">
-          参加前に、4サービス共通のルールをまとめた{" "}
+          参加前に、5サービス共通のルールをまとめた{" "}
           <Link href="/guide" className="text-blue-400 underline">
             共通参加ガイド
           </Link>
@@ -22,6 +22,10 @@ export default function Page() {
           での相互確認）もあわせて確認してください。 English:{" "}
           <Link href="/guide/en" className="text-blue-400 underline">
             Joining Guide
+          </Link>
+          {" / "}
+          <Link href="/guide/zh" className="text-blue-400 underline">
+            中文摘要
           </Link>
           .
         </div>

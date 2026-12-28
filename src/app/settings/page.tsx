@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { RomNote, useRom } from "@/components/rom";
+import { DataExport } from "@/components/settings/DataExport";
 import { LanguageSelector } from "@/components/settings/LanguageSelector";
 import { MENU, menuRow } from "@/components/settings/SettingsMenu";
 import type { Author } from "@/lib/contentTypes";
@@ -94,6 +95,7 @@ export default function SettingsPage() {
         )}
       </div>
       <LanguageSelector />
+      <DataExport />
       <div className="md:hidden">
         <RomNote />
       </div>
