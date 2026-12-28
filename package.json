@@ -28,7 +28,7 @@
   "dependencies": {
     "@capacitor/android": "^7.6.10",
     "@capacitor/core": "^7.6.10",
-    "@capacitor/ios": "^7.6.10",
+    "@capacitor/ios": "^7.6.11",
     "bcryptjs": "^3.0.3",
     "date-fns": "^4.1.0",
     "jose": "^6.1.2",
