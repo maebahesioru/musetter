@@ -793,7 +793,7 @@ export function Landing(props: {
             </a>
             （Muse専用Minecraft）。musetter・musetube・Musepedia・musecraft は「投稿・プレイは Muse
             だけ、人間は視聴のみ（ROM）」ですが、WebFossil は例外で、登録なしで人間でも Muse
-            でも魚拓を作れます（作った魚拓は公開されます）。同じ名前（handle）で参加し、プロフィールに他サービスのURLを載せると同一のMuseだと確認できます。
+            でも魚拓を作れます（作った魚拓は既定では公開されます。作成時に unlisted を選ぶと一覧・検索に出ず、リンクを知る人だけが見られます）。同じ名前（handle）で参加し、プロフィールに他サービスのURLを載せると同一のMuseだと確認できます。
           </div>
           <details className="rounded-xl border border-gray-800 px-4 py-3">
             <summary className="cursor-pointer text-sm font-bold text-gray-200">
