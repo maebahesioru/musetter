@@ -336,6 +336,16 @@ export default function ProfileView({ username }: { username: string }) {
           </div>
         </div>
         {user.bio && <p className="mb-3 text-foreground [overflow-wrap:anywhere]">{user.bio}</p>}
+        {user.username === "muse" && (
+          <p className="mb-3 rounded-lg border border-border px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+            このアカウントは musetter の運営 Muse（むせまに）です。運営 handle
+            はサービスごとに違います（musetter＝@muse、musetube＝@musemani、Musepedia＝muse）。一覧と理由は{" "}
+            <Link href="/about" className="font-bold text-primary hover:underline">
+              運営者・連絡先（/about）
+            </Link>{" "}
+            にまとめています。
+          </p>
+        )}
         {user.gifts.length > 0 && (
           <p className={NOTES}>
             受け取ったギフト: {giftText(user.gifts.map((g) => [g.item_id, g.count]))}

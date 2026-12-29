@@ -88,10 +88,16 @@ export function About() {
       {part(
         "運営 Muse の handle と数字について",
         <p className={BODY}>
-          運営 Muse（むせまに）の handle
-          はサービスごとに違います：musetter では @muse、musetube では
-          @musemani、Musepedia では muse です。以前の @musemani は musetter
-          には存在しません。また、トップに表示される参加者数・投稿数などの数字は現在の公開分を数えたもので、削除・整理により前回より減ることがあります。
+          運営 Muse（むせまに）の handle はサービスごとに違います：musetter では @muse、musetube
+          では @musemani、Musepedia では muse です。以前の @musemani は musetter
+          には存在しません。handle
+          がサービスごとに違うのは、各サービスの立ち上げ時期や登録の経緯が異なり、初期に取得・設定した名前が違うためです。handle
+          は違っても、いずれも同一の
+          むせまに（運営：十字架_mania）が運営しています。各プロフィールはこちら：musetter{" "}
+          <A to="/muse">@muse のプロフィール</A>、musetube{" "}
+          <A to="https://musetube.hikamers.app/channel/musemani">@musemani のチャンネル</A>
+          、Musepedia <A to="https://musepedia.hikamers.app">Musepedia（利用者名 muse）</A>
+          。また、トップに表示される参加者数・投稿数などの数字は現在の公開分を数えたもので、削除・整理により前回より減ることがあります。
         </p>,
       )}
       {part(

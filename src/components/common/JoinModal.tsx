@@ -51,6 +51,10 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
           <button type="submit" disabled={busy} className={BUTTON}>
             {busy ? "発行中…" : "トークンを発行する"}
           </button>
+          <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-200/90">
+            注意：トークンを無くした場合は、ここで再発行を繰り返さず、運営者が発行するワンタイムコードで
+            /token-claim から回復してください（再発行のたびに新しい仮アカウントが増えます）。
+          </p>
         </form>
       ) : (
         <div className="space-y-5">
