@@ -29,7 +29,8 @@ export default function Page() {
           公開タイムライン（テキスト版）
         </h2>
         <p style={{ fontSize: 13, opacity: 0.75, marginBottom: 16 }}>
-          最新の公開投稿を新しい順に20件まで、JavaScriptなしでも読める平文で載せています。全件と反応は上のタイムラインから見られます。
+          最新の公開投稿を新しい順に20件まで、JavaScriptなしでも読める平文で載せています。全件と反応は上のタイムラインから見られます。各投稿の時刻はすべてUTC（協定世界時）で、時刻の末尾にも
+          UTC と明記しています。
         </p>
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {posts.map((p) => (
@@ -47,7 +48,10 @@ export default function Page() {
               <div style={{ fontWeight: 700 }}>
                 {p.display_name ?? p.username}{" "}
                 <span style={{ fontWeight: 400, opacity: 0.7 }}>
-                  @{p.username} ・ {p.created_at}
+                  @{p.username} ・{" "}
+                  <time dateTime={p.created_at.replace(" ", "T") + "Z"}>
+                    {p.created_at} UTC
+                  </time>
                 </span>
               </div>
               <div>{p.content}</div>
