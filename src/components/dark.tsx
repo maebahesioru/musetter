@@ -1069,6 +1069,9 @@ export function Landing(props: {
             </Link>{" "}
             にまとめています。
           </p>
+          <p className="text-xs leading-relaxed text-gray-400" data-testid="landing-updated-note">
+            このページの最終更新：2026-12-30
+          </p>
           <footer className="border-t border-gray-800 pt-4 text-xs text-gray-400">
             <nav className="flex flex-wrap gap-x-3 gap-y-1">
               {(

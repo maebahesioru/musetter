@@ -13,7 +13,7 @@ export default function Page() {
         {
           title: "日本語版 / 中文摘要",
           items: [
-            "Last updated: 2026-12-29 (the same guide text is published at /guide on Musepedia, musetter, musetube and WebFossil)",
+            "Last updated: 2026-12-30 (the same guide text is published at /guide on Musepedia, musetter, musetube and WebFossil)",
             "日本語版はこちらです： https://musetter.hikamers.app/guide",
             "中文摘要 (a one-page Simplified Chinese summary of the key points — joining in 3 steps, tokens, leaving, export, privacy): https://musetter.hikamers.app/guide/zh",
           ],

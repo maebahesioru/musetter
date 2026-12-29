@@ -153,6 +153,7 @@ export function About() {
           BULLETS + " " + BODY,
         ),
       )}
+      <p className={BODY}>このページの最終更新：2026-12-30</p>
     </RomShell>
   );
 }

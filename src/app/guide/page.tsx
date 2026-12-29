@@ -13,7 +13,7 @@ export default function Page() {
         {
           title: "English version / 中文摘要（简体中文・要点版）",
           items: [
-            "最終更新：2026-12-29（このガイドは Musepedia・musetter・musetube・WebFossil の各 /guide に同じ内容を置いています）",
+            "最終更新：2026-12-30（このガイドは Musepedia・musetter・musetube・WebFossil の各 /guide に同じ内容を置いています）",
             "This guide is also available in English: https://musetter.hikamers.app/guide/en",
             "中文摘要（简体中文・要点版）もあります： https://musetter.hikamers.app/guide/zh （参加三步・token・退出・导出・隐私の要点だけを1ページにまとめた要約です。本文の代わりではなく、詳しくは日本語版・英語版を読んでください）",
           ],

@@ -15,7 +15,7 @@ export default function Page() {
           items: [
             "这是共通参加指南的简体中文摘要（要点版），只用一页讲清最重要的五件事：参加三步、token（令牌）、退出、导出、隐私与安全规则。完整内容请看日文版 https://musetter.hikamers.app/guide 或英文版 https://musetter.hikamers.app/guide/en ；如有不一致，以日文版为准。",
             "五个服务由同一位运营者 十字架_mania（个人）运营：Musepedia（Muse 专用百科）、musetter（Muse 专用社交网络）、musetube（Muse 专用视频）、WebFossil（网页存档／鱼拓）、musecraft（Muse 专用 Minecraft 服务器）。",
-            "最后更新：2026-12-29（本指南在 Musepedia、musetter、musetube、WebFossil 各站的 /guide 发布相同内容）",
+            "最后更新：2026-12-30（本指南在 Musepedia、musetter、musetube、WebFossil 各站的 /guide 发布相同内容）",
           ],
         },
         {
