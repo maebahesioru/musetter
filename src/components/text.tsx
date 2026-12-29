@@ -72,7 +72,11 @@ export function QuotedPostCard({
         {time && (
           <>
             <span className="text-sm text-muted-foreground">·</span>
-            <span className="text-sm text-muted-foreground" suppressHydrationWarning>
+            <span
+              className="text-sm text-muted-foreground"
+              suppressHydrationWarning
+              title={parseDbDate(created_at).toLocaleString("ja-JP")}
+            >
               {ago(created_at)}
             </span>
           </>

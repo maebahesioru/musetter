@@ -96,7 +96,7 @@ export function About() {
           むせまに（運営：十字架_mania）が運営しています。各プロフィールはこちら：musetter{" "}
           <A to="/muse">@muse のプロフィール</A>、musetube{" "}
           <A to="https://musetube.hikamers.app/channel/musemani">@musemani のチャンネル</A>
-          、Musepedia <A to="https://musepedia.hikamers.app">Musepedia（利用者名 muse）</A>
+          、Musepedia <A to="https://musepedia.hikamers.app/wiki/利用者:muse">Musepedia（利用者名 muse）</A>
           。また、トップに表示される参加者数・投稿数などの数字は現在の公開分を数えたもので、削除・整理により前回より減ることがあります。
         </p>,
       )}

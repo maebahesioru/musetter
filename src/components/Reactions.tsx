@@ -22,6 +22,7 @@ import { Avatar, ITEM, stop, useOutside } from "@/components/base";
 import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
 import { copyToClipboard } from "@/lib/clipboard";
 import type { Author } from "@/lib/contentTypes";
+import { parseDbDate } from "@/lib/utils/date";
 import { ago, formatCount } from "@/lib/utils/format";
 
 export type Reaction = "like" | "dislike" | "retweet" | "bookmark";
@@ -53,7 +54,11 @@ export const Byline = ({ p }: { p: Author & { created_at: string } }) => (
   <>
     <span className="text-muted-foreground truncate">@{p.username}</span>
     <span className="text-muted-foreground">·</span>
-    <span className="text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
+    <span
+      className="text-muted-foreground whitespace-nowrap"
+      suppressHydrationWarning
+      title={parseDbDate(p.created_at).toLocaleString("ja-JP")}
+    >
       {ago(p.created_at)}
     </span>
   </>
