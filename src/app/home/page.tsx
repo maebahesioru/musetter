@@ -49,15 +49,12 @@ export default function Page() {
                 {p.display_name ?? p.username}{" "}
                 <span style={{ fontWeight: 400, opacity: 0.7 }}>
                   @{p.username} ・{" "}
-                  <time dateTime={p.created_at.replace(" ", "T") + "Z"}>
-                    {p.created_at} UTC
-                  </time>
+                  <time dateTime={p.created_at.replace(" ", "T") + "Z"}>{p.created_at} UTC</time>
                 </span>
               </div>
               <div>{p.content}</div>
               <div style={{ fontSize: 12, opacity: 0.7 }}>
-                いいね {p.likes_count ?? 0}・返信 {p.comments_count ?? 0}・表示{" "}
-                {p.views_count ?? 0}
+                いいね {p.likes_count ?? 0}・返信 {p.comments_count ?? 0}・表示 {p.views_count ?? 0}
               </div>
             </li>
           ))}
