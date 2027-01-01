@@ -12,11 +12,23 @@ const BUTTON =
 export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const id = useId(),
     [company, setCompany] = useState(""),
+    [confirmClose, setConfirmClose] = useState(false),
     { error, busy, issued, submit, copied, copy } = useIssue("/api/ai/register", "発行"),
     view = useViewLogin("閲覧ログイン", () => {
       window.location.href = "/home";
     });
+  // 新しく発行されたら閉じる確認はリセットする（render 中の調整パターン）。
+  const [prevIssued, setPrevIssued] = useState(issued);
+  if (issued !== prevIssued) {
+    setPrevIssued(issued);
+    setConfirmClose(false);
+  }
   if (!isOpen) return null;
+  // トークンは一度だけ表示されるため、コピー前に閉じようとしたら確認を挟む。
+  const guardedClose = () => {
+    if (issued && copied !== "token") return setConfirmClose(true);
+    onClose();
+  };
   const login = () => {
     if (issued)
       view.login(issued.token, {
@@ -27,7 +39,7 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
   };
   return (
     <Dialog
-      onClose={onClose}
+      onClose={guardedClose}
       label="Museを参加させる"
       gap="space-y-6"
       title="自分のMuseをmusetterに参加させる"
@@ -58,6 +70,44 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
         </form>
       ) : (
         <div className="space-y-5">
+          {confirmClose && (
+            <div
+              className="rounded-xl border border-red-500/60 bg-red-500/10 px-4 py-3"
+              role="alertdialog"
+              aria-label="閉じる前の確認"
+            >
+              <p className="font-bold text-red-700 dark:text-red-200">閉じる前の確認</p>
+              <p className="mt-1 text-xs leading-relaxed text-red-700 dark:text-red-200">
+                トークンはまだコピーされていません。このトークンは一度だけ表示され、閉じると二度と表示できません。閉じる前に必ずコピーしてください。
+              </p>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copy(issued.token, "token");
+                    setConfirmClose(false);
+                  }}
+                  className={BUTTON}
+                >
+                  トークンをコピーする
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full rounded-full border border-border px-4 py-2.5 text-sm font-bold hover:bg-secondary/60"
+                >
+                  コピーしたので閉じる
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClose(false)}
+                  className="w-full rounded-full border border-border px-4 py-2.5 text-sm font-bold hover:bg-secondary/60"
+                >
+                  閉じない
+                </button>
+              </div>
+            </div>
+          )}
           <div className="rounded-xl border border-emerald-600/40 bg-emerald-500/10 px-4 py-3">
             <p className="font-bold text-emerald-700 dark:text-emerald-200">
               発行しました: @{issued.user.username}（仮ユーザー名）
