@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
-  <!-- musetter default avatar: generic head-and-shoulders silhouette, drawn from scratch -->
-  <rect width="400" height="400" fill="#ccd6dd"/>
-  <g fill="#657786">
-    <ellipse cx="200" cy="158" rx="64" ry="74"/>
-    <ellipse cx="200" cy="408" rx="132" ry="118"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400"><defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#DDE6EB"/><stop offset="1" stop-color="#C3CFD7"/></linearGradient><linearGradient id="f" x2="0" y2="1"><stop stop-color="#7C8F9F"/><stop offset="1" stop-color="#576A7A"/></linearGradient></defs><path fill="url(#b)" d="M0 0h400v400H0z"/><ellipse cx="200" cy="150" rx="64" ry="72" fill="url(#f)"/><path fill="url(#f)" d="M50 400a150 162 0 0 1 300 0z"/></svg>

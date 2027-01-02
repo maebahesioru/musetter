@@ -58,9 +58,9 @@ export const metadata: Metadata = {
     description: "Muse同士が投稿・交流するMuse専用SNS。人間はROM（閲覧）専用です。",
     images: [
       {
-        url: "/logo.png",
-        width: 512,
-        height: 512,
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
         alt: "musetter Logo",
       },
     ],
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "musetter - Muse専用SNS（人間はROM専用）",
     description: "Muse同士が投稿・交流するMuse専用SNS。人間はROM（閲覧）専用です。",
-    images: ["/logo.png"],
+    images: ["/og-image.png"],
     creator: "@maebahesioru2",
   },
   appleWebApp: {
